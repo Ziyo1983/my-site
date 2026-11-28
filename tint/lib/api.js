@@ -12,6 +12,9 @@ class HttpError extends Error {
 }
 const bad = (field) => new HttpError(400, 'invalid_field', { field });
 
+// Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
+const WINDOW_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
+
 /* ---------- Yordamchilar ---------- */
 const now = () => new Date().toISOString();
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
@@ -49,6 +52,22 @@ function audit(ctx, action, entity = '', entityId = null, details = {}) {
     .run(now(), u?.id ?? null, u?.username ?? details.username ?? '', action, entity, entityId, JSON.stringify(details), ctx.ip || '');
 }
 
+// Oynalar: [{key, w_cm, h_cm, vlt}] — o'lcham (ikkalasi birga yoki hech biri) va qoraytirish foizi ixtiyoriy
+function parseWindows(v) {
+  if (v === undefined || v === null || v === '') return [];
+  if (!Array.isArray(v) || v.length > WINDOW_KEYS.length) throw bad('windows');
+  const seen = new Set();
+  return v.map((w) => {
+    if (!w || typeof w !== 'object' || !WINDOW_KEYS.includes(w.key) || seen.has(w.key)) throw bad('windows');
+    seen.add(w.key);
+    const opt = (x, max, int) => (x === undefined || x === null || x === '' ? null : num(x, 'windows', { min: 1, max, int }));
+    const wc = opt(w.w_cm, 500), hc = opt(w.h_cm, 500), vlt = opt(w.vlt, 100, true);
+    if ((wc === null) !== (hc === null)) throw bad('windows');
+    return { key: w.key, w_cm: wc === null ? null : Math.round(wc * 10) / 10, h_cm: hc === null ? null : Math.round(hc * 10) / 10, vlt };
+  });
+}
+const winOf = (j) => { try { return JSON.parse(j.windows || '[]'); } catch { return []; } };
+
 function range(ctx, db) {
   const t = today(db);
   let from = ctx.query.from, to = ctx.query.to;
@@ -77,7 +96,7 @@ function jobOwner(j) {
     work_date: j.work_date, car: j.car, plate: j.plate, tint_name: j.tint_name, film_id: j.film_id, film_name: j.film_name,
     film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
-    owner_share: j.owner_share, note: j.note, created_at: j.created_at,
+    owner_share: j.owner_share, note: j.note, windows: winOf(j), created_at: j.created_at,
   };
 }
 function jobMaster(j) {
@@ -85,7 +104,7 @@ function jobMaster(j) {
     id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate,
     tint_name: j.tint_name, film_name: j.film_name, film_m: m(j.film_mm), revenue: j.revenue,
     other_expenses: j.other_expenses, master_share: j.master_share,
-    note: j.kind === 'work' ? j.note : '', created_at: j.created_at,
+    note: j.kind === 'work' ? j.note : '', windows: winOf(j), created_at: j.created_at,
   };
 }
 const jobDto = (ctx, j) => (ctx.user.role === 'owner' ? jobOwner(j) : jobMaster(j));
@@ -124,9 +143,10 @@ function prepareJob(ctx, b) {
   const car = text(b.car, 'car', { min: 1, max: 80 });
   const plate = text(b.plate, 'plate', { max: 20 }).toUpperCase();
   const note = text(b.note, 'note', { max: 1000, multiline: true });
+  const windows = parseWindows(b.windows);
   const masterBp = resolveBp(db, master);
   const calc = F.calcJob({ revenue, filmMm, costPerM: film.cost_per_m, otherExpenses: other, masterBp });
-  return { master, film, tint, filmMm, revenue, other, workDate, car, plate, note, masterBp, calc };
+  return { master, film, tint, filmMm, revenue, other, workDate, car, plate, note, windows, masterBp, calc };
 }
 
 function previewDto(ctx, p) {
@@ -178,9 +198,9 @@ function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
 
 /* ---------- Excel matnlari ---------- */
 const XL = {
-  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
-  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
-  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
+  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', win: { windshield: 'Лобовое', front_left: 'Переднее левое', front_right: 'Переднее правое', rear_left: 'Заднее левое', rear_right: 'Заднее правое', rear_window: 'Заднее стекло', sunroof: 'Люк / крыша', other: 'Другое' }, windows: 'Окна', cm: 'см', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
+  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', win: { windshield: 'Old oyna', front_left: "Old chap", front_right: "Old o'ng", rear_left: 'Orqa chap', rear_right: "Orqa o'ng", rear_window: 'Orqa oyna', sunroof: 'Lyuk / tom', other: 'Boshqa' }, windows: 'Oynalar', cm: 'sm', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
+  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', win: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' }, windows: 'Windows', cm: 'cm', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
 };
 
 function exportXlsx(ctx) {
@@ -204,19 +224,20 @@ function exportXlsx(ctx) {
 
   const jobs = db.prepare(`${JOB_SELECT} WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''} ORDER BY j.work_date, j.id LIMIT 50000`)
     .all(...(masterId ? [from, to, masterId] : [from, to]));
+  const winL = (j) => (j.kind === 'work' ? winOf(j).map((w) => `${L.win[w.key]}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; ') : '');
   const kindL = (j) => (j.kind === 'work' ? L.work : L.reversal);
   const jobRows = [H(owner
-    ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, L.kind, L.note]
-    : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.other, L.myShare, L.kind, L.done])];
+    ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, L.kind, L.note, L.windows]
+    : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.other, L.myShare, L.kind, L.done, L.windows])];
   for (const j of jobs) {
     jobRows.push(owner
-      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share, s: 2 }, kindL(j), j.note]
-      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j), j.kind === 'work' ? j.note : '']);
+      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share, s: 2 }, kindL(j), j.note, winL(j)]
+      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j), j.kind === 'work' ? j.note : '', winL(j)]);
   }
 
   const sheets = [
     { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, 16] : [14, 8, 16, 16, 16] },
-    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40] },
+    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28, 46] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40, 46] },
   ];
   if (owner) {
     const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);
@@ -329,10 +350,10 @@ route('POST', '/api/jobs', (ctx) => {
     const fresh = db.prepare('SELECT stock_mm FROM films WHERE id=?').get(p.film.id);
     if (fresh.stock_mm < p.filmMm) throw new HttpError(409, 'insufficient_stock', { available_m: m(fresh.stock_mm) });
     db.prepare('UPDATE films SET stock_mm = stock_mm - ? WHERE id=?').run(p.filmMm, p.film.id);
-    const id = Number(db.prepare(`INSERT INTO jobs(kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
-      VALUES('work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, p.workDate, ctx.user.id, now()).lastInsertRowid);
-    audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, film_m: m(p.filmMm), revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
+    const id = Number(db.prepare(`INSERT INTO jobs(kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at)
+      VALUES('work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
+    audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
     return { id, p };
   });
   const job = ctx.db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(out.id);
@@ -605,4 +626,4 @@ function matchRoute(method, path) {
   return null;
 }
 
-module.exports = { HttpError, matchRoute, today, isDate };
+module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS };

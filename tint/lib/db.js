@@ -129,9 +129,19 @@ function openDb(file) {
   return db;
 }
 
+// v2: ish oynalari (JSON: [{key, w_cm, h_cm, vlt}]). ALTER trigger'larga to'sqinlik qilmaydi.
+const SCHEMA_V2 = `ALTER TABLE jobs ADD COLUMN windows TEXT NOT NULL DEFAULT '[]';`;
+
 function migrate(db) {
-  const v = db.prepare('PRAGMA user_version').get().user_version;
-  if (v >= 1) return;
+  let v = db.prepare('PRAGMA user_version').get().user_version;
+  if (v < 1) { migrateV1(db); v = 1; }
+  if (v < 2) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V2); db.exec('PRAGMA user_version = 2'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+}
+
+function migrateV1(db) {
   db.exec('BEGIN');
   try {
     db.exec(SCHEMA_V1);

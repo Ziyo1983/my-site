@@ -298,3 +298,22 @@ test('"Nima qilindi" tavsifi: qator uzilishlari saqlanadi, usta va egasi ko\'rad
   for (let p = 0; p + 30 < b.length && b.readUInt32LE(p) === 0x04034b50;) { const cs = b.readUInt32LE(p + 18); const d = p + 30 + b.readUInt16LE(p + 26) + b.readUInt16LE(p + 28); s += zlib.inflateRawSync(b.subarray(d, d + cs)).toString(); p = d + cs; }
   assert.ok(s.includes('Yon oynalar 1.2x0.6 m (2 ta)'));
 });
+
+test('oynalar: belgilangan oynalar o\'lcham va qoraytirish bilan saqlanadi, usta va egasi ko\'radi', async () => {
+  const windows = [{ key: 'windshield', w_cm: 150, h_cm: 90.55, vlt: 70 }, { key: 'rear_left', w_cm: '60', h_cm: '45', vlt: null }, { key: 'sunroof' }];
+  const base = { car: 'Oyna sinovi', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 200000 };
+  const r = await master.post('/api/jobs', { ...base, windows });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.job.windows, [{ key: 'windshield', w_cm: 150, h_cm: 90.6, vlt: 70 }, { key: 'rear_left', w_cm: 60, h_cm: 45, vlt: null }, { key: 'sunroof', w_cm: null, h_cm: null, vlt: null }]);
+  const o = (await owner.get('/api/jobs?from=2024-01-01&to=2030-01-01&q=Oyna')).body.jobs[0];
+  assert.deepEqual(o.windows, r.body.job.windows);
+  assert.deepEqual((await master.get('/api/jobs?from=2024-01-01&to=2030-01-01&q=Oyna')).body.jobs[0].windows, r.body.job.windows);
+  assert.equal((await master.post('/api/jobs', base)).body.job.windows.length, 0); // oynasiz ham mumkin
+  for (const bad of [[{ key: 'roof' }], [{ key: 'windshield' }, { key: 'windshield' }], [{ key: 'windshield', w_cm: 100 }], [{ key: 'windshield', w_cm: 0, h_cm: 5 }], [{ key: 'windshield', vlt: 101 }], [{ key: 'windshield', vlt: 12.5 }], 'x', [null]]) {
+    assert.equal((await master.post('/api/jobs', { ...base, windows: bad })).status, 400, JSON.stringify(bad));
+  }
+  const x = await owner.get('/api/export?from=2024-01-01&to=2030-01-01&group=day');
+  const zlib = require('node:zlib'); const b = x.body; let s = '';
+  for (let p = 0; p + 30 < b.length && b.readUInt32LE(p) === 0x04034b50;) { const cs = b.readUInt32LE(p + 18); const d = p + 30 + b.readUInt16LE(p + 26) + b.readUInt16LE(p + 28); s += zlib.inflateRawSync(b.subarray(d, d + cs)).toString(); p = d + cs; }
+  assert.ok(s.includes('Лобовое 150×90.6 см 70%; Заднее левое 60×45 см; Люк / крыша'));
+});

@@ -43,6 +43,13 @@ test('serverning barcha xato kodlari va maydonlari tarjima qilingan', () => {
   for (const f of fields) assert.ok(I.ru['f.' + f], `f.${f}`);
 });
 
+test('oynalar ro\'yxati: server kalitlari tarjima qilingan va interfeysdagi ro\'yxat bilan bir xil', () => {
+  const { WINDOW_KEYS } = require('../lib/api');
+  for (const k of WINDOW_KEYS) assert.ok(I.ru['win.' + k], `win.${k}`);
+  const ui = pub('views.js').match(/const WIN_KEYS = \[([^\]]+)\]/)[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
+  assert.deepEqual(ui, WINDOW_KEYS);
+});
+
 test('jurnal harakatlari tarjima qilingan', () => {
   const actions = new Set([...api.matchAll(/audit\(ctx, '([a-z_]+)'/g)].map((m) => m[1]));
   for (const a of actions) assert.ok(I.ru['a.' + a], `a.${a}`);

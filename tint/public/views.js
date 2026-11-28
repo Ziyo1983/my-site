@@ -49,12 +49,14 @@
   }
 
   /* =================== ISHLAR RO'YXATI =================== */
+  const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
+  const winText = (w) => `${t('win.' + w.key)}${w.w_cm ? ` — ${T.num(w.w_cm, 1)}×${T.num(w.h_cm, 1)} ${t('u.cm')}` : ''}${w.vlt ? ` · ${w.vlt}%` : ''}`;
   function jobRow(j) {
     S.jobs.set(j.id, j);
     const rev = j.kind === 'reversal';
     const amount = isOwner() ? j.net_profit : j.master_share;
     return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
-      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
+      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${!rev && j.windows?.length ? `<div class="row-wins">${j.windows.map((w) => `<span>${esc(t('win.' + w.key))}${w.w_cm ? ` ${esc(T.num(w.w_cm, 0))}×${esc(T.num(w.h_cm, 0))}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}</span>`).join('')}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
   }
 
@@ -101,6 +103,7 @@
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
+    if (j.windows?.length) rows += `<div class="kv col"><span>${esc(t('win.title'))}</span><ul class="win-show">${j.windows.map((w) => `<li>${esc(winText(w))}</li>`).join('')}</ul></div>`;
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = own && j.kind === 'work' && !j.reversed;
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
@@ -145,6 +148,10 @@
           ${frow(t('f.film_id'), `<select name="film_id">${opts(films, defFilm.id, (f) => `${f.name} — ${T.meters(f.stock_m)}${f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</select>`)}
           ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
         </div>
+        <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
+          ${WIN_KEYS.map((k) => `<div class="win" data-win="${k}"><label class="win-head"><input type="checkbox" class="check" name="win_${k}"><span>${esc(t('win.' + k))}</span></label>
+            <div class="win-fields" hidden><input name="win_${k}_w" inputmode="decimal" placeholder="${esc(t('win.ph_w'))}" aria-label="${esc(t('win.ph_w'))}"><i>×</i><input name="win_${k}_h" inputmode="decimal" placeholder="${esc(t('win.ph_h'))}" aria-label="${esc(t('win.ph_h'))}"><input name="win_${k}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
+        </section>
         <div class="group">
           ${frow(t('f.revenue'), `<input name="revenue" inputmode="numeric" data-money required placeholder="0">`)}
           ${frow(t('f.other_expenses'), `<input name="other_expenses" inputmode="numeric" data-money placeholder="0">`)}
@@ -159,6 +166,10 @@
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '-', plate: d.plate || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.parseMoney(d.revenue),
     other_expenses: Number.isNaN(T.parseMoney(d.other_expenses)) ? 0 : T.parseMoney(d.other_expenses), note: d.note || '',
+    windows: WIN_KEYS.filter((k) => d['win_' + k] === 'on').map((k) => {
+      const n = (x) => { const v = T.parseDec(x); return Number.isNaN(v) ? null : v; };
+      return { key: k, w_cm: n(d[`win_${k}_w`]), h_cm: n(d[`win_${k}_h`]), vlt: n(d[`win_${k}_vlt`]) };
+    }),
   });
 
   // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
@@ -177,7 +188,7 @@
     if (!(p.film_m > 0) || Number.isNaN(p.revenue)) { box.innerHTML = `<p class="muted">${esc(t('add.preview_empty'))}</p>`; return; }
     const my = ++pvSeq;
     try {
-      const r = await api('POST', '/jobs/preview', p); if (my !== pvSeq) return;
+      const r = await api('POST', '/jobs/preview', { ...p, windows: [] }); if (my !== pvSeq) return; // oynalar hisobga ta'sir qilmaydi
       box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${resultRows(r.preview)}${r.preview.enough_stock ? '' : `<p class="form-err">${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
     } catch (e) { if (my === pvSeq) box.innerHTML = `<p class="muted">${esc(C.errMsg(e))}</p>`; }
   }
@@ -186,6 +197,13 @@
     clearTimeout(pvTimer); pvTimer = setTimeout(() => runPreview(f), 250);
   });
   document.addEventListener('change', (e) => { const f = e.target.closest('form[data-form="job"]'); if (f) runPreview(f); });
+
+  // Oyna belgilansa — o'lcham maydonlari ochiladi
+  document.addEventListener('change', (e) => {
+    const c = e.target; if (!c.matches?.('.win .check')) return;
+    const box = c.closest('.win').querySelector('.win-fields'); box.hidden = !c.checked;
+    if (c.checked) box.querySelector('input').focus();
+  });
 
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d);
