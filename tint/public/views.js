@@ -53,8 +53,8 @@
     S.jobs.set(j.id, j);
     const rev = j.kind === 'reversal';
     const amount = isOwner() ? j.net_profit : j.master_share;
-    return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</div>
-      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div></div>
+    return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
+      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
   }
 
@@ -101,7 +101,7 @@
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
-    if (j.note) rows += kv(rev ? t('f.reason') : t('f.note'), esc(j.note));
+    if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = own && j.kind === 'work' && !j.reversed;
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
@@ -148,7 +148,7 @@
         <div class="group">
           ${frow(t('f.revenue'), `<input name="revenue" inputmode="numeric" data-money required placeholder="0">`)}
           ${frow(t('f.other_expenses'), `<input name="other_expenses" inputmode="numeric" data-money placeholder="0">`)}
-          ${frow(t('f.note'), `<input name="note" maxlength="300">`)}
+          <label class="frow area"><span>${esc(t('f.note'))}</span><textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('add.note_ph'))}"></textarea></label>
         </div>
         <section class="card preview" id="preview" aria-live="polite"><p class="muted">${esc(t('add.preview_empty'))}</p></section>
         <button class="btn primary big" type="submit">${esc(t('add.save'))}</button>

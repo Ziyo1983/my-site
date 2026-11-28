@@ -283,3 +283,18 @@ test('status: kirgan foydalanuvchini qaytaradi, kirmaganga null', async () => {
   assert.equal((await client().get('/api/status')).body.user, null);
   assert.equal((await owner.get('/api/status')).body.user.role, 'owner');
 });
+
+test('"Nima qilindi" tavsifi: qator uzilishlari saqlanadi, usta va egasi ko\'radi, Excel\'ga tushadi', async () => {
+  const note = 'Old oyna 35%\n\n\n\nYon oynalar 1.2x0.6 m   (2 ta)\r\nMijoz: qoraytirish kuchliroq';
+  const r = await master.post('/api/jobs', { car: 'Tavsif sinovi', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 300000, note });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.job.note, 'Old oyna 35%\n\nYon oynalar 1.2x0.6 m (2 ta)\nMijoz: qoraytirish kuchliroq');
+  const mine = (await master.get('/api/jobs?from=2024-01-01&to=2030-01-01&q=Tavsif')).body.jobs;
+  assert.equal(mine[0].note, r.body.job.note);
+  assert.equal((await owner.get('/api/jobs?from=2024-01-01&to=2030-01-01&q=Tavsif')).body.jobs[0].note, r.body.job.note);
+  assert.equal((await master.post('/api/jobs', { car: 'Uzun', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 1, note: 'x'.repeat(1001) })).status, 400);
+  const x = await master.get('/api/export?from=2024-01-01&to=2030-01-01&group=day');
+  const zlib = require('node:zlib'); const b = x.body; let s = '';
+  for (let p = 0; p + 30 < b.length && b.readUInt32LE(p) === 0x04034b50;) { const cs = b.readUInt32LE(p + 18); const d = p + 30 + b.readUInt16LE(p + 26) + b.readUInt16LE(p + 28); s += zlib.inflateRawSync(b.subarray(d, d + cs)).toString(); p = d + cs; }
+  assert.ok(s.includes('Yon oynalar 1.2x0.6 m (2 ta)'));
+});
