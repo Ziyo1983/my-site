@@ -42,22 +42,32 @@
     var mv = document.getElementById("mv-modal");
     if (mvOpen && mv && window.self === window.top) {
       var mvFrame = mv.querySelector(".mv-frame");
+      // Oyna ochiqligida orqadagi sahifa fokus va ekran o'quvchidan yopiladi (inert), Tab oyna ichida qoladi
+      var bg = document.querySelectorAll("body > header, body > main, body > footer");
+      var setBg = function (on) { bg.forEach(function (el) { el.inert = on; }); };
       var mvShow = function () {
         if (!mvFrame.getAttribute("src")) mvFrame.setAttribute("src", "index.html");
         mv.hidden = false;
+        setBg(true);
         mv.classList.add("is-open");
         root.classList.add("mv-lock");
         mv.querySelector(".mv-close").focus();
       };
       var mvHide = function () {
         mv.hidden = true;
+        setBg(false);
         mv.classList.remove("is-open");
         root.classList.remove("mv-lock");
         mvOpen.focus();   // fokus doim ochuvchi tugmaga qaytadi
       };
       mvOpen.addEventListener("click", mvShow);
       mv.addEventListener("click", function (e) { if (e.target.closest("[data-close]")) mvHide(); });
-      document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !mv.hidden) mvHide(); });
+      var onEsc = function (e) { if (e.key === "Escape" && !mv.hidden) mvHide(); };
+      document.addEventListener("keydown", onEsc);
+      // Fokus iframe ichida bo'lganda ham Escape oynani yopsin
+      mvFrame.addEventListener("load", function () {
+        try { mvFrame.contentDocument.addEventListener("keydown", onEsc); } catch (e) {}
+      });
     }
 
     // Elementlar ekranga kirganda bir marta yumshoq ko'tarilib chiqadi; birga kirganlar 60 ms oraliqda
