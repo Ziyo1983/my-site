@@ -7,7 +7,8 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { openDb } = require('./lib/db');
 const A = require('./lib/auth');
-const { HttpError, matchRoute } = require('./lib/api');
+const { HttpError, matchRoute, buildOwnerReport } = require('./lib/api');
+const TG = require('./lib/telegram');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MIME = {
@@ -21,10 +22,12 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
-function createServer({ dbFile, trustProxy = false } = {}) {
+function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
   const db = openDb(dbFile || path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'app.db'));
   const limiter = A.createLimiter();
   const gzCache = new Map();
+  // Telegram navbat ishchisi (faqat haqiqiy serverda; testlarda o'chiq)
+  const tg = worker ? TG.startWorker(db, { buildReport: buildOwnerReport }) : null;
 
   const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((p) => p.trim().split(/=(.*)/s).slice(0, 2)).filter((x) => x[0]));
   const clientIp = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
@@ -64,8 +67,8 @@ function createServer({ dbFile, trustProxy = false } = {}) {
     const { r, params } = found;
     if (!r.opts.public && !user) throw new HttpError(401, 'unauthorized');
     if (r.opts.owner && user.role !== 'owner') throw new HttpError(403, 'forbidden');
-    const ctx = { db, user, token, ip: clientIp(req), limiter, params, query: Object.fromEntries(url.searchParams), body: mutating ? await readBody(req) : {} };
-    const out = r.fn(ctx);
+    const ctx = { db, user, token, ip: clientIp(req), limiter, params, kick: tg ? tg.kick : null, query: Object.fromEntries(url.searchParams), body: mutating ? await readBody(req) : {} };
+    const out = await r.fn(ctx); // marshrutlar async bo'lishi mumkin (Telegram)
     const cookieBase = `sid=%V; HttpOnly; SameSite=Strict; Path=/${isHttps(req) ? '; Secure' : ''}`;
     if (out?.raw) {
       return send(res, out.raw.status, out.raw.body, { 'Content-Type': out.raw.type, 'Content-Disposition': `attachment; filename="${out.raw.filename}"`, 'Cache-Control': 'no-store' });
@@ -110,13 +113,14 @@ function createServer({ dbFile, trustProxy = false } = {}) {
       sendJson(res, 500, { error: 'server_error' });
     }
   });
-  return { server, db };
+  server.on('close', () => tg?.stop());
+  return { server, db, tg };
 }
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   const host = process.env.HOST || '127.0.0.1';
-  const { server } = createServer({ trustProxy: process.env.TRUST_PROXY === '1' });
+  const { server } = createServer({ trustProxy: process.env.TRUST_PROXY === '1', worker: true });
   server.listen(port, host, () => console.log(`Reboot Tint: http://${host}:${port}`));
   const stop = () => server.close(() => process.exit(0));
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

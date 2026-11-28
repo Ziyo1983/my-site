@@ -132,12 +132,23 @@ function openDb(file) {
 // v2: ish oynalari (JSON: [{key, w_cm, h_cm, vlt}]). ALTER trigger'larga to'sqinlik qilmaydi.
 const SCHEMA_V2 = `ALTER TABLE jobs ADD COLUMN windows TEXT NOT NULL DEFAULT '[]';`;
 
+// v3: Telegram yuborish navbati (outbox)
+const SCHEMA_V3 = `
+CREATE TABLE telegram_outbox (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, sent_at TEXT
+);
+CREATE INDEX tg_pending ON telegram_outbox(status, next_try);`;
+
 function migrate(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
-  if (v < 2) {
+  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3]]) {
+    if (v >= ver) continue;
     db.exec('BEGIN');
-    try { db.exec(SCHEMA_V2); db.exec('PRAGMA user_version = 2'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
 }
 

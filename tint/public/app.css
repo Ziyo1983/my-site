@@ -175,6 +175,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .win-fields input { flex: 1; min-width: 0; width: 0; background: var(--fill); border: 0; border-radius: 10px; padding: 9px 10px; text-align: center; font-size: 16px; outline: 0; } .win-fields input.vlt { flex: .8; margin-left: 4px; }
 .win-show { list-style: none; margin: 0; padding: 0; } .win-show li { padding: 4px 0; font-size: 15px; }
 .row-wins { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; } .row-wins span { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.hint.steps { white-space: pre-line; padding: 10px 12px; background: var(--card-2); border-radius: 12px; line-height: 1.5; } .hint.in0 { padding: 0; }
 .kv.col { flex-direction: column; gap: 4px; } .note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
 .row-note { color: var(--text); opacity: .75; font-size: 13px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
 .kv.strong b { font-weight: 800; } .kv.big { padding: 13px 0; } .kv.big > span { color: var(--text); font-weight: 600; } .kv.big b { font-size: 22px; color: var(--green); } .kv.neg b { color: var(--red); } .kv.pos b { color: var(--green); }

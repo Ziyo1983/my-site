@@ -6,6 +6,7 @@ const F = require('./finance');
 const A = require('./auth');
 const { tx, getSetting, setSetting } = require('./db');
 const { buildXlsx } = require('./xlsx');
+const TG = require('./telegram');
 
 class HttpError extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
@@ -207,6 +208,13 @@ function exportXlsx(ctx) {
   const { db, user } = ctx;
   const { from, to } = range(ctx, db);
   const group = GROUP_SQL[ctx.query.group] ? ctx.query.group : 'day';
+  const file = reportFile(db, user, from, to, group);
+  audit(ctx, 'export', 'report', null, { from, to, group });
+  return { raw: { status: 200, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: file.filename, body: file.body } };
+}
+
+// Hisobot fayli (Excel): foydalanuvchi huquqiga qarab (usta — faqat o'zi). Telegram ham shundan foydalanadi.
+function reportFile(db, user, from, to, group = 'day') {
   const L = XL[user.lang] || XL.ru;
   const owner = user.role === 'owner';
   const masterId = owner ? null : user.id;
@@ -247,9 +255,10 @@ function exportXlsx(ctx) {
         ...films.map((f) => [f.name, f.kind, { v: f.width_mm, s: 2 }, { v: f.stock_m, s: 3 }, { v: f.rolls_equiv, s: 3 }, { v: f.cost_per_m, s: 3 }, { v: f.stock_value, s: 2 }])],
     });
   }
-  audit(ctx, 'export', 'report', null, { from, to, group });
-  return { raw: { status: 200, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `report_${from}_${to}.xlsx`, body: buildXlsx(sheets) } };
+  return { filename: `report_${from}_${to}.xlsx`, body: buildXlsx(sheets) };
 }
+// Telegram uchun: egasining to'liq hisoboti
+const buildOwnerReport = (db, from, to) => reportFile(db, db.prepare("SELECT * FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1").get(), from, to, 'day');
 
 /* ---------- Marshrutlar ---------- */
 // public: true — kirish shart emas. owner: true — faqat egasi.
@@ -353,9 +362,11 @@ route('POST', '/api/jobs', (ctx) => {
     const id = Number(db.prepare(`INSERT INTO jobs(kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at)
       VALUES('work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
+    TG.enqueueJob(db, id, 'create');
     audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
     return { id, p };
   });
+  ctx.kick?.(); // Telegram navbatini darhol yuborish (javobni kutdirmaydi)
   const job = ctx.db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(out.id);
   const res = { job: jobDto(ctx, job) };
   if (ctx.user.role === 'master') { // ustaga darhol: bugun va oy bo'yicha topgani
@@ -378,9 +389,11 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
       VALUES('reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now()).lastInsertRowid);
     db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(j.film_mm, j.film_id); // plyonka omborga qaytadi
+    TG.enqueueJob(db, rid, 'reverse');
     audit(ctx, 'job_reverse', 'job', j.id, { reversal_id: rid, reason, revenue: j.revenue, net_profit: j.net_profit });
     return rid;
   });
+  ctx.kick?.();
   return { job: jobOwner(db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(id)) };
 });
 
@@ -617,6 +630,60 @@ route('GET', '/api/audit', { owner: true }, (ctx) => {
   return { items: rows.slice(0, limit).map((r) => ({ id: r.id, ts: r.ts, username: r.username, action: r.action, entity: r.entity, entity_id: r.entity_id, details: JSON.parse(r.details || '{}'), ip: r.ip })), has_more: rows.length > limit };
 });
 
+/* ----- Faqat egasi: Telegram ----- */
+const tgFail = (e) => { if (e instanceof TG.TgError) throw new HttpError(e.code === 'telegram_not_configured' ? 400 : 502, e.code); throw e; };
+const tgCfg = (db, needChat = true) => { const c = TG.config(db); if (!c.token || (needChat && !c.chat)) throw new HttpError(400, 'telegram_not_configured'); return c; };
+
+route('GET', '/api/telegram', { owner: true }, (ctx) => TG.publicConfig(ctx.db));
+
+route('PUT', '/api/telegram', { owner: true }, (ctx) => {
+  const b = ctx.body; const ch = [];
+  if (b.clear === true) {
+    for (const k of ['tg_token', 'tg_chat', 'tg_notify_jobs', 'tg_daily']) setSetting(ctx.db, k, '');
+    audit(ctx, 'telegram_config', 'telegram', null, { cleared: true });
+    return TG.publicConfig(ctx.db);
+  }
+  if (typeof b.token === 'string' && b.token.trim() !== '') {
+    const tok = TG.parseToken(b.token); if (!tok) throw bad('tg_token');
+    setSetting(ctx.db, 'tg_token', tok); ch.push('token');
+  }
+  if (b.chat_id !== undefined) {
+    if (String(b.chat_id).trim() === '') setSetting(ctx.db, 'tg_chat', '');
+    else { const c = TG.parseChat(b.chat_id); if (!c) throw bad('tg_chat'); setSetting(ctx.db, 'tg_chat', c); }
+    ch.push('chat_id');
+  }
+  if (b.notify_jobs !== undefined) { setSetting(ctx.db, 'tg_notify_jobs', b.notify_jobs ? '1' : '0'); ch.push('notify_jobs'); }
+  if (b.daily_excel !== undefined) { setSetting(ctx.db, 'tg_daily', b.daily_excel ? '1' : '0'); ch.push('daily_excel'); }
+  if (ch.length) ctx.db.prepare("UPDATE telegram_outbox SET next_try=0 WHERE status='pending'").run(); // sozlama tuzatilsa, kutayotganlar darhol yuboriladi
+  const cfg = TG.config(ctx.db);
+  audit(ctx, 'telegram_config', 'telegram', null, { changed: ch, chat_id: cfg.chat, notify_jobs: cfg.notifyJobs, daily_excel: cfg.daily }); // token jurnalga TUSHMAYDI
+  ctx.kick?.();
+  return TG.publicConfig(ctx.db);
+});
+
+route('POST', '/api/telegram/test', { owner: true }, async (ctx) => {
+  const c = tgCfg(ctx.db);
+  try { await TG.sendText(c, (TG.MSG[ctx.user.lang] || TG.MSG.ru).test); } catch (e) { tgFail(e); }
+  audit(ctx, 'telegram_test', 'telegram', null, {});
+  return { ok: true };
+});
+
+route('POST', '/api/telegram/detect', { owner: true }, async (ctx) => {
+  const c = tgCfg(ctx.db, false); let chat;
+  try { chat = await TG.detectChat(c.token); } catch (e) { tgFail(e); }
+  setSetting(ctx.db, 'tg_chat', chat.id);
+  ctx.db.prepare("UPDATE telegram_outbox SET next_try=0 WHERE status='pending'").run();
+  audit(ctx, 'telegram_detect', 'telegram', null, { chat_id: chat.id, title: chat.title });
+  return { ...TG.publicConfig(ctx.db), chat_title: chat.title };
+});
+
+route('POST', '/api/telegram/report', { owner: true }, async (ctx) => {
+  const c = tgCfg(ctx.db); const t = today(ctx.db);
+  try { await TG.sendReport(ctx.db, c, t.slice(0, 8) + '01', t, buildOwnerReport); } catch (e) { tgFail(e); }
+  audit(ctx, 'telegram_report', 'telegram', null, { from: t.slice(0, 8) + '01', to: t });
+  return { ok: true };
+});
+
 function matchRoute(method, path) {
   for (const r of routes) {
     if (r.method !== method) continue;
@@ -626,4 +693,4 @@ function matchRoute(method, path) {
   return null;
 }
 
-module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS };
+module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS, buildOwnerReport };
