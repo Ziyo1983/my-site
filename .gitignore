@@ -34,3 +34,9 @@ npm-debug.log*
 # Claude Code lokal sozlamalari
 .claude/settings.local.json
 .claude/launch.json
+
+# Reboot Tint: haqiqiy baza va nusxalar hech qachon GitHub'ga chiqmasin (moliyaviy ma'lumot)
+tint/data/
+*.db
+*.db-wal
+*.db-shm

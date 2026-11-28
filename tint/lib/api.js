@@ -1,0 +1,605 @@
+'use strict';
+// API: marshrutlar, huquqlar, javob shakllari (DTO).
+// MUHIM: huquq serverda tekshiriladi. Usta uchun alohida DTO — egasining ulushi, sof foyda,
+// foiz va umumiy ko'rsatkichlar javobga umuman kirmaydi.
+const F = require('./finance');
+const A = require('./auth');
+const { tx, getSetting, setSetting } = require('./db');
+const { buildXlsx } = require('./xlsx');
+
+class HttpError extends Error {
+  constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
+}
+const bad = (field) => new HttpError(400, 'invalid_field', { field });
+
+/* ---------- Yordamchilar ---------- */
+const now = () => new Date().toISOString();
+const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+const addDays = (s, n) => new Date(new Date(s + 'T00:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+
+function today(db) {
+  const tz = getSetting(db, 'timezone') || 'UTC';
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+  catch { return new Date().toISOString().slice(0, 10); }
+}
+
+function num(v, field, { min = -Infinity, max = Infinity, int = false } = {}) {
+  let n = v;
+  if (typeof v === 'string') { if (v.trim() === '') throw bad(field); n = Number(v.replace(/\s/g, '').replace(',', '.')); }
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) throw bad(field);
+  return n;
+}
+function text(v, field, { min = 0, max = 100 } = {}) {
+  if (v === undefined || v === null) v = '';
+  if (typeof v !== 'string') throw bad(field);
+  const s = v.replace(/\s+/g, ' ').trim();
+  if (s.length < min || s.length > max) throw bad(field);
+  return s;
+}
+const needOwner = (ctx) => { if (ctx.user.role !== 'owner') throw new HttpError(403, 'forbidden'); };
+const bpToPct = (bp) => bp / 100;
+
+function audit(ctx, action, entity = '', entityId = null, details = {}) {
+  const u = ctx.user;
+  ctx.db.prepare('INSERT INTO audit_log(ts,user_id,username,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?,?)')
+    .run(now(), u?.id ?? null, u?.username ?? details.username ?? '', action, entity, entityId, JSON.stringify(details), ctx.ip || '');
+}
+
+function range(ctx, db) {
+  const t = today(db);
+  let from = ctx.query.from, to = ctx.query.to;
+  if (from === undefined && to === undefined) { from = t.slice(0, 8) + '01'; to = t; }
+  if (!isDate(from) || !isDate(to) || from > to || daysBetween(from, to) > 3700) throw new HttpError(400, 'bad_range');
+  return { from, to };
+}
+
+/* ---------- DTO ---------- */
+const m = (mm) => mm / 1000;
+
+function filmOwner(f) {
+  return {
+    id: f.id, name: f.name, kind: f.kind, width_mm: f.width_mm, roll_length_m: m(f.roll_length_mm), roll_price: f.roll_price,
+    cost_per_m: Math.round(f.cost_per_m * 100) / 100, stock_m: m(f.stock_mm), rolls_equiv: Math.round((f.stock_mm / f.roll_length_mm) * 100) / 100,
+    stock_value: Math.round((f.stock_mm / 1000) * f.cost_per_m), low_stock_m: m(f.low_stock_mm),
+    low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0, active: !!f.active,
+  };
+}
+// Ustaga narx/tannarx ko'rsatilmaydi — faqat tanlash uchun kerakli narsalar
+const filmMaster = (f) => ({ id: f.id, name: f.name, kind: f.kind, width_mm: f.width_mm, stock_m: m(f.stock_mm), low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0 });
+
+function jobOwner(j) {
+  return {
+    id: j.id, kind: j.kind, reversal_of: j.reversal_of, reversed: !!j.reversed_by, master_id: j.master_id, master_name: j.master_name,
+    work_date: j.work_date, car: j.car, plate: j.plate, tint_name: j.tint_name, film_id: j.film_id, film_name: j.film_name,
+    film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
+    film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
+    owner_share: j.owner_share, note: j.note, created_at: j.created_at,
+  };
+}
+function jobMaster(j) {
+  return {
+    id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate,
+    tint_name: j.tint_name, film_name: j.film_name, film_m: m(j.film_mm), revenue: j.revenue,
+    other_expenses: j.other_expenses, film_cost: j.film_cost, master_share: j.master_share,
+    note: j.kind === 'work' ? j.note : '', created_at: j.created_at,
+  };
+}
+const jobDto = (ctx, j) => (ctx.user.role === 'owner' ? jobOwner(j) : jobMaster(j));
+
+const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by
+  FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id`;
+
+/* ---------- Ish yaratish va hisoblash ---------- */
+function resolveBp(db, masterUser) {
+  return masterUser.master_bp ?? Number(getSetting(db, 'master_bp'));
+}
+
+// Kiritishni tekshiradi va hisoblaydi (yozmaydi)
+function prepareJob(ctx, b) {
+  const { db, user } = ctx;
+  let master = user;
+  if (user.role === 'owner') {
+    master = db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND active=1").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
+    if (!master) throw new HttpError(400, 'invalid_field', { field: 'master_id' });
+  }
+  const film = db.prepare('SELECT * FROM films WHERE id=?').get(num(b.film_id, 'film_id', { int: true, min: 1 }));
+  if (!film) throw bad('film_id');
+  if (!film.active) throw new HttpError(400, 'inactive_item', { field: 'film_id' });
+  const tint = db.prepare('SELECT * FROM tint_types WHERE id=?').get(num(b.tint_type_id, 'tint_type_id', { int: true, min: 1 }));
+  if (!tint) throw bad('tint_type_id');
+  if (!tint.active) throw new HttpError(400, 'inactive_item', { field: 'tint_type_id' });
+  const filmMm = F.metersToMm(b.film_m);
+  if (!filmMm || filmMm > F.MAX_MM) throw bad('film_m');
+  const revenue = num(b.revenue, 'revenue', { int: true, min: 0, max: F.MAX_MONEY });
+  const other = b.other_expenses === undefined || b.other_expenses === '' || b.other_expenses === null ? 0
+    : num(b.other_expenses, 'other_expenses', { int: true, min: 0, max: F.MAX_MONEY });
+  const t = today(db);
+  let workDate = b.work_date === undefined || b.work_date === '' ? t : b.work_date;
+  if (!isDate(workDate) || workDate > t) throw bad('work_date');
+  if (user.role === 'master' && daysBetween(workDate, t) > 7) throw bad('work_date');
+  const car = text(b.car, 'car', { min: 1, max: 80 });
+  const plate = text(b.plate, 'plate', { max: 20 }).toUpperCase();
+  const note = text(b.note, 'note', { max: 300 });
+  const masterBp = resolveBp(db, master);
+  const calc = F.calcJob({ revenue, filmMm, costPerM: film.cost_per_m, otherExpenses: other, masterBp });
+  return { master, film, tint, filmMm, revenue, other, workDate, car, plate, note, masterBp, calc };
+}
+
+function previewDto(ctx, p) {
+  const base = { film_m: m(p.filmMm), revenue: p.revenue, other_expenses: p.other, film_cost: p.calc.filmCost, master_share: p.calc.masterShare,
+    enough_stock: p.film.stock_mm >= p.filmMm, stock_m: m(p.film.stock_mm) };
+  if (ctx.user.role !== 'owner') return base;
+  return { ...base, net_profit: p.calc.netProfit, owner_share: p.calc.ownerShare, master_percent: bpToPct(p.masterBp), master_name: p.master.full_name };
+}
+
+/* ---------- Agregatlar ---------- */
+const SUM_COLS = `COALESCE(SUM(CASE j.kind WHEN 'work' THEN 1 ELSE -1 END),0) AS cars,
+  COALESCE(SUM(j.revenue),0) AS revenue, COALESCE(SUM(j.film_cost),0) AS film_cost, COALESCE(SUM(j.other_expenses),0) AS other_expenses,
+  COALESCE(SUM(j.net_profit),0) AS net_profit, COALESCE(SUM(j.owner_share),0) AS owner_share, COALESCE(SUM(j.master_share),0) AS master_share,
+  COALESCE(SUM(j.film_mm),0) AS film_mm`;
+
+function totals(db, from, to, masterId) {
+  const r = db.prepare(`SELECT ${SUM_COLS} FROM jobs j WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''}`)
+    .get(...(masterId ? [from, to, masterId] : [from, to]));
+  return { cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses,
+    net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) };
+}
+// Ustaga: faqat o'ziga tegishli maydonlar
+const totalsMaster = (t) => ({ cars: t.cars, revenue: t.revenue, film_cost: t.film_cost, other_expenses: t.other_expenses, master_share: t.master_share, film_m: t.film_m });
+
+const GROUP_SQL = { day: 'j.work_date', week: "date(j.work_date,'-6 days','weekday 1')", month: 'substr(j.work_date,1,7)' };
+
+function series(db, from, to, group, masterId) {
+  const rows = db.prepare(`SELECT ${GROUP_SQL[group]} AS period, ${SUM_COLS} FROM jobs j
+    WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''} GROUP BY period ORDER BY period`)
+    .all(...(masterId ? [from, to, masterId] : [from, to]));
+  const map = new Map(rows.map((r) => [r.period, r]));
+  let list = rows;
+  if (group === 'day' && daysBetween(from, to) <= 92) { // bo'sh kunlarni to'ldirish
+    list = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) list.push(map.get(d) || { period: d, cars: 0, revenue: 0, film_cost: 0, other_expenses: 0, net_profit: 0, owner_share: 0, master_share: 0, film_mm: 0 });
+  }
+  return list;
+}
+const seriesDto = (ctx, r) => (ctx.user.role === 'owner'
+  ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) }
+  : { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
+
+function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
+  const where = ['j.work_date BETWEEN ? AND ?']; const args = [from, to];
+  if (masterId) { where.push('j.master_id = ?'); args.push(masterId); }
+  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; where.push("(j.car LIKE ? ESCAPE '\\' OR j.plate LIKE ? ESCAPE '\\')"); args.push(like, like); }
+  return ctx.db.prepare(`${JOB_SELECT} WHERE ${where.join(' AND ')} ORDER BY j.work_date DESC, j.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
+}
+
+/* ---------- Excel matnlari ---------- */
+const XL = {
+  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
+  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
+  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
+};
+
+function exportXlsx(ctx) {
+  const { db, user } = ctx;
+  const { from, to } = range(ctx, db);
+  const group = GROUP_SQL[ctx.query.group] ? ctx.query.group : 'day';
+  const L = XL[user.lang] || XL.ru;
+  const owner = user.role === 'owner';
+  const masterId = owner ? null : user.id;
+  const H = (arr) => arr.map((v) => ({ v, s: 1 }));
+  const periods = series(db, from, to, group, masterId);
+
+  const sumRows = [[{ v: `${L.title}: ${from} — ${to}`, s: 6 }], [], H(owner ? [L.period, L.cars, L.revenue, L.film, L.other, L.net, L.owner, L.master] : [L.period, L.cars, L.revenue, L.film, L.other, L.myShare])];
+  const tot = owner ? [0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0];
+  for (const r of periods) {
+    const vals = owner ? [r.cars, r.revenue, r.film_cost, r.other_expenses, r.net_profit, r.owner_share, r.master_share] : [r.cars, r.revenue, r.film_cost, r.other_expenses, r.master_share];
+    vals.forEach((v, i) => { tot[i] += v; });
+    sumRows.push([r.period, ...vals.map((v) => ({ v, s: 2 }))]);
+  }
+  sumRows.push([{ v: L.total, s: 5 }, ...tot.map((v) => ({ v, s: 4 }))]);
+
+  const jobs = db.prepare(`${JOB_SELECT} WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''} ORDER BY j.work_date, j.id LIMIT 50000`)
+    .all(...(masterId ? [from, to, masterId] : [from, to]));
+  const kindL = (j) => (j.kind === 'work' ? L.work : L.reversal);
+  const jobRows = [H(owner
+    ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, L.kind, L.note]
+    : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.myShare, L.kind])];
+  for (const j of jobs) {
+    jobRows.push(owner
+      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share, s: 2 }, kindL(j), j.note]
+      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j)]);
+  }
+
+  const sheets = [
+    { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, 16] : [14, 8, 16, 20, 16, 16] },
+    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 14, 10] },
+  ];
+  if (owner) {
+    const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);
+    sheets.push({
+      name: L.stock, widths: [26, 14, 12, 12, 10, 18, 18],
+      rows: [H([L.filmName, L.fkind, L.width, L.stockM, L.rolls, L.cpm, L.value]),
+        ...films.map((f) => [f.name, f.kind, { v: f.width_mm, s: 2 }, { v: f.stock_m, s: 3 }, { v: f.rolls_equiv, s: 3 }, { v: f.cost_per_m, s: 3 }, { v: f.stock_value, s: 2 }])],
+    });
+  }
+  audit(ctx, 'export', 'report', null, { from, to, group });
+  return { raw: { status: 200, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `report_${from}_${to}.xlsx`, body: buildXlsx(sheets) } };
+}
+
+/* ---------- Marshrutlar ---------- */
+// public: true — kirish shart emas. owner: true — faqat egasi.
+const routes = [];
+const route = (method, path, opts, fn) => routes.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), opts: typeof opts === 'function' ? {} : opts, fn: typeof opts === 'function' ? opts : fn });
+
+const userDto = (u) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, lang: u.lang });
+
+// Holat + joriy foydalanuvchi (kirmagan bo'lsa user: null) — bitta so'rov, brauzer konsolida 401 shovqini yo'q
+route('GET', '/api/status', { public: true }, (ctx) => ({ setup_needed: ctx.db.prepare('SELECT COUNT(*) c FROM users').get().c === 0, user: ctx.user ? userDto(ctx.user) : null }));
+
+route('POST', '/api/setup', { public: true }, (ctx) => {
+  const b = ctx.body;
+  const username = text(b.username, 'username', { min: 3, max: 32 }).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(username)) throw bad('username');
+  const full_name = text(b.full_name, 'full_name', { min: 1, max: 80 });
+  if (!A.validatePassword(b.password)) throw new HttpError(400, 'weak_password');
+  const lang = ['ru', 'uz', 'en'].includes(b.lang) ? b.lang : 'ru';
+  const id = tx(ctx.db, () => {
+    if (ctx.db.prepare('SELECT COUNT(*) c FROM users').get().c > 0) throw new HttpError(409, 'setup_done');
+    return Number(ctx.db.prepare("INSERT INTO users(username,full_name,role,pass_hash,lang,created_at) VALUES(?,?,'owner',?,?,?)")
+      .run(username, full_name, A.hashPassword(b.password), lang, now()).lastInsertRowid);
+  });
+  ctx.user = ctx.db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  audit(ctx, 'setup', 'user', id);
+  const token = A.createSession(ctx.db, id);
+  return { user: userDto(ctx.user), setCookie: token };
+});
+
+route('POST', '/api/login', { public: true }, (ctx) => {
+  const username = String(ctx.body.username || '').trim().toLowerCase().slice(0, 64);
+  const password = String(ctx.body.password || '').slice(0, 200);
+  const keys = [`${ctx.ip}|${username}`, `ip|${ctx.ip}`];
+  const lock = Math.max(...keys.map((k) => ctx.limiter.blocked(k)));
+  if (lock > 0) throw new HttpError(429, 'too_many_attempts', { retry_after: lock });
+  const u = ctx.db.prepare('SELECT * FROM users WHERE username=?').get(username);
+  const ok = A.verifyPassword(password, u ? u.pass_hash : A.DUMMY_HASH) && u && u.active;
+  if (!ok) {
+    keys.forEach((k) => ctx.limiter.fail(k));
+    audit(ctx, 'login_failed', 'user', u?.id ?? null, { username });
+    throw new HttpError(401, 'login_failed');
+  }
+  ctx.limiter.reset(keys[0]);
+  ctx.user = u;
+  audit(ctx, 'login', 'user', u.id);
+  return { user: userDto(u), setCookie: A.createSession(ctx.db, u.id) };
+});
+
+route('POST', '/api/logout', { public: true }, (ctx) => {
+  if (ctx.token) A.destroySession(ctx.db, ctx.token);
+  if (ctx.user) audit(ctx, 'logout', 'user', ctx.user.id);
+  return { ok: true, clearCookie: true };
+});
+
+route('GET', '/api/me', (ctx) => ({ user: userDto(ctx.user) }));
+
+route('PATCH', '/api/me', (ctx) => {
+  const b = ctx.body; const sets = []; const args = []; const changed = {};
+  if (b.lang !== undefined) { if (!['ru', 'uz', 'en'].includes(b.lang)) throw bad('lang'); sets.push('lang=?'); args.push(b.lang); changed.lang = b.lang; }
+  if (b.full_name !== undefined) { const n = text(b.full_name, 'full_name', { min: 1, max: 80 }); sets.push('full_name=?'); args.push(n); changed.full_name = n; }
+  if (sets.length) { ctx.db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...args, ctx.user.id); audit(ctx, 'profile_update', 'user', ctx.user.id, changed); }
+  return { user: userDto(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(ctx.user.id)) };
+});
+
+route('POST', '/api/me/password', (ctx) => {
+  if (!A.verifyPassword(String(ctx.body.current || ''), ctx.user.pass_hash)) throw new HttpError(400, 'wrong_password');
+  if (!A.validatePassword(ctx.body.next)) throw new HttpError(400, 'weak_password');
+  ctx.db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(A.hashPassword(ctx.body.next), ctx.user.id);
+  A.destroyUserSessions(ctx.db, ctx.user.id); // boshqa qurilmalardagi sessiyalar yopiladi
+  audit(ctx, 'password_change', 'user', ctx.user.id);
+  return { ok: true, setCookie: A.createSession(ctx.db, ctx.user.id) };
+});
+
+route('GET', '/api/meta', (ctx) => {
+  const { db, user } = ctx; const owner = user.role === 'owner';
+  const films = db.prepare('SELECT * FROM films WHERE active=1 ORDER BY name').all();
+  const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
+    .all(...(owner ? [] : [user.id])).map((r) => r.car);
+  const out = {
+    today: today(db), currency: 'UZS', cars,
+    tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
+    films: films.map(owner ? filmOwner : filmMaster),
+  };
+  if (owner) {
+    out.masters = db.prepare("SELECT id, full_name FROM users WHERE role='master' AND active=1 ORDER BY full_name").all();
+    out.default_low_stock_m = Number(getSetting(db, 'low_stock_mm')) / 1000;
+  }
+  return out;
+});
+
+route('POST', '/api/jobs/preview', (ctx) => ({ preview: previewDto(ctx, prepareJob(ctx, ctx.body)) }));
+
+route('POST', '/api/jobs', (ctx) => {
+  const { db } = ctx;
+  const out = tx(db, () => {
+    const p = prepareJob(ctx, ctx.body);
+    // Qoldiq tranzaksiya ichida qayta tekshiriladi (ikki ish bir vaqtda tushganda ham manfiyga ketmaydi)
+    const fresh = db.prepare('SELECT stock_mm FROM films WHERE id=?').get(p.film.id);
+    if (fresh.stock_mm < p.filmMm) throw new HttpError(409, 'insufficient_stock', { available_m: m(fresh.stock_mm) });
+    db.prepare('UPDATE films SET stock_mm = stock_mm - ? WHERE id=?').run(p.filmMm, p.film.id);
+    const id = Number(db.prepare(`INSERT INTO jobs(kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
+      VALUES('work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, p.workDate, ctx.user.id, now()).lastInsertRowid);
+    audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, film_m: m(p.filmMm), revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
+    return { id, p };
+  });
+  const job = ctx.db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(out.id);
+  const res = { job: jobDto(ctx, job) };
+  if (ctx.user.role === 'master') { // ustaga darhol: bugun va oy bo'yicha topgani
+    const t = today(db);
+    res.today = totalsMaster(totals(db, t, t, ctx.user.id)); res.month = totalsMaster(totals(db, t.slice(0, 8) + '01', t, ctx.user.id));
+  }
+  return res;
+});
+
+route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
+  const reason = text(ctx.body.reason, 'reason', { min: 3, max: 300 });
+  const { db } = ctx;
+  const id = tx(db, () => {
+    const j = db.prepare('SELECT * FROM jobs WHERE id=?').get(Number(ctx.params.id));
+    if (!j) throw new HttpError(404, 'not_found');
+    if (j.kind !== 'work') throw new HttpError(400, 'invalid_field', { field: 'id' });
+    if (db.prepare('SELECT 1 FROM jobs WHERE reversal_of=?').get(j.id)) throw new HttpError(409, 'already_reversed');
+    const n = F.negateJob(j);
+    const rid = Number(db.prepare(`INSERT INTO jobs(kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
+      VALUES('reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now()).lastInsertRowid);
+    db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(j.film_mm, j.film_id); // plyonka omborga qaytadi
+    audit(ctx, 'job_reverse', 'job', j.id, { reversal_id: rid, reason, revenue: j.revenue, net_profit: j.net_profit });
+    return rid;
+  });
+  return { job: jobOwner(db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(id)) };
+});
+
+route('GET', '/api/jobs', (ctx) => {
+  const { db, user } = ctx; const { from, to } = range(ctx, db);
+  const limit = Math.min(Math.max(parseInt(ctx.query.limit, 10) || 50, 1), 200);
+  const offset = Math.max(parseInt(ctx.query.offset, 10) || 0, 0);
+  let masterId = user.role === 'master' ? user.id : (ctx.query.master ? Number(ctx.query.master) : null);
+  if (masterId !== null && !Number.isInteger(masterId)) throw bad('master');
+  const q = String(ctx.query.q || '').trim().slice(0, 40);
+  const rows = listJobs(ctx, { from, to, masterId, q, limit: limit + 1, offset });
+  return { jobs: rows.slice(0, limit).map((r) => jobDto(ctx, r)), has_more: rows.length > limit };
+});
+
+route('GET', '/api/summary', (ctx) => {
+  const { db, user } = ctx; const { from, to } = range(ctx, db);
+  if (user.role === 'master') {
+    const t = today(db);
+    return { from, to, totals: totalsMaster(totals(db, from, to, user.id)), today: totalsMaster(totals(db, t, t, user.id)), month: totalsMaster(totals(db, t.slice(0, 8) + '01', t, user.id)),
+      films_low: db.prepare('SELECT * FROM films WHERE active=1 AND stock_mm <= low_stock_mm ORDER BY name').all().map(filmMaster) };
+  }
+  const masterId = ctx.query.master ? Number(ctx.query.master) : null;
+  const films = db.prepare('SELECT * FROM films WHERE active=1').all().map(filmOwner);
+  const byMaster = db.prepare(`SELECT u.id, u.full_name, ${SUM_COLS} FROM jobs j JOIN users u ON u.id=j.master_id
+    WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id=?' : ''} GROUP BY u.id ORDER BY revenue DESC`).all(...(masterId ? [from, to, masterId] : [from, to]));
+  const byFilm = db.prepare(`SELECT f.id, f.name, COALESCE(SUM(j.film_mm),0) film_mm, COALESCE(SUM(j.film_cost),0) film_cost FROM jobs j JOIN films f ON f.id=j.film_id
+    WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id=?' : ''} GROUP BY f.id HAVING film_mm <> 0 ORDER BY film_mm DESC`).all(...(masterId ? [from, to, masterId] : [from, to]));
+  return {
+    from, to, totals: totals(db, from, to, masterId),
+    stock: { total_m: films.reduce((s, f) => s + f.stock_m, 0), rolls: Math.round(films.reduce((s, f) => s + f.rolls_equiv, 0) * 100) / 100, value: films.reduce((s, f) => s + f.stock_value, 0), low: films.filter((f) => f.low) },
+    by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, owner_share: r.owner_share })),
+    by_film: byFilm.map((r) => ({ id: r.id, name: r.name, film_m: m(r.film_mm), film_cost: r.film_cost })),
+  };
+});
+
+route('GET', '/api/series', (ctx) => {
+  const { from, to } = range(ctx, ctx.db);
+  const group = GROUP_SQL[ctx.query.group] ? ctx.query.group : 'day';
+  const masterId = ctx.user.role === 'master' ? ctx.user.id : (ctx.query.master ? Number(ctx.query.master) : null);
+  return { group, series: series(ctx.db, from, to, group, masterId).map((r) => seriesDto(ctx, r)) };
+});
+
+route('GET', '/api/export', exportXlsx);
+
+/* ----- Faqat egasi: plyonka ----- */
+const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
+route('GET', '/api/films', { owner: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
+
+function filmInput(b) {
+  return {
+    name: text(b.name, 'name', { min: 1, max: 80 }), kind: text(b.kind, 'kind', { max: 40 }),
+    width_mm: num(b.width_mm, 'width_mm', { int: true, min: 1, max: 5000 }),
+    roll_length_mm: Math.round(num(b.roll_length_m, 'roll_length_m', { min: 0.1, max: 1000 }) * 1000),
+    roll_price: num(b.roll_price, 'roll_price', { int: true, min: 0, max: F.MAX_MONEY }),
+    low_stock_mm: Math.round(num(b.low_stock_m ?? 10, 'low_stock_m', { min: 0, max: 100000 }) * 1000),
+  };
+}
+
+route('POST', '/api/films', { owner: true }, (ctx) => {
+  const f = filmInput(ctx.body);
+  const rolls = num(ctx.body.rolls ?? 0, 'rolls', { int: true, min: 0, max: 100000 });
+  const extraMm = Math.round(num(ctx.body.extra_m ?? 0, 'extra_m', { min: 0, max: 100000 }) * 1000);
+  const stockMm = rolls * f.roll_length_mm + extraMm;
+  const cpm = F.costPerMeter(f.roll_price, f.roll_length_mm);
+  const id = tx(ctx.db, () => {
+    const fid = Number(ctx.db.prepare('INSERT INTO films(name,kind,width_mm,roll_length_mm,roll_price,cost_per_m,stock_mm,low_stock_mm,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, cpm, stockMm, f.low_stock_mm, now()).lastInsertRowid);
+    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'initial', ?, ?, ?, '', ?, ?)")
+      .run(fid, stockMm, rolls, Math.round((stockMm * f.roll_price) / f.roll_length_mm), ctx.user.id, now());
+    audit(ctx, 'film_create', 'film', fid, { ...f, rolls, extra_m: extraMm / 1000 });
+    return fid;
+  });
+  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(id)) };
+});
+
+route('PATCH', '/api/films/:id', { owner: true }, (ctx) => {
+  const old = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(Number(ctx.params.id));
+  if (!old) throw new HttpError(404, 'not_found');
+  const f = filmInput({ ...{ name: old.name, kind: old.kind, width_mm: old.width_mm, roll_length_m: old.roll_length_mm / 1000, roll_price: old.roll_price, low_stock_m: old.low_stock_mm / 1000 }, ...ctx.body });
+  const active = ctx.body.active === undefined ? old.active : (ctx.body.active ? 1 : 0);
+  // Narx yoki uzunlik o'zgarsa — 1 m tannarxi yangidan hisoblanadi (faqat kelgusi ishlarga ta'sir qiladi)
+  const priceChanged = f.roll_price !== old.roll_price || f.roll_length_mm !== old.roll_length_mm;
+  const cpm = priceChanged ? F.costPerMeter(f.roll_price, f.roll_length_mm) : old.cost_per_m;
+  ctx.db.prepare('UPDATE films SET name=?,kind=?,width_mm=?,roll_length_mm=?,roll_price=?,cost_per_m=?,low_stock_mm=?,active=? WHERE id=?')
+    .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, cpm, f.low_stock_mm, active, old.id);
+  audit(ctx, 'film_update', 'film', old.id, { before: { name: old.name, roll_price: old.roll_price, roll_length_m: old.roll_length_mm / 1000, cost_per_m: old.cost_per_m, active: old.active }, after: { ...f, cost_per_m: cpm, active } });
+  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(old.id)) };
+});
+
+route('POST', '/api/films/:id/purchase', { owner: true }, (ctx) => {
+  const film = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(Number(ctx.params.id));
+  if (!film) throw new HttpError(404, 'not_found');
+  const rolls = num(ctx.body.rolls ?? 0, 'rolls', { int: true, min: 0, max: 100000 });
+  const extraMm = Math.round(num(ctx.body.extra_m ?? 0, 'extra_m', { min: 0, max: 100000 }) * 1000);
+  const price = num(ctx.body.roll_price ?? film.roll_price, 'roll_price', { int: true, min: 0, max: F.MAX_MONEY });
+  const addedMm = rolls * film.roll_length_mm + extraMm;
+  if (addedMm <= 0) throw bad('rolls');
+  const value = (addedMm * price) / film.roll_length_mm;
+  tx(ctx.db, () => {
+    const cur = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id);
+    const cpm = F.weightedCostPerMeter(cur.stock_mm, cur.cost_per_m, addedMm, value);
+    ctx.db.prepare('UPDATE films SET stock_mm = stock_mm + ?, cost_per_m=?, roll_price=? WHERE id=?').run(addedMm, cpm, price, film.id);
+    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'purchase', ?, ?, ?, '', ?, ?)")
+      .run(film.id, addedMm, rolls, Math.round(value), ctx.user.id, now());
+    audit(ctx, 'film_purchase', 'film', film.id, { rolls, extra_m: extraMm / 1000, roll_price: price, added_m: addedMm / 1000, new_cost_per_m: cpm });
+  });
+  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)) };
+});
+
+route('POST', '/api/films/:id/adjust', { owner: true }, (ctx) => {
+  const film = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(Number(ctx.params.id));
+  if (!film) throw new HttpError(404, 'not_found');
+  const deltaMm = Math.round(num(ctx.body.delta_m, 'delta_m', { min: -100000, max: 100000 }) * 1000);
+  const note = text(ctx.body.note, 'note', { min: 3, max: 200 });
+  if (deltaMm === 0) throw bad('delta_m');
+  tx(ctx.db, () => {
+    const cur = ctx.db.prepare('SELECT stock_mm FROM films WHERE id=?').get(film.id);
+    if (cur.stock_mm + deltaMm < 0) throw new HttpError(409, 'insufficient_stock', { available_m: m(cur.stock_mm) });
+    ctx.db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(deltaMm, film.id);
+    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'adjust', ?, NULL, 0, ?, ?, ?)")
+      .run(film.id, deltaMm, note, ctx.user.id, now());
+    audit(ctx, 'film_adjust', 'film', film.id, { delta_m: deltaMm / 1000, note });
+  });
+  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)) };
+});
+
+route('GET', '/api/films/:id/history', { owner: true }, (ctx) => {
+  const id = Number(ctx.params.id);
+  const rows = ctx.db.prepare(`SELECT * FROM (
+      SELECT 'movement' AS src, mv.id AS id, mv.kind AS kind, mv.delta_mm AS delta_mm, mv.total_cost AS total_cost, mv.note AS note, mv.created_at AS created_at, u.full_name AS who
+        FROM film_movements mv JOIN users u ON u.id = mv.user_id WHERE mv.film_id = ?
+      UNION ALL
+      SELECT 'job', j.id, j.kind, -j.film_mm, 0, j.car, j.created_at, u.full_name
+        FROM jobs j JOIN users u ON u.id = j.master_id WHERE j.film_id = ?
+    ) ORDER BY created_at DESC, id DESC LIMIT 100`).all(id, id);
+  return { history: rows.map((r) => ({ src: r.src, id: r.id, kind: r.kind, delta_m: m(r.delta_mm), total_cost: r.total_cost, note: r.note, created_at: r.created_at, who: r.who })) };
+});
+
+/* ----- Faqat egasi: ustalar ----- */
+const masterRow = (u, def) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, active: !!u.active,
+  master_percent: u.master_bp === null ? null : bpToPct(u.master_bp), effective_percent: bpToPct(u.master_bp ?? def), created_at: u.created_at });
+
+route('GET', '/api/users', { owner: true }, (ctx) => {
+  const def = Number(getSetting(ctx.db, 'master_bp'));
+  return { users: ctx.db.prepare("SELECT * FROM users WHERE role='master' ORDER BY active DESC, full_name").all().map((u) => masterRow(u, def)) };
+});
+
+route('POST', '/api/users', { owner: true }, (ctx) => {
+  const b = ctx.body;
+  const username = text(b.username, 'username', { min: 3, max: 32 }).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(username)) throw bad('username');
+  const full_name = text(b.full_name, 'full_name', { min: 1, max: 80 });
+  if (!A.validatePassword(b.password)) throw new HttpError(400, 'weak_password');
+  const bp = b.master_percent === undefined || b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
+  if (bp === undefined || (b.master_percent !== undefined && b.master_percent !== null && b.master_percent !== '' && bp === null)) throw bad('master_percent');
+  if (ctx.db.prepare('SELECT 1 FROM users WHERE username=?').get(username)) throw new HttpError(409, 'username_taken');
+  const id = Number(ctx.db.prepare("INSERT INTO users(username,full_name,role,pass_hash,master_bp,lang,created_at) VALUES(?,?,'master',?,?,?,?)")
+    .run(username, full_name, A.hashPassword(b.password), bp, ['ru', 'uz', 'en'].includes(b.lang) ? b.lang : ctx.user.lang, now()).lastInsertRowid);
+  audit(ctx, 'user_create', 'user', id, { username, full_name, master_percent: bp === null ? null : bpToPct(bp) });
+  return { user: masterRow(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(id), Number(getSetting(ctx.db, 'master_bp'))) };
+});
+
+route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master'").get(Number(ctx.params.id));
+  if (!u) throw new HttpError(404, 'not_found');
+  const b = ctx.body; const sets = []; const args = []; const ch = {}; let killSessions = false;
+  if (b.full_name !== undefined) { const n = text(b.full_name, 'full_name', { min: 1, max: 80 }); sets.push('full_name=?'); args.push(n); ch.full_name = n; }
+  if (b.active !== undefined) { sets.push('active=?'); args.push(b.active ? 1 : 0); ch.active = !!b.active; if (!b.active) killSessions = true; }
+  if (b.master_percent !== undefined) {
+    const bp = b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
+    if (bp === null && b.master_percent !== null && b.master_percent !== '') throw bad('master_percent');
+    sets.push('master_bp=?'); args.push(bp); ch.master_percent = bp === null ? null : bpToPct(bp); // faqat kelgusi ishlarga
+  }
+  if (b.password !== undefined) {
+    if (!A.validatePassword(b.password)) throw new HttpError(400, 'weak_password');
+    sets.push('pass_hash=?'); args.push(A.hashPassword(b.password)); ch.password_reset = true; killSessions = true;
+  }
+  if (sets.length) {
+    ctx.db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...args, u.id);
+    if (killSessions) A.destroyUserSessions(ctx.db, u.id);
+    audit(ctx, 'user_update', 'user', u.id, ch);
+  }
+  return { user: masterRow(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(u.id), Number(getSetting(ctx.db, 'master_bp'))) };
+});
+
+/* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
+const settingsDto = (db) => {
+  const bp = Number(getSetting(db, 'master_bp'));
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000,
+    tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
+};
+route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
+
+route('PUT', '/api/settings', { owner: true }, (ctx) => {
+  const before = settingsDto(ctx.db); const ch = {};
+  if (ctx.body.master_percent !== undefined) {
+    const bp = F.percentToBp(ctx.body.master_percent);
+    if (bp === null) throw bad('master_percent');
+    setSetting(ctx.db, 'master_bp', bp); ch.master_percent = { from: before.master_percent, to: bpToPct(bp) };
+  }
+  if (ctx.body.low_stock_m !== undefined) {
+    const mm = Math.round(num(ctx.body.low_stock_m, 'low_stock_m', { min: 0, max: 100000 }) * 1000);
+    setSetting(ctx.db, 'low_stock_mm', mm); ch.low_stock_m = { from: before.low_stock_m, to: mm / 1000 };
+  }
+  audit(ctx, 'settings_update', 'settings', null, ch);
+  return settingsDto(ctx.db);
+});
+
+route('POST', '/api/tint-types', { owner: true }, (ctx) => {
+  const name = text(ctx.body.name, 'name', { min: 1, max: 60 });
+  if (ctx.db.prepare('SELECT 1 FROM tint_types WHERE name=?').get(name)) throw new HttpError(409, 'exists');
+  const sort = (ctx.db.prepare('SELECT COALESCE(MAX(sort),0)+1 s FROM tint_types').get().s);
+  const id = Number(ctx.db.prepare('INSERT INTO tint_types(name,sort) VALUES(?,?)').run(name, sort).lastInsertRowid);
+  audit(ctx, 'tint_type_create', 'tint_type', id, { name });
+  return settingsDto(ctx.db);
+});
+
+route('PATCH', '/api/tint-types/:id', { owner: true }, (ctx) => {
+  const t = ctx.db.prepare('SELECT * FROM tint_types WHERE id=?').get(Number(ctx.params.id));
+  if (!t) throw new HttpError(404, 'not_found');
+  const name = ctx.body.name === undefined ? t.name : text(ctx.body.name, 'name', { min: 1, max: 60 });
+  const active = ctx.body.active === undefined ? t.active : (ctx.body.active ? 1 : 0);
+  const dup = ctx.db.prepare('SELECT 1 FROM tint_types WHERE name=? AND id<>?').get(name, t.id);
+  if (dup) throw new HttpError(409, 'exists');
+  ctx.db.prepare('UPDATE tint_types SET name=?, active=? WHERE id=?').run(name, active, t.id);
+  audit(ctx, 'tint_type_update', 'tint_type', t.id, { name, active: !!active });
+  return settingsDto(ctx.db);
+});
+
+route('GET', '/api/audit', { owner: true }, (ctx) => {
+  const limit = Math.min(Math.max(parseInt(ctx.query.limit, 10) || 50, 1), 200);
+  const offset = Math.max(parseInt(ctx.query.offset, 10) || 0, 0);
+  const rows = ctx.db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?').all(limit + 1, offset);
+  return { items: rows.slice(0, limit).map((r) => ({ id: r.id, ts: r.ts, username: r.username, action: r.action, entity: r.entity, entity_id: r.entity_id, details: JSON.parse(r.details || '{}'), ip: r.ip })), has_more: rows.length > limit };
+});
+
+function matchRoute(method, path) {
+  for (const r of routes) {
+    if (r.method !== method) continue;
+    const mt = r.re.exec(path);
+    if (mt) return { r, params: { ...mt.groups } };
+  }
+  return null;
+}
+
+module.exports = { HttpError, matchRoute, today, isDate };

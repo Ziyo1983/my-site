@@ -1,0 +1,158 @@
+'use strict';
+// SQLite bazasi: sxema, migratsiyalar, o'zgartirib bo'lmaydigan jadvallar.
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SCHEMA_V1 = `
+CREATE TABLE users (
+  id          INTEGER PRIMARY KEY,
+  username    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name   TEXT NOT NULL,
+  role        TEXT NOT NULL CHECK (role IN ('owner','master')),
+  pass_hash   TEXT NOT NULL,
+  active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  master_bp   INTEGER CHECK (master_bp IS NULL OR master_bp BETWEEN 0 AND 10000), -- shaxsiy foiz (NULL = umumiy)
+  lang        TEXT NOT NULL DEFAULT 'ru' CHECK (lang IN ('ru','uz','en')),
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE sessions (
+  token_hash  TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL
+);
+
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE films (
+  id              INTEGER PRIMARY KEY,
+  name            TEXT NOT NULL,
+  kind            TEXT NOT NULL DEFAULT '',
+  width_mm        INTEGER NOT NULL CHECK (width_mm > 0),
+  roll_length_mm  INTEGER NOT NULL CHECK (roll_length_mm > 0),
+  roll_price      INTEGER NOT NULL CHECK (roll_price >= 0),
+  cost_per_m      REAL NOT NULL CHECK (cost_per_m >= 0),   -- joriy 1 metr tannarxi
+  stock_mm        INTEGER NOT NULL DEFAULT 0 CHECK (stock_mm >= 0), -- manfiy qoldiq mumkin emas
+  low_stock_mm    INTEGER NOT NULL DEFAULT 10000 CHECK (low_stock_mm >= 0),
+  active          INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_at      TEXT NOT NULL
+);
+
+CREATE TABLE film_movements (
+  id          INTEGER PRIMARY KEY,
+  film_id     INTEGER NOT NULL REFERENCES films(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('initial','purchase','adjust')),
+  delta_mm    INTEGER NOT NULL,
+  rolls       INTEGER,
+  total_cost  INTEGER NOT NULL DEFAULT 0,
+  note        TEXT NOT NULL DEFAULT '',
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE tint_types (
+  id      INTEGER PRIMARY KEY,
+  name    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  active  INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  sort    INTEGER NOT NULL DEFAULT 0
+);
+
+-- Ish. Yozuv o'zgarmas: tuzatish faqat teskari yozuv (storno) bilan.
+-- Narx va foiz yozuvning o'ziga "muzlatiladi" — keyin narx o'zgarsa, eski ishlar qayta hisoblanmaydi.
+CREATE TABLE jobs (
+  id               INTEGER PRIMARY KEY,
+  kind             TEXT NOT NULL DEFAULT 'work' CHECK (kind IN ('work','reversal')),
+  reversal_of      INTEGER UNIQUE REFERENCES jobs(id),
+  master_id        INTEGER NOT NULL REFERENCES users(id),
+  film_id          INTEGER NOT NULL REFERENCES films(id),
+  tint_type_id     INTEGER REFERENCES tint_types(id),
+  tint_name        TEXT NOT NULL,
+  car              TEXT NOT NULL,
+  plate            TEXT NOT NULL DEFAULT '',
+  film_mm          INTEGER NOT NULL,
+  revenue          INTEGER NOT NULL,
+  other_expenses   INTEGER NOT NULL DEFAULT 0,
+  film_cost_per_m  REAL NOT NULL,
+  film_cost        INTEGER NOT NULL,
+  net_profit       INTEGER NOT NULL,
+  master_bp        INTEGER NOT NULL,
+  master_share     INTEGER NOT NULL,
+  owner_share      INTEGER NOT NULL,
+  note             TEXT NOT NULL DEFAULT '',
+  work_date        TEXT NOT NULL,
+  created_by       INTEGER NOT NULL REFERENCES users(id),
+  created_at       TEXT NOT NULL,
+  CHECK (net_profit = revenue - film_cost - other_expenses),
+  CHECK (master_share + owner_share = net_profit),
+  CHECK ((kind = 'work' AND reversal_of IS NULL AND film_mm > 0 AND revenue >= 0 AND other_expenses >= 0 AND master_share >= 0)
+      OR (kind = 'reversal' AND reversal_of IS NOT NULL AND film_mm < 0 AND revenue <= 0 AND other_expenses <= 0 AND master_share <= 0))
+);
+CREATE INDEX jobs_date ON jobs(work_date);
+CREATE INDEX jobs_master_date ON jobs(master_id, work_date);
+
+CREATE TABLE audit_log (
+  id         INTEGER PRIMARY KEY,
+  ts         TEXT NOT NULL,
+  user_id    INTEGER,
+  username   TEXT NOT NULL DEFAULT '',
+  action     TEXT NOT NULL,
+  entity     TEXT NOT NULL DEFAULT '',
+  entity_id  INTEGER,
+  details    TEXT NOT NULL DEFAULT '{}',
+  ip         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX audit_ts ON audit_log(id DESC);
+
+-- O'zgartirib/o'chirib bo'lmaydigan jadvallar (baza darajasida, kod xatosidan ham himoya)
+CREATE TRIGGER jobs_no_update BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER jobs_no_delete BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER mov_no_update BEFORE UPDATE ON film_movements BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER mov_no_delete BEFORE DELETE ON film_movements BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+`;
+
+const DEFAULT_SETTINGS = {
+  master_bp: '4000',        // 40% ustaga, 60% egasiga
+  low_stock_mm: '10000',    // yangi plyonka uchun standart ogohlantirish chegarasi (10 m)
+  timezone: 'Asia/Tashkent',
+};
+const DEFAULT_TINT_TYPES = ['Old oyna', 'Orqa oyna', 'Old yon oynalar', 'Orqa yon oynalar', 'To\'liq tonirovka', 'Tom (panorama)', 'Atermal'];
+
+function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
+  migrate(db);
+  return db;
+}
+
+function migrate(db) {
+  const v = db.prepare('PRAGMA user_version').get().user_version;
+  if (v >= 1) return;
+  db.exec('BEGIN');
+  try {
+    db.exec(SCHEMA_V1);
+    const ins = db.prepare('INSERT INTO settings(key,value) VALUES(?,?)');
+    for (const [k, val] of Object.entries(DEFAULT_SETTINGS)) ins.run(k, val);
+    const tt = db.prepare('INSERT INTO tint_types(name, sort) VALUES(?,?)');
+    DEFAULT_TINT_TYPES.forEach((n, i) => tt.run(n, i));
+    db.exec('PRAGMA user_version = 1');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// Tranzaksiya: xato bo'lsa hammasi bekor (masalan, ish yozildi-yu plyonka yechilmay qolishi mumkin emas).
+function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try { const r = fn(); db.exec('COMMIT'); return r; }
+  catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
+}
+
+const getSetting = (db, key) => db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value;
+const setSetting = (db, key, value) =>
+  db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
+
+module.exports = { openDb, tx, getSetting, setSetting };

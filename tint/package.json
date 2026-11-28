@@ -1,0 +1,12 @@
+{
+  "name": "reboot-tint-accounting",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tonirovka plyonkasi hisobi: sarf, foyda va usta/egasi ulushlari",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.js\"",
+    "backup": "node --disable-warning=ExperimentalWarning backup.js"
+  }
+}

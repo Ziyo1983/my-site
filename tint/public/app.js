@@ -1,0 +1,182 @@
+'use strict';
+// Reboot Tint — asosiy ilova. Ruxsatlar serverda tekshiriladi; bu yerda faqat ko'rsatish.
+(function (T) {
+  const { t, esc, icon } = T;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const app = document.getElementById('app');
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private rejim */ } } };
+
+  const S = { user: null, meta: null, theme: 'auto', range: { preset: 'month', from: null, to: null }, group: 'day', jobQ: '', jobMaster: '', seq: 0, installEvt: null, langTouched: false, jobs: new Map() };
+  const isOwner = () => S.user?.role === 'owner';
+
+  /* ================= API ================= */
+  class ApiError extends Error { constructor(code, data, status) { super(code); this.code = code; this.data = data || {}; this.status = status; } }
+  async function api(method, path, body) {
+    let res;
+    try { res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tint' }, body: body !== undefined ? JSON.stringify(body) : undefined }); }
+    catch { throw new ApiError('network', {}, 0); }
+    let data = {}; try { data = await res.json(); } catch { /* json emas */ }
+    if (!res.ok) {
+      if (res.status === 401 && S.user && !['/login', '/setup'].includes(path)) { S.user = null; showLogin(t('err.session_expired')); }
+      throw new ApiError(data.error || 'server_error', data, res.status);
+    }
+    return data;
+  }
+  const errMsg = (e) => {
+    const p = { ...(e.data || {}) };
+    if (p.field) p.field = t('f.' + p.field);
+    if (p.available_m !== undefined) p.available = T.num(p.available_m, 2);
+    if (p.retry_after) p.min = Math.ceil(p.retry_after / 60);
+    const k = 'err.' + e.code; const s = t(k, p);
+    return s === k ? t('err.server_error') : s;
+  };
+  const fail = (e) => T.toast(errMsg(e), 'err');
+
+  /* ================= Til va mavzu ================= */
+  function setLang(l, persist = true) {
+    T.lang = l; store.set('lang', l); document.documentElement.lang = l;
+    document.title = t('app.name');
+    if (persist && S.user) api('PATCH', '/me', { lang: l }).catch(() => {});
+  }
+  function applyTheme() {
+    if (S.theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = S.theme;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    $('meta[name="theme-color"]')?.setAttribute('content', bg || '#f2f2f7');
+  }
+  const detectLang = () => { const n = (navigator.language || 'ru').slice(0, 2); return n === 'uz' ? 'uz' : n === 'en' ? 'en' : 'ru'; };
+
+  /* ================= Boshlash ================= */
+  async function boot() {
+    S.theme = store.get('theme') || 'auto';
+    T.lang = ['ru', 'uz', 'en'].includes(store.get('lang')) ? store.get('lang') : detectLang();
+    setLang(T.lang, false); applyTheme();
+    try {
+      const st = await api('GET', '/status');
+      if (st.setup_needed) return showSetup();
+      if (st.user) return enter(st.user);
+      showLogin();
+    } catch (e) { showOffline(); }
+  }
+
+  async function enter(user) {
+    S.user = user;
+    if (S.langTouched && user.lang !== T.lang) api('PATCH', '/me', { lang: T.lang }).catch(() => {}); else setLang(user.lang, false);
+    S.langTouched = false;
+    await loadMeta();
+    S.range = presetRange('month');
+    if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
+    renderShell(); route();
+  }
+  const loadMeta = async () => { S.meta = await api('GET', '/meta'); };
+
+  /* ================= Kirish ekranlari ================= */
+  const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
+
+  function authScreen(inner) {
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo" src="icon.svg" alt="" width="72" height="72"><h1>${esc(t('app.name'))}</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div></div></div>`;
+    $('[data-autofocus]')?.focus();
+  }
+  function showLogin(msg) {
+    S.user = null;
+    authScreen(`<form data-form="login" class="stack" autocomplete="on">
+      <div class="group"><label class="frow"><span>${esc(t('f.username'))}</span><input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" required data-autofocus></label>
+      <label class="frow"><span>${esc(t('f.password'))}</span><input name="password" type="password" autocomplete="current-password" required></label></div>
+      <p class="form-err" id="auth-err" role="alert">${msg ? esc(msg) : ''}</p>
+      <button class="btn primary big" type="submit">${esc(t('login.submit'))}</button></form>`);
+  }
+  function showSetup() {
+    authScreen(`<form data-form="setup" class="stack"><p class="hint">${esc(t('setup.intro'))}</p>
+      <div class="group"><label class="frow"><span>${esc(t('f.full_name'))}</span><input name="full_name" required maxlength="80" data-autofocus></label>
+      <label class="frow"><span>${esc(t('f.username'))}</span><input name="username" autocapitalize="none" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+"></label>
+      <label class="frow"><span>${esc(t('f.password'))}</span><input name="password" type="password" autocomplete="new-password" required minlength="8"></label></div>
+      <p class="hint">${esc(t('setup.pw_hint'))}</p><p class="form-err" id="auth-err" role="alert"></p>
+      <button class="btn primary big" type="submit">${esc(t('setup.submit'))}</button></form>`);
+  }
+  function showOffline() {
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo" src="icon.svg" alt="" width="72" height="72"><h1>${esc(t('offline.title'))}</h1><p class="muted">${esc(t('offline.text'))}</p><button class="btn primary big" data-act="reload">${esc(t('offline.retry'))}</button></div></div>`;
+  }
+
+  /* ================= Qobiq (sidebar / tabbar) ================= */
+  const NAV = {
+    owner: [
+      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 }, { id: 'stock', icon: 'stock', tab: 1, side: 1 },
+      { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'more', icon: 'more', tab: 1, side: 0 },
+      { id: 'masters', icon: 'users', tab: 0, side: 1, group: 'more' }, { id: 'settings', icon: 'gear', tab: 0, side: 1, group: 'more' },
+      { id: 'audit', icon: 'clock', tab: 0, side: 1, group: 'more' }, { id: 'profile', icon: 'user', tab: 0, side: 1, group: 'more' },
+    ],
+    master: [
+      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 },
+      { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
+    ],
+  };
+  const MORE_GROUP = ['more', 'masters', 'settings', 'audit', 'profile'];
+
+  function renderShell() {
+    const items = NAV[S.user.role];
+    const navBtn = (n, cls) => `<a href="#/${n.id}" class="${cls}${n.accent ? ' accent' : ''}" data-nav="${n.id}" data-group="${n.group || ''}">${icon(n.icon)}<span>${esc(t('nav.' + n.id))}</span></a>`;
+    app.innerHTML = `<div class="shell">
+      <aside class="side"><div class="brand"><img src="icon.svg" alt="" width="36" height="36"><div><b>${esc(t('app.name'))}</b><small>${esc(S.user.full_name)}</small></div></div>
+        <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
+        <div class="side-foot">${langSeg()}</div></aside>
+      <div class="main"><main id="view" tabindex="-1"></main></div>
+      <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
+  }
+
+  /* ================= Router ================= */
+  const ROUTES = {}; // quyida to'ldiriladi
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'reports', 'profile'] };
+
+  function route() {
+    if (!S.user) return;
+    const key = (location.hash.replace(/^#\//, '') || 'home').split('?')[0];
+    const k = ALLOWED[S.user.role].includes(key) ? key : 'home';
+    if (k !== key) history.replaceState(null, '', '#/' + k); // ruxsat yo'q sahifa — bosh sahifaga
+    $$('[data-nav]').forEach((a) => {
+      const on = a.dataset.nav === k || (a.dataset.nav === 'more' && MORE_GROUP.includes(k) && S.user.role === 'owner' && a.classList.contains('tab') && k !== 'more');
+      a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false');
+    });
+    const seq = ++S.seq; const v = $('#view'); if (!v) return;
+    v.className = 'view'; v.innerHTML = `<div class="loading"><i></i></div>`;
+    window.scrollTo(0, 0);
+    ROUTES[k](seq).catch((e) => { if (seq === S.seq) v.innerHTML = `<div class="empty"><p>${esc(e instanceof ApiError ? errMsg(e) : t('err.server_error'))}</p><button class="btn tint" data-act="reload-view">${esc(t('offline.retry'))}</button></div>`; if (!(e instanceof ApiError)) console.error(e); });
+  }
+  const setView = (seq, html) => { if (seq !== S.seq) return false; const v = $('#view'); v.innerHTML = html; v.className = 'view enter'; return true; };
+  const stale = (seq) => seq !== S.seq;
+  window.addEventListener('hashchange', route);
+
+  /* ================= Sana oralig'i ================= */
+  function presetRange(p) {
+    const td = S.meta.today;
+    if (p === 'today') return { preset: p, from: td, to: td };
+    if (p === 'week') { const dow = new Date(td + 'T00:00:00Z').getUTCDay(); return { preset: p, from: T.addDays(td, -((dow + 6) % 7)), to: td }; }
+    if (p === 'month') return { preset: p, from: td.slice(0, 8) + '01', to: td };
+    if (p === 'all') return { preset: p, from: T.addDays(td, -3650), to: td };
+    return { preset: 'custom', from: S.range.from || td, to: S.range.to || td };
+  }
+  const rangeBar = (presets = ['today', 'week', 'month', 'all', 'custom']) => `<div class="range"><div class="seg scroll">${presets.map((p) => `<button data-act="range" data-v="${p}" class="${S.range.preset === p ? 'on' : ''}">${esc(t('range.' + p))}</button>`).join('')}</div>
+    ${S.range.preset === 'custom' ? `<div class="range-custom"><input type="date" data-act="range-date" data-k="from" value="${S.range.from}" max="${S.meta.today}" aria-label="${esc(t('f.from'))}"><span>—</span><input type="date" data-act="range-date" data-k="to" value="${S.range.to}" max="${S.meta.today}" aria-label="${esc(t('f.to'))}"></div>` : ''}</div>`;
+  const qs = () => `from=${S.range.from}&to=${S.range.to}`;
+  const autoGroup = () => { const d = (new Date(S.range.to) - new Date(S.range.from)) / 864e5; return d <= 31 ? 'day' : d <= 200 ? 'week' : 'month'; };
+  const chartRow = (r, group) => ({
+    ...r,
+    label: group === 'month' ? T.month(r.period) : T.date(r.period),
+    full: group === 'day' ? T.dateFull(r.period) : group === 'week' ? `${T.date(r.period)} – ${T.date(T.addDays(r.period, 6))}` : T.month(r.period),
+  });
+
+  /* ================= Umumiy qismlar ================= */
+  const pageHead = (title, right = '', eyebrow = '') => `<header class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1></div>${right}</header>`;
+  const kv = (label, value, cls = '') => `<div class="kv ${cls}"><span>${label}</span><b>${value}</b></div>`;
+  const stat = (o) => `<article class="stat ${o.tone || ''}"><div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}</article>`;
+  const lowBanner = (films) => (films.length ? `<a class="banner warn" href="${isOwner() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}</b><span>${films.map((f) => `${esc(f.name)}: ${esc(T.meters(f.stock_m))}`).join(' · ')}</span></div></a>` : '');
+  const opts = (list, sel, label = (x) => x.name) => list.map((x) => `<option value="${x.id}"${String(x.id) === String(sel) ? ' selected' : ''}>${esc(label(x))}</option>`).join('');
+  const fd = (form) => Object.fromEntries(new FormData(form));
+  const frow = (label, input, hint = '') => `<label class="frow"><span>${esc(label)}</span>${input}</label>${hint ? `<p class="hint in">${esc(hint)}</p>` : ''}`;
+  const sw = (name, on) => `<input type="checkbox" class="switch" name="${name}"${on ? ' checked' : ''}>`;
+  const share = (n, tot) => (tot > 0 ? `${Math.round((n / tot) * 100)}%` : '—');
+  async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
+
+  // ====== quyidagi bo'limlar views.js ichida: ======
+  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell };
+  T.boot = boot;
+})(window.TINT);

@@ -1,0 +1,210 @@
+'use strict';
+// Ekranlar: bosh sahifa, ishlar, yangi ish, ombor, hisobotlar, ustalar, sozlamalar, jurnal, profil.
+(function (T) {
+  const { t, esc, icon } = T;
+  const C = T.core;
+  const { S, api, fail, $, $$, setView, stale, rangeBar, qs, autoGroup, chartRow, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner } = C;
+  const actions = {}; const forms = {};
+  T.actions = actions; T.forms = forms;
+
+  /* =================== BOSH SAHIFA =================== */
+  async function vHome(seq) {
+    return isOwner() ? homeOwner(seq) : homeMaster(seq);
+  }
+
+  async function homeOwner(seq) {
+    const g = autoGroup();
+    const [sum, ser] = await Promise.all([api('GET', `/summary?${qs()}`), api('GET', `/series?${qs()}&group=${g}`)]);
+    const tt = sum.totals;
+    const rows = ser.series.map((r) => chartRow(r, g));
+    const lowN = sum.stock.low.length;
+    const cards = [
+      stat({ icon: 'coins', label: t('s.revenue'), value: T.money(tt.revenue), sub: esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) })), tone: 'blue' }),
+      stat({ icon: 'minus', label: t('s.expenses'), value: T.money(tt.expenses), sub: esc(t('s.exp_split', { f: T.money(tt.film_cost), o: T.money(tt.other_expenses) })), tone: 'orange' }),
+      stat({ icon: 'trend', label: t('s.net'), value: T.money(tt.net_profit), cls: T.cls(tt.net_profit), sub: esc(t('s.net_sub')), tone: 'green hero' }),
+      stat({ icon: 'shield', label: t('s.owner'), value: T.money(tt.owner_share), cls: T.cls(tt.owner_share), sub: esc(t('s.of_net', { p: share(tt.owner_share, tt.net_profit) })), tone: 'indigo' }),
+      stat({ icon: 'user', label: t('s.master'), value: T.money(tt.master_share), sub: esc(t('s.of_net', { p: share(tt.master_share, tt.net_profit) })), tone: 'purple' }),
+      stat({ icon: 'stock', label: t('s.stock'), value: T.meters(sum.stock.total_m), sub: esc(t('s.stock_sub', { r: T.num(sum.stock.rolls, 1), v: T.money(sum.stock.value) })) + (lowN ? ` · <span class="neg">${esc(t('s.low_n', { n: lowN }))}</span>` : ''), tone: lowN ? 'red' : 'teal' }),
+      stat({ icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
+    ].join('');
+    const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
+    setView(seq, `${pageHead(t('nav.home'), '', t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
+      <section class="stats">${cards}</section>
+      <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
+      <div class="grid2"><section class="card"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: t('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
+      <section class="card"><h2>${esc(t('h.film_use'))}</h2>${T.hbars(sum.by_film.map((f) => ({ label: f.name, value: f.film_m, text: `${T.meters(f.film_m)} · ${T.money(f.film_cost)}` })))}</section></div>${byMaster}`);
+  }
+
+  async function homeMaster(seq) {
+    const td = S.meta.today; const ms = td.slice(0, 8) + '01';
+    const [sum, jobs, ser] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`)]);
+    const card = (title, x, hero) => `<article class="stat big ${hero ? 'hero green' : 'blue'}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue), c: T.money(x.film_cost) }))}</p></article>`;
+    const rows = ser.series.map((r) => chartRow(r, 'day'));
+    setView(seq, `${pageHead(t('nav.home'), '', t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
+      <section class="stats two">${card(t('m.today'), sum.today, true)}${card(t('m.month'), sum.month, false)}</section>
+      <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
+      <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
+      <section class="card"><div class="card-head"><h2>${esc(t('m.recent'))}</h2><a href="#/jobs" class="link">${esc(t('all'))}</a></div>${jobs.jobs.length ? `<div class="list">${jobs.jobs.map(jobRow).join('')}</div>` : `<div class="empty small">${esc(t('empty.jobs'))}</div>`}</section>`);
+    jobs.jobs.forEach((j) => S.jobs.set(j.id, j));
+  }
+
+  /* =================== ISHLAR RO'YXATI =================== */
+  function jobRow(j) {
+    S.jobs.set(j.id, j);
+    const rev = j.kind === 'reversal';
+    const amount = isOwner() ? j.net_profit : j.master_share;
+    return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</div>
+      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div></div>
+      <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
+  }
+
+  async function vJobs(seq) {
+    const right = `<a class="btn tint sm" href="#/add">${icon('plus')} ${esc(t('add.short'))}</a>`;
+    const masterSel = isOwner() ? `<select data-act="job-master" aria-label="${esc(t('f.master_id'))}"><option value="">${esc(t('all_masters'))}</option>${opts(S.meta.masters.map((m) => ({ id: m.id, name: m.full_name })), S.jobMaster)}</select>` : '';
+    setView(seq, `${pageHead(t('nav.jobs'), right)}${rangeBar()}
+      <div class="searchbar">${icon('search')}<input type="search" id="job-q" placeholder="${esc(t('search.ph'))}" value="${esc(S.jobQ)}" autocomplete="off">${masterSel}</div>
+      <div id="jobs-list"></div>`);
+    await loadJobs(seq, true);
+  }
+  let jobOffset = 0;
+  async function loadJobs(seq, reset) {
+    if (reset) jobOffset = 0;
+    const box = $('#jobs-list'); if (!box) return;
+    const r = await api('GET', `/jobs?${qs()}&limit=50&offset=${jobOffset}&q=${encodeURIComponent(S.jobQ)}${isOwner() && S.jobMaster ? `&master=${S.jobMaster}` : ''}`);
+    if (stale(seq)) return;
+    jobOffset += r.jobs.length;
+    let html = ''; let cur = null;
+    if (!reset) { box.querySelector('.more')?.remove(); }
+    for (const j of r.jobs) {
+      if (j.work_date !== cur) { if (cur !== null) html += '</div>'; cur = j.work_date; html += `<h3 class="date-head">${esc(T.dateFull(cur))}</h3><div class="list">`; }
+      html += jobRow(j);
+    }
+    if (cur !== null) html += '</div>';
+    if (reset && !r.jobs.length) html = `<div class="empty">${icon('list')}<p>${esc(t('empty.jobs'))}</p></div>`;
+    if (r.has_more) html += `<button class="btn tint more" data-act="more-jobs">${esc(t('load_more'))}</button>`;
+    if (reset) box.innerHTML = html; else box.insertAdjacentHTML('beforeend', html);
+    box.dataset.seq = seq;
+  }
+  actions['more-jobs'] = (el) => busy(el, () => loadJobs(S.seq, false));
+  actions['job-master'] = null;
+  document.addEventListener('change', (e) => { if (e.target.matches('[data-act="job-master"]')) { S.jobMaster = e.target.value; loadJobs(S.seq, true).catch(fail); } });
+  let jq; document.addEventListener('input', (e) => { if (e.target.id === 'job-q') { clearTimeout(jq); jq = setTimeout(() => { S.jobQ = e.target.value.trim(); loadJobs(S.seq, true).catch(fail); }, 250); } });
+
+  /* ----- Ish kartochkasi ----- */
+  actions.job = (el) => {
+    const j = S.jobs.get(+el.dataset.id); if (!j) return;
+    const own = isOwner(); const rev = j.kind === 'reversal';
+    let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
+      + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name)) + kv(t('f.film_id'), esc(j.film_name))
+      + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
+      + kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (own ? ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>` : ''))
+      + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
+    if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
+    else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
+    if (j.note) rows += kv(rev ? t('f.reason') : t('f.note'), esc(j.note));
+    const canReverse = own && j.kind === 'work' && !j.reversed;
+    const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
+      <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
+      ${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}`);
+    el2.dataset.job = j.id;
+  };
+  actions['reverse-ask'] = (el) => {
+    T.closeSheet();
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('job.reverse'))}</h2><button class="btn plain" data-act="sheet-close">${esc(t('cancel'))}</button></div>
+      <form data-form="reverse" class="stack"><input type="hidden" name="id" value="${el.dataset.id}"><p class="hint">${esc(t('job.reverse_hint'))}</p>
+      <div class="group">${frow(t('f.reason'), `<input name="reason" required minlength="3" maxlength="300" data-autofocus placeholder="${esc(t('f.reason_ph'))}">`)}</div>
+      <button class="btn danger big" type="submit">${esc(t('job.reverse_do'))}</button></form>`);
+  };
+  forms.reverse = async (f) => {
+    const d = fd(f);
+    await busy($('button[type=submit]', f), async () => {
+      try { await api('POST', `/jobs/${d.id}/reverse`, { reason: d.reason }); await C.loadMeta(); T.closeSheet(); T.toast(t('job.reversed_ok')); C.route(); } catch (e) { fail(e); }
+    });
+  };
+
+  /* =================== YANGI ISH =================== */
+  async function vAdd(seq) {
+    await C.loadMeta();
+    const m = S.meta; const own = isOwner();
+    const films = m.films;
+    if (!films.length || !m.tint_types.length) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t(films.length ? 'add.no_tint' : 'add.no_film'))}</p></div>`);
+    const lastFilm = +C.store.get('lastFilm'), lastTint = +C.store.get('lastTint');
+    const defFilm = films.find((f) => f.id === lastFilm && !f.empty) || films.find((f) => !f.empty) || films[0];
+    const minDate = own ? '' : ` min="${T.addDays(m.today, -7)}"`;
+    setView(seq, `${pageHead(t('add.title'))}
+      <form data-form="job" class="stack" autocomplete="off" novalidate>
+        <div class="group">
+          ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })))}</select>`) : ''}
+          ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" data-autofocus>`)}
+          <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+          ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA">`)}
+          ${frow(t('f.work_date'), `<input type="date" name="work_date" value="${m.today}" max="${m.today}"${minDate}>`)}
+        </div>
+        <div class="group">
+          ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
+          ${frow(t('f.film_id'), `<select name="film_id">${opts(films, defFilm.id, (f) => `${f.name} — ${T.meters(f.stock_m)}${f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</select>`)}
+          ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
+        </div>
+        <div class="group">
+          ${frow(t('f.revenue'), `<input name="revenue" inputmode="numeric" data-money required placeholder="0">`)}
+          ${frow(t('f.other_expenses'), `<input name="other_expenses" inputmode="numeric" data-money placeholder="0">`)}
+          ${frow(t('f.note'), `<input name="note" maxlength="300">`)}
+        </div>
+        <section class="card preview" id="preview" aria-live="polite"><p class="muted">${esc(t('add.preview_empty'))}</p></section>
+        <button class="btn primary big" type="submit">${esc(t('add.save'))}</button>
+      </form>`);
+  }
+
+  const jobPayload = (d) => ({
+    master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '-', plate: d.plate || '',
+    tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.parseMoney(d.revenue),
+    other_expenses: Number.isNaN(T.parseMoney(d.other_expenses)) ? 0 : T.parseMoney(d.other_expenses), note: d.note || '',
+  });
+
+  // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
+  function resultRows(p) {
+    let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue))) + kv(t('r.film_cost'), esc(T.money(p.film_cost)));
+    if (p.other_expenses) h += kv(t('r.other'), esc(T.money(p.other_expenses)));
+    if (isOwner()) return h + kv(t('r.net'), esc(T.money(p.net_profit)), 'strong ' + T.cls(p.net_profit)) + kv(t('r.master_share', { p: T.num(p.master_percent, 2) }), esc(T.money(p.master_share))) + kv(t('r.owner_share'), esc(T.money(p.owner_share)), 'big');
+    return h + kv(t('r.my_share'), esc(T.money(p.master_share)), 'big');
+  }
+
+  let pvTimer, pvSeq = 0;
+  async function runPreview(form) {
+    const box = $('#preview'); if (!box) return;
+    const d = fd(form); const p = jobPayload(d);
+    if (!(p.film_m > 0) || Number.isNaN(p.revenue)) { box.innerHTML = `<p class="muted">${esc(t('add.preview_empty'))}</p>`; return; }
+    const my = ++pvSeq;
+    try {
+      const r = await api('POST', '/jobs/preview', p); if (my !== pvSeq) return;
+      box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${resultRows(r.preview)}${r.preview.enough_stock ? '' : `<p class="form-err">${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
+    } catch (e) { if (my === pvSeq) box.innerHTML = `<p class="muted">${esc(C.errMsg(e))}</p>`; }
+  }
+  document.addEventListener('input', (e) => {
+    const f = e.target.closest('form[data-form="job"]'); if (!f) return;
+    clearTimeout(pvTimer); pvTimer = setTimeout(() => runPreview(f), 250);
+  });
+  document.addEventListener('change', (e) => { const f = e.target.closest('form[data-form="job"]'); if (f) runPreview(f); });
+
+  forms.job = async (f) => {
+    const d = fd(f); const p = jobPayload(d);
+    if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
+    await busy($('button[type=submit]', f), async () => {
+      try {
+        const r = await api('POST', '/jobs', p);
+        C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
+        await C.loadMeta(); S.jobs.set(r.job.id, r.job);
+        const own = isOwner();
+        const totals = own ? '' : `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`;
+        T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
+          <div class="group kvs">${resultRows(r.job)}</div>${totals}
+          <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>`);
+      } catch (e) { fail(e); }
+    });
+  };
+  actions['add-another'] = () => { T.closeSheet(); C.route(); };
+  actions['go-home'] = () => { T.closeSheet(); location.hash = '#/home'; };
+
+  Object.assign(C.ROUTES, { home: vHome, jobs: vJobs, add: vAdd });
+  T.views = { jobRow, resultRows };
+})(window.TINT);
