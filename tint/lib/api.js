@@ -81,7 +81,7 @@ function jobMaster(j) {
   return {
     id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate,
     tint_name: j.tint_name, film_name: j.film_name, film_m: m(j.film_mm), revenue: j.revenue,
-    other_expenses: j.other_expenses, film_cost: j.film_cost, master_share: j.master_share,
+    other_expenses: j.other_expenses, master_share: j.master_share,
     note: j.kind === 'work' ? j.note : '', created_at: j.created_at,
   };
 }
@@ -127,10 +127,10 @@ function prepareJob(ctx, b) {
 }
 
 function previewDto(ctx, p) {
-  const base = { film_m: m(p.filmMm), revenue: p.revenue, other_expenses: p.other, film_cost: p.calc.filmCost, master_share: p.calc.masterShare,
+  const base = { film_m: m(p.filmMm), revenue: p.revenue, other_expenses: p.other, master_share: p.calc.masterShare,
     enough_stock: p.film.stock_mm >= p.filmMm, stock_m: m(p.film.stock_mm) };
   if (ctx.user.role !== 'owner') return base;
-  return { ...base, net_profit: p.calc.netProfit, owner_share: p.calc.ownerShare, master_percent: bpToPct(p.masterBp), master_name: p.master.full_name };
+  return { ...base, film_cost: p.calc.filmCost, net_profit: p.calc.netProfit, owner_share: p.calc.ownerShare, master_percent: bpToPct(p.masterBp), master_name: p.master.full_name };
 }
 
 /* ---------- Agregatlar ---------- */
@@ -146,7 +146,7 @@ function totals(db, from, to, masterId) {
     net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) };
 }
 // Ustaga: faqat o'ziga tegishli maydonlar
-const totalsMaster = (t) => ({ cars: t.cars, revenue: t.revenue, film_cost: t.film_cost, other_expenses: t.other_expenses, master_share: t.master_share, film_m: t.film_m });
+const totalsMaster = (t) => ({ cars: t.cars, revenue: t.revenue, other_expenses: t.other_expenses, master_share: t.master_share, film_m: t.film_m });
 
 const GROUP_SQL = { day: 'j.work_date', week: "date(j.work_date,'-6 days','weekday 1')", month: 'substr(j.work_date,1,7)' };
 
@@ -164,7 +164,7 @@ function series(db, from, to, group, masterId) {
 }
 const seriesDto = (ctx, r) => (ctx.user.role === 'owner'
   ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) }
-  : { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
+  : { period: r.period, cars: r.cars, revenue: r.revenue, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
 
 function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
   const where = ['j.work_date BETWEEN ? AND ?']; const args = [from, to];
@@ -190,10 +190,10 @@ function exportXlsx(ctx) {
   const H = (arr) => arr.map((v) => ({ v, s: 1 }));
   const periods = series(db, from, to, group, masterId);
 
-  const sumRows = [[{ v: `${L.title}: ${from} — ${to}`, s: 6 }], [], H(owner ? [L.period, L.cars, L.revenue, L.film, L.other, L.net, L.owner, L.master] : [L.period, L.cars, L.revenue, L.film, L.other, L.myShare])];
-  const tot = owner ? [0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0];
+  const sumRows = [[{ v: `${L.title}: ${from} — ${to}`, s: 6 }], [], H(owner ? [L.period, L.cars, L.revenue, L.film, L.other, L.net, L.owner, L.master] : [L.period, L.cars, L.revenue, L.other, L.myShare])];
+  const tot = owner ? [0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0];
   for (const r of periods) {
-    const vals = owner ? [r.cars, r.revenue, r.film_cost, r.other_expenses, r.net_profit, r.owner_share, r.master_share] : [r.cars, r.revenue, r.film_cost, r.other_expenses, r.master_share];
+    const vals = owner ? [r.cars, r.revenue, r.film_cost, r.other_expenses, r.net_profit, r.owner_share, r.master_share] : [r.cars, r.revenue, r.other_expenses, r.master_share];
     vals.forEach((v, i) => { tot[i] += v; });
     sumRows.push([r.period, ...vals.map((v) => ({ v, s: 2 }))]);
   }
@@ -204,16 +204,16 @@ function exportXlsx(ctx) {
   const kindL = (j) => (j.kind === 'work' ? L.work : L.reversal);
   const jobRows = [H(owner
     ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, L.kind, L.note]
-    : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.myShare, L.kind])];
+    : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.other, L.myShare, L.kind])];
   for (const j of jobs) {
     jobRows.push(owner
       ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share, s: 2 }, kindL(j), j.note]
-      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j)]);
+      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j)]);
   }
 
   const sheets = [
-    { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, 16] : [14, 8, 16, 20, 16, 16] },
-    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 14, 10] },
+    { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, 16] : [14, 8, 16, 16, 16] },
+    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10] },
   ];
   if (owner) {
     const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);

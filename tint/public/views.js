@@ -38,7 +38,7 @@
   async function homeMaster(seq) {
     const td = S.meta.today; const ms = td.slice(0, 8) + '01';
     const [sum, jobs, ser] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`)]);
-    const card = (title, x, hero) => `<article class="stat big ${hero ? 'hero green' : 'blue'}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue), c: T.money(x.film_cost) }))}</p></article>`;
+    const card = (title, x, hero) => `<article class="stat big ${hero ? 'hero green' : 'blue'}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></article>`;
     const rows = ser.series.map((r) => chartRow(r, 'day'));
     setView(seq, `${pageHead(t('nav.home'), '', t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
       <section class="stats two">${card(t('m.today'), sum.today, true)}${card(t('m.month'), sum.month, false)}</section>
@@ -97,7 +97,7 @@
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
       + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name)) + kv(t('f.film_id'), esc(j.film_name))
       + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
-      + kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (own ? ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>` : ''))
+      + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`) : '')
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
@@ -163,7 +163,8 @@
 
   // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
   function resultRows(p) {
-    let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue))) + kv(t('r.film_cost'), esc(T.money(p.film_cost)));
+    let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue)));
+    if (isOwner()) h += kv(t('r.film_cost'), esc(T.money(p.film_cost)));
     if (p.other_expenses) h += kv(t('r.other'), esc(T.money(p.other_expenses)));
     if (isOwner()) return h + kv(t('r.net'), esc(T.money(p.net_profit)), 'strong ' + T.cls(p.net_profit)) + kv(t('r.master_share', { p: T.num(p.master_percent, 2) }), esc(T.money(p.master_share))) + kv(t('r.owner_share'), esc(T.money(p.owner_share)), 'big');
     return h + kv(t('r.my_share'), esc(T.money(p.master_share)), 'big');

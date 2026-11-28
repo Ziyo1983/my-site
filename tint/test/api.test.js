@@ -68,19 +68,19 @@ test('usta ishni qo\'shadi: hisob sof foydadan, plyonka avtomatik yechiladi', as
   const r = await master.post('/api/jobs', body);
   assert.equal(r.status, 200); jobId = r.body.job.id;
   const j = r.body.job;
-  assert.equal(j.film_m, 3); assert.equal(j.revenue, 500000); assert.equal(j.film_cost, 150000); assert.equal(j.master_share, 132000);
+  assert.equal(j.film_m, 3); assert.equal(j.revenue, 500000); assert.equal(j.master_share, 132000);
   assert.equal(r.body.today.master_share, 132000); assert.equal(r.body.month.cars, 1);
 
   const films = (await owner.get('/api/films')).body.films;
   assert.equal(films.find((f) => f.id === filmId).stock_m, 62); // 65 − 3
 
   const oj = (await owner.get('/api/jobs')).body.jobs.find((x) => x.id === jobId);
-  assert.equal(oj.net_profit, 330000); assert.equal(oj.owner_share, 198000); assert.equal(oj.master_share + oj.owner_share, oj.net_profit);
+  assert.equal(oj.film_cost, 150000); assert.equal(oj.net_profit, 330000); assert.equal(oj.owner_share, 198000); assert.equal(oj.master_share + oj.owner_share, oj.net_profit);
   assert.equal(oj.master_percent, 40);
 });
 
 test('usta egasining moliyaviy ma\'lumotlarini ko\'rmaydi (javoblarda kalitlar yo\'q)', async () => {
-  const FORBIDDEN = ['owner_share', 'net_profit', 'master_percent', 'master_bp', 'owner_percent', 'expenses', 'cost_per_m', 'film_cost_per_m', 'roll_price', 'stock_value', 'by_master', 'by_film', 'master_name', 'created_by'];
+  const FORBIDDEN = ['owner_share', 'net_profit', 'master_percent', 'master_bp', 'owner_percent', 'expenses', 'cost_per_m', 'film_cost_per_m', 'film_cost', 'roll_price', 'stock_value', 'by_master', 'by_film', 'master_name', 'created_by'];
   const hasKey = (v, k) => v && typeof v === 'object' && (Array.isArray(v) ? v.some((x) => hasKey(x, k)) : (k in v || Object.values(v).some((x) => hasKey(x, k))));
   const payloads = {
     jobs: (await master.get('/api/jobs?from=2024-01-01&to=2030-01-01')).body,
@@ -156,7 +156,8 @@ test('narx/foiz o\'zgarsa, eski ishlar qayta hisoblanmaydi', async () => {
   assert.deepEqual(after, before);
   // yangi ish yangi narx va foiz bilan: 1 m = 100 000; (500 000 − 100 000) × 70% = 280 000
   const r = await master.post('/api/jobs', { car: 'Yangi narx', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 500000 });
-  assert.equal(r.body.job.film_cost, 100000); assert.equal(r.body.job.master_share, 280000);
+  assert.equal(r.body.job.master_share, 280000);
+  assert.equal((await owner.get('/api/jobs')).body.jobs.find((x) => x.car === 'Yangi narx').film_cost, 100000);
   await owner.put('/api/settings', { master_percent: 40 });
   await owner.patch(`/api/films/${filmId}`, { roll_price: 1500000 });
 });
@@ -232,7 +233,7 @@ test('Excel eksport: egasi to\'liq, usta faqat o\'zini oladi', async () => {
   const zlib = require('node:zlib');
   const inflateAll = (buf) => { let s = ''; for (let p = 0; p + 30 < buf.length && buf.readUInt32LE(p) === 0x04034b50;) { const cs = buf.readUInt32LE(p + 18); const nl = buf.readUInt16LE(p + 26); const el = buf.readUInt16LE(p + 28); const d = p + 30 + nl + el; s += zlib.inflateRawSync(buf.subarray(d, d + cs)).toString(); p = d + cs; } return s; };
   const mx = inflateAll(m.body), ox = inflateAll(o.body);
-  assert.ok(!/Владельцу|Доля владельца|Чистая прибыль|Мастерам/.test(mx)); assert.ok(!mx.includes('BYD Han'));
+  assert.ok(!/Владельцу|Доля владельца|Чистая прибыль|Мастерам|Себестоимость|Плёнка \(/.test(mx)); assert.ok(!mx.includes('BYD Han'));
   assert.ok(/Доля владельца/.test(ox) && ox.includes('BYD Han'));
 });
 

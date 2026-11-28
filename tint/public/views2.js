@@ -99,7 +99,7 @@
     const g = S.group;
     const r = await api('GET', `/series?${qs()}&group=${g}`); lastSeries = r.series;
     const own = isOwner();
-    const cols = own ? ['cars', 'revenue', 'film_cost', 'other_expenses', 'net_profit', 'owner_share', 'master_share'] : ['cars', 'revenue', 'film_cost', 'other_expenses', 'master_share'];
+    const cols = own ? ['cars', 'revenue', 'film_cost', 'other_expenses', 'net_profit', 'owner_share', 'master_share'] : ['cars', 'revenue', 'other_expenses', 'master_share'];
     const head = (k) => ({ cars: t('s.cars'), revenue: t('s.revenue'), film_cost: t('r.film_cost'), other_expenses: t('r.other'), net_profit: t('s.net'), owner_share: t('s.owner'), master_share: own ? t('s.master') : t('r.my_share') }[k]);
     const tot = Object.fromEntries(cols.map((k) => [k, r.series.reduce((a, x) => a + x[k], 0)]));
     const label = (p) => (g === 'month' ? T.month(p) : g === 'week' ? `${T.date(p)} – ${T.date(T.addDays(p, 6))}` : T.date(p));
