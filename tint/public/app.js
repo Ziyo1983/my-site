@@ -53,7 +53,7 @@
     setLang(T.lang, false); applyTheme();
     try {
       const st = await api('GET', '/status');
-      if (st.setup_needed) return showSetup();
+      if (st.setup_needed) { S.setupCode = !!st.setup_code_required; return showSetup(); }
       if (st.user) return enter(st.user);
       showLogin();
     } catch (e) { showOffline(); }
@@ -87,7 +87,7 @@
   }
   function showSetup() {
     authScreen(`<form data-form="setup" class="stack"><p class="hint">${esc(t('setup.intro'))}</p>
-      <div class="group"><label class="frow"><span>${esc(t('f.full_name'))}</span><input name="full_name" required maxlength="80" data-autofocus></label>
+      <div class="group">${S.setupCode ? `<label class="frow"><span>${esc(t('f.setup_code'))}</span><input name="setup_code" autocomplete="off" autocapitalize="none" spellcheck="false" required data-autofocus></label>` : ''}<label class="frow"><span>${esc(t('f.full_name'))}</span><input name="full_name" required maxlength="80"${S.setupCode ? '' : ' data-autofocus'}></label>
       <label class="frow"><span>${esc(t('f.username'))}</span><input name="username" autocapitalize="none" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+"></label>
       <label class="frow"><span>${esc(t('f.password'))}</span><input name="password" type="password" autocomplete="new-password" required minlength="8"></label></div>
       <p class="hint">${esc(t('setup.pw_hint'))}</p><p class="form-err" id="auth-err" role="alert"></p>

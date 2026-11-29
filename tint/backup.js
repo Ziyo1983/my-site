@@ -12,3 +12,9 @@ const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
 const out = path.join(dir, `app-${stamp}.db`);
 const db = new DatabaseSync(src); db.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`); db.close();
 console.log('Nusxa tayyor:', out);
+// Eski nusxalarni tozalash (KEEP_DAYS, standart 30 kun)
+const keep = Number(process.env.KEEP_DAYS || 30);
+for (const f of fs.readdirSync(dir)) {
+  const p = path.join(dir, f);
+  if (/^app-.*\.db$/.test(f) && f !== path.basename(out) && Date.now() - fs.statSync(p).mtimeMs > keep * 864e5) { fs.unlinkSync(p); console.log('Eskisi o\'chirildi:', f); }
+}

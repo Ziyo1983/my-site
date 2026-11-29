@@ -2,6 +2,7 @@
 // API: marshrutlar, huquqlar, javob shakllari (DTO).
 // MUHIM: huquq serverda tekshiriladi. Usta uchun alohida DTO — egasining ulushi, sof foyda,
 // foiz va umumiy ko'rsatkichlar javobga umuman kirmaydi.
+const crypto = require('node:crypto');
 const F = require('./finance');
 const A = require('./auth');
 const { tx, getSetting, setSetting } = require('./db');
@@ -268,10 +269,18 @@ const route = (method, path, opts, fn) => routes.push({ method, re: new RegExp('
 const userDto = (u) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, lang: u.lang });
 
 // Holat + joriy foydalanuvchi (kirmagan bo'lsa user: null) — bitta so'rov, brauzer konsolida 401 shovqini yo'q
-route('GET', '/api/status', { public: true }, (ctx) => ({ setup_needed: ctx.db.prepare('SELECT COUNT(*) c FROM users').get().c === 0, user: ctx.user ? userDto(ctx.user) : null }));
+route('GET', '/api/status', { public: true }, (ctx) => ({ setup_needed: ctx.db.prepare('SELECT COUNT(*) c FROM users').get().c === 0, setup_code_required: !!process.env.SETUP_CODE, user: ctx.user ? userDto(ctx.user) : null }));
 
 route('POST', '/api/setup', { public: true }, (ctx) => {
   const b = ctx.body;
+  // Ochiq serverda birinchi kirgan kishi egasi bo'lib qolmasligi uchun: SETUP_CODE o'rnatilgan bo'lsa, kod shart
+  const need = process.env.SETUP_CODE;
+  if (need) {
+    const key = `setup|${ctx.ip}`; const lock = ctx.limiter.blocked(key);
+    if (lock > 0) throw new HttpError(429, 'too_many_attempts', { retry_after: lock });
+    const got = Buffer.from(String(b.setup_code ?? '')), want = Buffer.from(need);
+    if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) { ctx.limiter.fail(key); throw new HttpError(403, 'setup_code_wrong'); }
+  }
   const username = text(b.username, 'username', { min: 3, max: 32 }).toLowerCase();
   if (!/^[a-z0-9._-]+$/.test(username)) throw bad('username');
   const full_name = text(b.full_name, 'full_name', { min: 1, max: 80 });
