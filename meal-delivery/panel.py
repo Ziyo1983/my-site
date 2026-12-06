@@ -11,6 +11,8 @@ from datetime import date, datetime, timedelta
 from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
+import assistant
+import checklist
 import config
 import db
 import intake
@@ -145,6 +147,9 @@ def create_app():
         out["revenue_month"] = conn.execute(
             "SELECT COALESCE(SUM(amount),0) s FROM payments WHERE paid_at >= ?",
             (month_start,)).fetchone()["s"]
+        out["attention"] = conn.execute(
+            "SELECT COUNT(*) c FROM clients WHERE attention IS NOT NULL AND attention != ''"
+        ).fetchone()["c"]
         out["requests_30d"] = conn.execute(
             "SELECT COUNT(*) c FROM requests WHERE created_at >= ?",
             ((today - timedelta(days=30)).isoformat(),)).fetchone()["c"]
@@ -182,6 +187,7 @@ def create_app():
             msgs = conn.execute(
                 "SELECT * FROM messages WHERE client_id = ? ORDER BY id DESC LIMIT 50",
                 (client_id,)).fetchall()[::-1]
+            cl = checklist.build(conn, client_id)
         draft = ""
         if selected and selected["approved_kcal"]:
             draft = (f"Здравствуйте, {c['name']}! Для вас утверждена калорийность "
@@ -189,7 +195,7 @@ def create_app():
                      f"Неделя питания (7 дней) — {money(config.WEEK_PRICE)}. "
                      f"С какой даты вам удобно начать?")
         return render_template(
-            "client.html", c=c, requests_=requests_, r=selected, subs=subs, msgs=msgs,
+            "client.html", c=c, requests_=requests_, r=selected, subs=subs, msgs=msgs, cl=cl,
             draft=draft, week_price=config.WEEK_PRICE, today=db.today().isoformat(),
             pay_methods=config.PAY_METHODS)
 
@@ -235,10 +241,17 @@ def create_app():
         # В личном чате Telegram ID клиента совпадает с ID чата
         ok = tg.send_message(c["telegram_id"], text)
         with db.session() as conn:
-            conn.execute(
-                "INSERT INTO messages (client_id, direction, text, created_at, delivered) "
-                "VALUES (?, 'out', ?, ?, ?)", (client_id, text, db.now(), 1 if ok else 0))
+            db.log_message(conn, client_id, "out", text, 1 if ok else 0)
+            if ok:
+                conn.execute("UPDATE clients SET attention = NULL WHERE id = ?", (client_id,))
         return ok
+
+    @app.post("/client/<int:client_id>/resolve")
+    def resolve(client_id):
+        with db.session() as conn:
+            conn.execute("UPDATE clients SET attention = NULL WHERE id = ?", (client_id,))
+        flash("Отмечено как решённое.", "ok")
+        return back(client_id, request.form.get("r", type=int))
 
     @app.post("/client/<int:client_id>/message")
     def message(client_id):
@@ -256,11 +269,59 @@ def create_app():
     def messages():
         with db.session() as conn:
             rows = conn.execute(
-                "SELECT c.id, c.name, c.username, m.text, m.created_at, m.direction "
+                "SELECT c.id, c.name, c.username, c.attention, m.text, m.created_at, m.direction "
                 "FROM clients c JOIN messages m ON m.id = ("
                 "  SELECT MAX(id) FROM messages WHERE client_id = c.id) "
-                "ORDER BY m.id DESC LIMIT 100").fetchall()
+                "ORDER BY (c.attention IS NOT NULL AND c.attention != '') DESC, m.id DESC LIMIT 100").fetchall()
         return render_template("messages.html", rows=rows)
+
+    # ---------- ответы помощника: база фактов ----------
+
+    def facts_page(test=None):
+        with db.session() as conn:
+            text = assistant.get_facts(conn)
+        return render_template("facts.html", facts=text, topics=assistant.TOPICS_TO_FILL,
+                               ai=config.ai_enabled(), model=config.AI_MODEL, test=test)
+
+    @app.get("/facts")
+    def facts():
+        return facts_page()
+
+    @app.post("/facts")
+    def save_facts():
+        text = request.form.get("facts", "").strip()[:8000]
+        if len(text) < 50:
+            flash("Текст слишком короткий. Помощник отвечает только по нему.", "error")
+        else:
+            with db.session() as conn:
+                db.set_meta(conn, "facts", text)
+            flash("Сохранено. Помощник сразу отвечает по новому тексту.", "ok")
+        return redirect(url_for("facts"))
+
+    @app.post("/facts/reset")
+    def reset_facts():
+        with db.session() as conn:
+            conn.execute("DELETE FROM meta WHERE key = 'facts'")
+        flash("Возвращён исходный текст.", "ok")
+        return redirect(url_for("facts"))
+
+    @app.post("/facts/test")
+    def test_facts():
+        question = request.form.get("question", "").strip()[:500]
+        if not question:
+            flash("Напишите вопрос.", "error")
+            return redirect(url_for("facts"))
+        if not config.ai_enabled():
+            flash("ИИ не подключён: добавьте ANTHROPIC_API_KEY в файл .env и перезапустите.", "error")
+            return redirect(url_for("facts"))
+        try:
+            with db.session() as conn:
+                text = assistant.get_facts(conn)
+            reply, needs_human = assistant.ask_once(text, question)
+        except Exception as exc:
+            flash(f"Не получилось получить ответ: {type(exc).__name__}", "error")
+            return redirect(url_for("facts"))
+        return facts_page(test={"question": question, "reply": reply, "needs_human": needs_human})
 
     # ---------- абонементы и оплаты ----------
 

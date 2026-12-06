@@ -5,6 +5,37 @@
 <h1>{{ c.name or 'Клиент' }}
   {% if c.username %}<span class="muted">@{{ c.username }}</span>{% endif %}</h1>
 
+{% if c.attention %}
+<div class="alert">
+  <b>Нужен ваш ответ.</b> {{ c.attention }}
+  <form method="post" action="{{ url_for('resolve', client_id=c.id) }}" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    {% if r %}<input type="hidden" name="r" value="{{ r.id }}">{% endif %}
+    <button class="link small">Отметить как решённое</button>
+  </form>
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>Чек-лист клиента</h2>
+  {% if cl.in_progress %}<p class="muted">Анкета ещё собирается в переписке с помощником, данные ниже могут быть неполными.</p>{% endif %}
+  <ul class="checks">
+    {% for ok, label in cl.ready %}<li class="{{ 'yes' if ok else 'no' }}">{{ label }}</li>{% endfor %}
+  </ul>
+  <p class="verdict {{ 'yes' if cl.can_send else 'no' }}">{{ 'Можно отправлять питание' if cl.can_send else 'Пока нельзя отправлять питание' }}</p>
+  <pre id="checklist">{{ cl.text }}</pre>
+  <button class="btn small" type="button" onclick="copyChecklist(this)">Скопировать чек-лист</button>
+  <script>
+    function copyChecklist(btn) {
+      var text = document.getElementById('checklist').innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Скопировано';
+        setTimeout(function () { btn.textContent = 'Скопировать чек-лист'; }, 1500);
+      });
+    }
+  </script>
+</section>
+
 <section class="card">
   <h2>Контакты</h2>
   <dl>
@@ -133,7 +164,7 @@
     {% for m in msgs %}
     <div class="msg {{ m.direction }}">
       <span>{{ m.text }}</span>
-      <small>{{ m.created_at|dt }}{{ ' · не доставлено' if m.direction == 'out' and not m.delivered }}</small>
+      <small>{{ 'помощник · ' if m.direction == 'bot' }}{{ m.created_at|dt }}{{ ' · не доставлено' if m.direction == 'out' and not m.delivered }}</small>
     </div>
     {% else %}
     <p class="muted">Сообщений пока нет.</p>

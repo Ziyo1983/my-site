@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS clients (
     phone         TEXT,
     contact_pref  TEXT,
     consent_at    TEXT,
+    profile       TEXT NOT NULL DEFAULT '{}',  -- анкета, собранная в переписке
+    attention     TEXT,                        -- почему клиенту нужен ответ диетолога
     created_at    TEXT NOT NULL
 );
 
@@ -65,7 +67,7 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE TABLE IF NOT EXISTS messages (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     client_id  INTEGER NOT NULL REFERENCES clients(id),
-    direction  TEXT NOT NULL,        -- 'in' от клиента, 'out' клиенту
+    direction  TEXT NOT NULL,        -- 'in' от клиента, 'bot' ответ помощника, 'out' от диетолога
     text       TEXT NOT NULL,
     created_at TEXT NOT NULL,
     delivered  INTEGER NOT NULL DEFAULT 1
@@ -130,6 +132,12 @@ def session():
 def init_db():
     with session() as conn:
         conn.executescript(SCHEMA)
+        # Старые базы (первая версия) дополняем новыми колонками
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(clients)")}
+        if "profile" not in cols:
+            conn.execute("ALTER TABLE clients ADD COLUMN profile TEXT NOT NULL DEFAULT '{}'")
+        if "attention" not in cols:
+            conn.execute("ALTER TABLE clients ADD COLUMN attention TEXT")
 
 
 # ---------- состояние бота ----------
@@ -194,3 +202,21 @@ def subscription_status(sub, paid, on_date=None):
 def make_end_date(start, weeks):
     """Абонемент на N недель: 7 дней в неделю, день старта включается."""
     return start + timedelta(days=7 * weeks - 1)
+
+
+# ---------- профиль клиента из переписки ----------
+
+def get_profile(conn, client_id):
+    row = conn.execute("SELECT profile FROM clients WHERE id = ?", (client_id,)).fetchone()
+    return json.loads(row["profile"]) if row else {}
+
+
+def set_profile(conn, client_id, profile):
+    conn.execute("UPDATE clients SET profile = ? WHERE id = ?",
+                 (json.dumps(profile, ensure_ascii=False), client_id))
+
+
+def log_message(conn, client_id, direction, text, delivered=1):
+    conn.execute(
+        "INSERT INTO messages (client_id, direction, text, created_at, delivered) "
+        "VALUES (?, ?, ?, ?, ?)", (client_id, direction, text, now(), delivered))

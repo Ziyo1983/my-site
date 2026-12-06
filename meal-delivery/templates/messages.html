@@ -11,7 +11,8 @@
   <tr onclick="location.href='{{ url_for('client', client_id=m.id) }}'">
     <td><a href="{{ url_for('client', client_id=m.id) }}">{{ m.name or 'Без имени' }}</a>
       {% if m.username %}<span class="muted">@{{ m.username }}</span>{% endif %}</td>
-    <td>{{ '→ ' if m.direction == 'out' else '' }}{{ m.text[:120] }}</td>
+    <td>{% if m.attention %}<span class="tag danger">нужен ответ</span> {% endif %}{{ '→ ' if m.direction in ('out', 'bot') else '' }}{{ m.text[:120] }}
+      {% if m.attention %}<br><span class="muted small">{{ m.attention }}</span>{% endif %}</td>
     <td>{{ m.created_at|dt }}</td>
   </tr>
   {% endfor %}

@@ -4,6 +4,7 @@
 
 <section class="stats">
   <div><b>{{ stats.new }}</b><span>новых заявок</span></div>
+  <div class="{{ 'warn' if stats.attention }}"><b>{{ stats.attention }}</b><span>ждут вашего ответа</span></div>
   <div class="{{ 'warn' if stats.special }}"><b>{{ stats.special }}</b><span>особых случаев</span></div>
   <div><b>{{ stats.active }}</b><span>активных абонементов</span></div>
   <div class="{{ 'warn' if stats.ending }}"><b>{{ stats.ending }}</b><span>скоро закончатся</span></div>

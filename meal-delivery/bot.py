@@ -6,6 +6,8 @@ import sys
 import time
 import traceback
 
+import assistant
+import checklist
 import config
 import db
 import intake
@@ -23,7 +25,14 @@ WELCOME = (
     "В день — 5 приёмов пищи: завтрак, перекус, обед, перекус и ужин.\n"
     "Неделя (7 дней) — {price}.\n\n"
     "Калорийность вам подбирает диетолог лично. Нажмите «Оставить заявку» — "
-    "это займёт пару минут."
+    "это займёт пару минут. Или просто напишите свой вопрос сюда."
+)
+
+CONSENT_CHAT = (
+    "Прежде чем продолжить, нужно ваше согласие. Я виртуальный помощник диетолога: ваши "
+    "сообщения обрабатываются автоматически с помощью ИИ-сервиса и видны диетологу. "
+    "Всё, что касается здоровья, ИИ не читает: такие сообщения получает только диетолог. "
+    "Нажимая «Согласен(на)», вы разрешаете обработку данных."
 )
 
 CONSENT_TEXT = (
@@ -226,6 +235,66 @@ def forward_question(conn, client_id, user, text, outbox):
         outbox.append((config.ADMIN_CHAT_ID, f"💬 Сообщение от {who}:\n{text}", None))
 
 
+# ---------- свободный текст: ИИ-помощник ----------
+
+def free_text(conn, client_id, user, text, outbox, reply):
+    """Клиент написал своими словами. Отвечает ИИ-помощник (если подключён), иначе диетолог."""
+    if not config.ai_enabled():
+        forward_question(conn, client_id, user, text, outbox)
+        reply("Передано диетологу. Ответ придёт сюда.", main_menu())
+        return
+    consent = conn.execute("SELECT consent_at FROM clients WHERE id = ?",
+                           (client_id,)).fetchone()["consent_at"]
+    if not consent:
+        db.set_state(conn, user["id"], "consent_chat", {"pending": text})
+        reply(CONSENT_CHAT, tg.keyboard([[BTN_CONSENT]]))
+        return
+    run_ai(conn, client_id, user, text, outbox, reply)
+
+
+def run_ai(conn, client_id, user, text, outbox, reply):
+    outcome = assistant.respond(conn, client_id, text)
+    answer = outcome.reply
+    db.log_message(conn, client_id, "in", text)
+    who = user.get("first_name") or "Клиент"
+    if user.get("username"):
+        who += f" (@{user['username']})"
+
+    if outcome.complete:
+        answer += "\n\n✅ Анкета собрана и передана диетологу. Она свяжется с вами."
+    db.log_message(conn, client_id, "bot", answer)
+    reply(answer, main_menu())
+
+    if outcome.escalate:
+        conn.execute("UPDATE clients SET attention = ? WHERE id = ?",
+                     (outcome.escalate[:300], client_id))
+        if config.ADMIN_CHAT_ID:
+            outbox.append((config.ADMIN_CHAT_ID,
+                           f"❗ Нужен ваш ответ: {who}\nПричина: {outcome.escalate}\n"
+                           f"Сообщение: {text[:300]}", None))
+    if outcome.complete:
+        finish_request(conn, client_id, outcome.profile, outbox)
+
+
+def finish_request(conn, client_id, profile, outbox):
+    """Анкета собрана в переписке: создаём заявку и сообщаем диетологу."""
+    data = {
+        "name": profile["name"], "phone": profile["phone"], "contact": "Telegram",
+        "gender": profile["gender"], "age": profile["age"], "height": profile["height"],
+        "weight": profile["weight"], "goal": profile["goal"], "wanted": profile.get("wanted"),
+        "health": "yes" if profile.get("health") == "yes" else "no",
+        "health_note": profile.get("health_note", ""), "prefs": profile["prefs"],
+        "district": profile["district"], "address": profile["address"],
+    }
+    req_id, special, reasons, hint, hint_note = save_request(conn, client_id, data)
+    db.set_profile(conn, client_id, {})
+    if config.ADMIN_CHAT_ID:
+        text = admin_notice(req_id, data, special, reasons, hint, hint_note)
+        outbox.append((config.ADMIN_CHAT_ID,
+                       text.replace("Новая заявка", "Новая заявка из переписки") + "\n\n"
+                       + checklist.build(conn, client_id)["text"], None))
+
+
 # ---------- обработка сообщения ----------
 
 def handle_update(update, send=tg.send_message):
@@ -257,8 +326,23 @@ def handle_update(update, send=tg.send_message):
             reply("Остановили. Если захотите вернуться, нажмите «Оставить заявку».", main_menu())
         elif state == "consent":
             if text == BTN_CONSENT:
+                conn.execute("UPDATE clients SET consent_at = COALESCE(consent_at, ?) WHERE id = ?",
+                             (db.now(), client_id))
                 db.set_state(conn, user["id"], "step:name", {})
                 reply(*ask("name", {}))
+            else:
+                reply("Чтобы продолжить, нажмите «Согласен(на)» или напишите /cancel.",
+                      tg.keyboard([[BTN_CONSENT]]))
+        elif state == "consent_chat":
+            if text == BTN_CONSENT:
+                conn.execute("UPDATE clients SET consent_at = COALESCE(consent_at, ?) WHERE id = ?",
+                             (db.now(), client_id))
+                db.set_state(conn, user["id"], "idle", {})
+                pending = data.get("pending")
+                if pending:
+                    run_ai(conn, client_id, user, pending, outbox, reply)
+                else:
+                    reply("Спасибо! Задавайте вопрос.", main_menu())
             else:
                 reply("Чтобы продолжить, нажмите «Согласен(на)» или напишите /cancel.",
                       tg.keyboard([[BTN_CONSENT]]))
@@ -310,8 +394,7 @@ def handle_update(update, send=tg.send_message):
                 reply("Напишите вопрос одним сообщением, и я передам его диетологу.",
                       tg.remove_keyboard())
             else:
-                forward_question(conn, client_id, user, text, outbox)
-                reply("Передано диетологу. Ответ придёт сюда.", main_menu())
+                free_text(conn, client_id, user, text, outbox, reply)
 
     for chat, body, kb in outbox:
         send(chat, body, kb)

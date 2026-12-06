@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Ответы помощника{% endblock %}
+{% block content %}
+<h1>Ответы помощника</h1>
+
+<section class="card">
+  <p>Помощник в Telegram отвечает клиентам <b>только по этому тексту</b>. Чего здесь нет, он не выдумывает,
+    а передаёт вопрос вам. Чем подробнее текст, тем больше вопросов он закроет сам.</p>
+  {% if not ai %}
+  <div class="alert">ИИ пока не подключён (нет ключа ANTHROPIC_API_KEY в файле .env). Пока бот просто
+    пересылает вам вопросы клиентов.</div>
+  {% else %}
+  <p class="muted small">ИИ подключён, модель: {{ model }}.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('save_facts') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Факты о вашей услуге
+      <textarea name="facts" rows="22" maxlength="8000">{{ facts }}</textarea>
+    </label>
+    <div class="row">
+      <button class="btn">Сохранить</button>
+    </div>
+  </form>
+  <form method="post" action="{{ url_for('reset_facts') }}" onsubmit="return confirm('Вернуть исходный текст? Ваши правки пропадут.')">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <button class="link small">Вернуть исходный текст</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Что ещё стоит дописать</h2>
+  <p class="muted">Клиенты часто спрашивают об этом. Пока этого нет в тексте, помощник скажет, что уточнит у вас.</p>
+  <ul>{% for t in topics %}<li>{{ t }}</li>{% endfor %}</ul>
+</section>
+
+<section class="card">
+  <h2>Проверить ответ</h2>
+  <p class="muted">Задайте вопрос так, как его задал бы клиент. Сначала сохраните текст выше.</p>
+  <form method="post" action="{{ url_for('test_facts') }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="text" name="question" maxlength="500" placeholder="Например: сколько стоит и что входит?" value="{{ test.question if test else '' }}">
+    <button class="btn small">Спросить</button>
+  </form>
+  {% if test %}
+  <div class="chat" style="margin-top:12px">
+    <div class="msg">{{ test.question }}</div>
+    <div class="msg bot"><span>{{ test.reply }}</span>
+      <small>{{ 'помощник передал бы вопрос вам' if test.needs_human else 'помощник ответил сам' }}</small></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

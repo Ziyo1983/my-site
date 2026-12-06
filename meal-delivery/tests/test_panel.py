@@ -25,6 +25,7 @@ from tests.test_bot import NORMAL, say, FakeTelegram  # noqa: E402
 class PanelTests(unittest.TestCase):
     def setUp(self):
         config.DB_PATH = os.path.join(tempfile.mkdtemp(), "p.db")
+        config.SECRET_KEY, config.ADMIN_PASSWORD, config.ADMIN_CHAT_ID = "test-secret", "correct horse", "999"
         db.init_db()
         self.sent = []
         tg.send_message = lambda chat, text, kb=None: self.sent.append((chat, text)) or True

@@ -24,6 +24,15 @@ ADMIN_CHAT_ID = os.environ.get("ADMIN_CHAT_ID", "")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 WEEK_PRICE = int(os.environ.get("WEEK_PRICE", "600000"))
+# ИИ-помощник. Ключ ANTHROPIC_API_KEY библиотека anthropic читает из окружения сама.
+AI_MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5")
+AI_DAILY_LIMIT = int(os.environ.get("AI_DAILY_LIMIT", "40"))  # сообщений от одного клиента в день
+
+
+def ai_enabled():
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
 DB_PATH = os.environ.get("DB_PATH", str(Path(__file__).parent / "meal.db"))
 
 # Ташкент: UTC+5. Все даты считаем по местному времени.
