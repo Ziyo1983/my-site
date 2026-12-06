@@ -1,0 +1,4 @@
+Tashqi kutubxonalar (faylga ko'chirilgan, CDN ishlatilmaydi):
+
+jsQR 1.4.0 — QR-kodni kameradan o'qish. Litsenziya: Apache-2.0. https://github.com/cozmo/jsQR
+qrcode-generator 2.0.4 — QR-kod chizish (yorliq uchun). Litsenziya: MIT. https://github.com/kazuhikoarase/qrcode-generator

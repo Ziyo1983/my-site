@@ -1,0 +1,9 @@
+{
+  "name": "china-stock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Xitoydan buyurtma qilingan tovarlar uchun ombor hisobi (bir nechta foydalanuvchi)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test/api-test.js" },
+  "engines": { "node": ">=22.5" }
+}

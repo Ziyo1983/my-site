@@ -1,0 +1,4 @@
+# Ma'lumotlar bazasi va foto — hech qachon repoga tushmasin
+data/
+node_modules/
+.env

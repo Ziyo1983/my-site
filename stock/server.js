@@ -1,0 +1,731 @@
+'use strict';
+// Учёт товаров из Китая — сервер (без внешних зависимостей, нужен Node.js 22.5+).
+// Хранение: SQLite (встроенный node:sqlite) + папка с фото. Всё лежит в DATA_DIR.
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const PHOTO_DIR = path.join(DATA_DIR, 'photos');
+const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // за nginx/Render/Fly — доверять X-Forwarded-*
+const SESSION_DAYS = 90;
+
+fs.mkdirSync(PHOTO_DIR, { recursive: true });
+const db = new DatabaseSync(path.join(DATA_DIR, 'stock.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  role TEXT NOT NULL CHECK(role IN ('owner','staff')),
+  salt TEXT NOT NULL, hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions(
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS products(
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL COLLATE NOCASE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  supplier TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  photo TEXT,
+  sale_price REAL NOT NULL DEFAULT 0,
+  threshold INTEGER,
+  cost REAL NOT NULL DEFAULT 0,
+  buy_currency TEXT NOT NULL DEFAULT 'CNY',
+  buy_price REAL NOT NULL DEFAULT 0,
+  buy_rate REAL NOT NULL DEFAULT 0,
+  buy_shipping REAL NOT NULL DEFAULT 0,
+  buy_customs REAL NOT NULL DEFAULT 0,
+  buy_other REAL NOT NULL DEFAULT 0,
+  buy_qty INTEGER NOT NULL DEFAULT 1,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS products_code ON products(code) WHERE deleted = 0;
+CREATE TABLE IF NOT EXISTS movements(
+  id INTEGER PRIMARY KEY,
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  type TEXT NOT NULL CHECK(type IN ('in','sale','writeoff','adjust')),
+  qty INTEGER NOT NULL,              -- со знаком: приход +, продажа/списание −
+  unit_price REAL NOT NULL DEFAULT 0, -- цена продажи за шт. (в валюте учёта)
+  unit_cost REAL NOT NULL DEFAULT 0,  -- себестоимость за шт. на момент операции
+  currency TEXT, fx_price REAL, fx_rate REAL,
+  shipping REAL NOT NULL DEFAULT 0, customs REAL NOT NULL DEFAULT 0, other REAL NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_name TEXT NOT NULL DEFAULT '',
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mv_product ON movements(product_id, occurred_at);
+CREATE INDEX IF NOT EXISTS mv_time ON movements(occurred_at);
+`);
+
+/* ---------- утилиты ---------- */
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const nowIso = () => new Date().toISOString();
+const round2 = (n) => Math.round(n * 100) / 100;
+
+let txDepth = 0;
+function tx(fn) { // вложенный вызов выполняется в уже открытой транзакции
+  if (txDepth > 0) return fn();
+  txDepth++;
+  db.exec('BEGIN IMMEDIATE');
+  try { const r = fn(); db.exec('COMMIT'); return r; }
+  catch (e) { db.exec('ROLLBACK'); throw e; }
+  finally { txDepth--; }
+}
+
+function str(v, max, { req = false, name = 'Поле' } = {}) {
+  v = v == null ? '' : String(v).trim();
+  if (req && !v) throw new HttpError(400, `${name}: обязательное поле`);
+  if (v.length > max) throw new HttpError(400, `${name}: слишком длинное значение`);
+  return v;
+}
+function num(v, { min = 0, max = 1e12, name = 'Число', def } = {}) {
+  if (v === '' || v == null) {
+    if (def !== undefined) return def;
+    throw new HttpError(400, `${name}: укажите число`);
+  }
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${name}: неверное значение`);
+  return n;
+}
+function int(v, opts) {
+  const n = num(v, opts);
+  if (!Number.isInteger(n)) throw new HttpError(400, `${(opts && opts.name) || 'Число'}: нужно целое число`);
+  return n;
+}
+
+/* ---------- настройки ---------- */
+
+const DEFAULT_SETTINGS = {
+  base_currency: 'UZS',
+  // Курсы заранее не придуманы: 0 = «не задан», вводятся вручную
+  currencies: [{ code: 'CNY', rate: 0 }, { code: 'USD', rate: 0 }],
+  threshold: 5,
+};
+function getSettings() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'main'").get();
+  return { ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.value) : {}) };
+}
+function saveSettings(b) {
+  const base = str(b.base_currency, 10, { req: true, name: 'Валюта учёта' }).toUpperCase();
+  const threshold = int(b.threshold, { min: 0, max: 100000, name: 'Порог' });
+  if (!Array.isArray(b.currencies) || b.currencies.length > 20) throw new HttpError(400, 'Список валют неверный');
+  const seen = new Set([base]);
+  const currencies = b.currencies.map((c) => {
+    const code = str(c.code, 10, { req: true, name: 'Код валюты' }).toUpperCase();
+    if (seen.has(code)) throw new HttpError(400, `Валюта ${code} повторяется`);
+    seen.add(code);
+    return { code, rate: num(c.rate, { min: 0, max: 1e9, name: `Курс ${code}`, def: 0 }) };
+  });
+  const value = { base_currency: base, currencies, threshold };
+  db.prepare("INSERT INTO settings(key, value) VALUES('main', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .run(JSON.stringify(value));
+  return getSettings();
+}
+
+/* ---------- пользователи и сессии ---------- */
+
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
+}
+function checkPassword(user, password) {
+  const { hash } = hashPassword(password, user.salt);
+  const a = Buffer.from(hash, 'hex'), b = Buffer.from(user.hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function validPassword(p) {
+  if (typeof p !== 'string' || p.length < 6) throw new HttpError(400, 'Пароль: минимум 6 символов');
+  if (p.length > 200) throw new HttpError(400, 'Пароль слишком длинный');
+  return p;
+}
+function createUser(name, password, role) {
+  name = str(name, 40, { req: true, name: 'Имя' });
+  validPassword(password);
+  if (db.prepare('SELECT 1 FROM users WHERE name = ?').get(name)) throw new HttpError(409, 'Такое имя уже есть');
+  const { salt, hash } = hashPassword(password);
+  const r = db.prepare('INSERT INTO users(name, role, salt, hash, created_at) VALUES(?,?,?,?,?)')
+    .run(name, role, salt, hash, nowIso());
+  return Number(r.lastInsertRowid);
+}
+function startSession(res, req, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const maxAge = SESSION_DAYS * 86400;
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  db.prepare('INSERT INTO sessions(token, user_id, expires_at) VALUES(?,?,?)').run(sha(token), userId, Date.now() + maxAge * 1000);
+  const secure = isHttps(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`);
+}
+function isHttps(req) {
+  return req.socket.encrypted || (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https');
+}
+function parseCookies(req) {
+  const out = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+function currentUser(req) {
+  const token = parseCookies(req).sid;
+  if (!token) return null;
+  const row = db.prepare(`SELECT u.id, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+                          WHERE s.token = ? AND s.expires_at > ?`).get(sha(token), Date.now());
+  return row ? { id: row.id, name: row.name, role: row.role } : null;
+}
+function clientIp(req) {
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  return req.socket.remoteAddress || '';
+}
+
+// ограничение попыток входа: 8 неудач за 10 минут с одного адреса
+const fails = new Map();
+function checkLoginRate(ip) {
+  const f = fails.get(ip);
+  if (f && f.until > Date.now() && f.n >= 8) throw new HttpError(429, 'Слишком много попыток. Подождите несколько минут.');
+}
+function noteLoginFail(ip) {
+  const f = fails.get(ip);
+  if (!f || f.until < Date.now()) fails.set(ip, { n: 1, until: Date.now() + 600000 });
+  else f.n += 1;
+}
+
+/* ---------- товары ---------- */
+
+const PRODUCT_SQL = `SELECT p.*, COALESCE((SELECT SUM(qty) FROM movements m WHERE m.product_id = p.id), 0) AS stock FROM products p`;
+
+function shapeProduct(p, settings) {
+  const th = p.threshold ?? settings.threshold;
+  return {
+    id: p.id, code: p.code, name: p.name, description: p.description, category: p.category,
+    supplier: p.supplier, notes: p.notes, sale_price: p.sale_price, threshold: p.threshold,
+    threshold_eff: th, stock: p.stock, cost: p.cost,
+    buy: {
+      currency: p.buy_currency, price: p.buy_price, rate: p.buy_rate, shipping: p.buy_shipping,
+      customs: p.buy_customs, other: p.buy_other, qty: p.buy_qty,
+    },
+    out: p.stock <= 0, low: p.stock > 0 && p.stock <= th,
+    photo_url: p.photo ? `/photos/${p.photo}` : null,
+    created_at: p.created_at, updated_at: p.updated_at,
+  };
+}
+function getProduct(id) {
+  const p = db.prepare(`${PRODUCT_SQL} WHERE p.id = ? AND p.deleted = 0`).get(id);
+  if (!p) throw new HttpError(404, 'Товар не найден');
+  return p;
+}
+
+// себестоимость единицы партии: (цена × курс × кол-во + доставка + таможня + прочее) ÷ кол-во
+function unitCost({ price, rate, qty, shipping, customs, other }) {
+  return round2((price * rate * qty + shipping + customs + other) / qty);
+}
+
+function readBuyFields(b, settings, qty) {
+  const currency = str(b.buy_currency ?? b.currency, 10, { name: 'Валюта' }).toUpperCase() || 'CNY';
+  const known = currency === settings.base_currency || settings.currencies.some((c) => c.code === currency);
+  if (!known) throw new HttpError(400, `Валюта ${currency} не добавлена в настройках`);
+  const price = num(b.buy_price ?? b.price, { name: 'Закупочная цена', def: 0 });
+  const rate = currency === settings.base_currency ? 1
+    : num(b.buy_rate ?? b.rate, { min: 0, name: 'Курс', def: 0 });
+  const shipping = num(b.buy_shipping ?? b.shipping, { name: 'Доставка', def: 0 });
+  const customs = num(b.buy_customs ?? b.customs, { name: 'Таможня', def: 0 });
+  const other = num(b.buy_other ?? b.other, { name: 'Прочие расходы', def: 0 });
+  return { currency, price, rate, shipping, customs, other, qty: Math.max(qty, 1) };
+}
+
+function nextCode() {
+  for (let i = 0; i < 1000; i++) {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'code_seq'").get();
+    const n = (row ? Number(row.value) : 0) + 1;
+    db.prepare("INSERT INTO settings(key, value) VALUES('code_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(n));
+    const code = 'P-' + String(n).padStart(4, '0');
+    if (!db.prepare('SELECT 1 FROM products WHERE code = ? AND deleted = 0').get(code)) return code;
+  }
+  throw new HttpError(500, 'Не удалось создать код');
+}
+
+function readCard(b) {
+  const code = str(b.code, 64, { name: 'Код' });
+  if (/\s/.test(code)) throw new HttpError(400, 'Код: без пробелов');
+  return {
+    code,
+    name: str(b.name, 200, { req: true, name: 'Название' }),
+    description: str(b.description, 2000, { name: 'Описание' }),
+    category: str(b.category, 60, { name: 'Категория' }),
+    supplier: str(b.supplier, 120, { name: 'Поставщик' }),
+    notes: str(b.notes, 2000, { name: 'Заметки' }),
+    sale_price: num(b.sale_price, { name: 'Цена продажи', def: 0 }),
+    threshold: b.threshold === '' || b.threshold == null ? null : int(b.threshold, { min: 0, max: 100000, name: 'Порог' }),
+  };
+}
+function assertCodeFree(code, exceptId = 0) {
+  const row = db.prepare('SELECT id FROM products WHERE code = ? AND deleted = 0').get(code);
+  if (row && row.id !== exceptId) throw new HttpError(409, `Код ${code} уже занят другим товаром`);
+}
+
+// Пересчёт по истории: проходим по всем операциям товара по порядку,
+// считаем остаток и среднюю себестоимость. Продажа/списание фиксируют
+// среднюю себестоимость на тот момент. Если остаток уходит в минус — ошибка.
+function replay(productId) {
+  const rows = db.prepare('SELECT * FROM movements WHERE product_id = ? ORDER BY occurred_at, id').all(productId);
+  let qty = 0, avg = 0, lastIn = null;
+  const upd = db.prepare('UPDATE movements SET unit_cost = ? WHERE id = ?');
+  for (const m of rows) {
+    if (m.type === 'in') {
+      const total = qty + m.qty;
+      avg = (qty * avg + m.qty * m.unit_cost) / total;
+      qty = total;
+      lastIn = m;
+    } else {
+      const c = round2(avg);
+      if (m.unit_cost !== c) upd.run(c, m.id);
+      qty += m.qty;
+    }
+    if (qty < 0) throw new HttpError(409, 'Недостаточно товара: остаток стал бы отрицательным на дату этой операции');
+  }
+  if (lastIn) {
+    db.prepare(`UPDATE products SET cost = ?, buy_currency = ?, buy_price = ?, buy_rate = ?, buy_shipping = ?,
+                buy_customs = ?, buy_other = ?, buy_qty = ?, updated_at = ? WHERE id = ?`)
+      .run(round2(avg), lastIn.currency || 'CNY', lastIn.fx_price || 0, lastIn.fx_rate || 0, lastIn.shipping,
+        lastIn.customs, lastIn.other, lastIn.qty, nowIso(), productId);
+  }
+  return qty;
+}
+
+function addMovement(user, b) {
+  const settings = getSettings();
+  const productId = int(b.product_id, { min: 1, name: 'Товар' });
+  getProduct(productId);
+  const type = b.type;
+  if (!['in', 'sale', 'writeoff', 'adjust'].includes(type)) throw new HttpError(400, 'Неверный тип операции');
+  let occurred = nowIso();
+  if (b.occurred_at) {
+    const t = new Date(b.occurred_at);
+    if (Number.isNaN(t.getTime())) throw new HttpError(400, 'Неверная дата');
+    if (t.getTime() > Date.now() + 5 * 60000) throw new HttpError(400, 'Дата не может быть в будущем');
+    occurred = t.toISOString();
+  }
+  const note = str(b.note, 500, { name: 'Заметка' });
+
+  return tx(() => {
+    const rec = { qty: 0, unit_price: 0, unit_cost: 0, currency: null, fx_price: null, fx_rate: null, shipping: 0, customs: 0, other: 0 };
+    if (type === 'in') {
+      rec.qty = int(b.qty, { min: 1, max: 10000000, name: 'Количество' });
+      const f = readBuyFields(b, settings, rec.qty);
+      if (f.currency !== settings.base_currency && !(f.rate > 0)) throw new HttpError(400, `Укажите курс ${f.currency}`);
+      Object.assign(rec, { currency: f.currency, fx_price: f.price, fx_rate: f.rate, shipping: f.shipping, customs: f.customs, other: f.other });
+      rec.unit_cost = unitCost({ price: f.price, rate: f.rate, qty: rec.qty, shipping: f.shipping, customs: f.customs, other: f.other });
+    } else if (type === 'sale') {
+      rec.qty = -int(b.qty, { min: 1, max: 10000000, name: 'Количество' });
+      rec.unit_price = num(b.unit_price, { name: 'Цена продажи', def: getProduct(productId).sale_price });
+    } else if (type === 'writeoff') {
+      rec.qty = -int(b.qty, { min: 1, max: 10000000, name: 'Количество' });
+    } else {
+      const counted = int(b.counted, { min: 0, max: 10000000, name: 'Фактический остаток' });
+      rec.qty = counted - getProduct(productId).stock;
+      if (rec.qty === 0) throw new HttpError(400, 'Остаток не изменился');
+    }
+    const r = db.prepare(`INSERT INTO movements(product_id, type, qty, unit_price, unit_cost, currency, fx_price, fx_rate,
+        shipping, customs, other, note, user_id, user_name, occurred_at, created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(productId, type, rec.qty, rec.unit_price, rec.unit_cost, rec.currency, rec.fx_price, rec.fx_rate,
+        rec.shipping, rec.customs, rec.other, note, user.id, user.name, occurred, nowIso());
+    replay(productId); // бросит ошибку и откатит операцию, если остаток уходит в минус
+    return Number(r.lastInsertRowid);
+  });
+}
+
+function shapeMovement(m) {
+  return {
+    id: m.id, product_id: m.product_id, type: m.type, qty: m.qty, unit_price: m.unit_price, unit_cost: m.unit_cost,
+    currency: m.currency, fx_price: m.fx_price, fx_rate: m.fx_rate, shipping: m.shipping, customs: m.customs,
+    other: m.other, note: m.note, user_name: m.user_name, occurred_at: m.occurred_at,
+    product_name: m.product_name, product_code: m.product_code, product_deleted: !!m.product_deleted,
+  };
+}
+const MOVE_SQL = `SELECT m.*, p.name AS product_name, p.code AS product_code, p.deleted AS product_deleted
+                  FROM movements m JOIN products p ON p.id = m.product_id`;
+
+/* ---------- отчёты ---------- */
+
+function report(fromIso) {
+  const settings = getSettings();
+  const all = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0`).all().map((p) => shapeProduct(p, settings));
+  const inventory = {
+    products: all.length,
+    in_stock: all.filter((p) => p.stock > 0).length,
+    units: all.reduce((s, p) => s + Math.max(p.stock, 0), 0),
+    value: round2(all.reduce((s, p) => s + Math.max(p.stock, 0) * p.cost, 0)),
+  };
+  const where = fromIso ? 'WHERE occurred_at >= ?' : '';
+  const args = fromIso ? [fromIso] : [];
+  const rows = db.prepare(`SELECT type, qty, unit_price, unit_cost FROM movements ${where}`).all(...args);
+  const period = { revenue: 0, cogs: 0, sold_units: 0, loss: 0, loss_units: 0, received_units: 0 };
+  for (const m of rows) {
+    if (m.type === 'sale') { period.revenue += -m.qty * m.unit_price; period.cogs += -m.qty * m.unit_cost; period.sold_units += -m.qty; }
+    else if (m.type === 'in') period.received_units += m.qty;
+    else if (m.qty < 0) { period.loss += -m.qty * m.unit_cost; period.loss_units += -m.qty; } // списание и недостача
+  }
+  period.revenue = round2(period.revenue); period.cogs = round2(period.cogs); period.loss = round2(period.loss);
+  period.profit = round2(period.revenue - period.cogs);
+  const low = all.filter((p) => p.out || p.low).sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, 'ru'));
+  return { inventory, period, low };
+}
+
+/* ---------- CSV ---------- */
+
+function csvCell(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return String(Math.round(v * 100) / 100).replace('.', ',');
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // защита от формул в Excel
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function toCsv(header, rows) {
+  return '﻿' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
+}
+
+/* ---------- HTTP ---------- */
+
+const MAX_JSON = 200 * 1024;
+const MAX_PHOTO = 5 * 1024 * 1024;
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new HttpError(413, 'Слишком большой запрос')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+function sendDownload(res, filename, mime, body) {
+  res.writeHead(200, {
+    'Content-Type': mime, 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+  });
+  res.end(body);
+}
+
+const routes = [];
+const route = (method, pattern, handler, opts = {}) =>
+  routes.push({ method, re: new RegExp('^' + pattern + '$'), handler, auth: opts.auth !== false, owner: !!opts.owner, raw: !!opts.raw });
+
+// --- вход / пользователи ---
+route('GET', '/api/me', (c) => ({
+  user: c.user, setup_needed: db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0,
+}), { auth: false });
+
+route('POST', '/api/setup', (c) => {
+  if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) throw new HttpError(403, 'Владелец уже создан');
+  const id = createUser(c.body.name, c.body.password, 'owner');
+  startSession(c.res, c.req, id);
+  return { ok: true };
+}, { auth: false });
+
+route('POST', '/api/login', (c) => {
+  const ip = clientIp(c.req);
+  checkLoginRate(ip);
+  const u = db.prepare('SELECT * FROM users WHERE name = ?').get(str(c.body.name, 40));
+  if (!u || typeof c.body.password !== 'string' || !checkPassword(u, c.body.password)) {
+    noteLoginFail(ip);
+    throw new HttpError(401, 'Неверное имя или пароль');
+  }
+  fails.delete(ip);
+  startSession(c.res, c.req, u.id);
+  return { ok: true };
+}, { auth: false });
+
+route('POST', '/api/logout', (c) => {
+  const token = parseCookies(c.req).sid;
+  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(sha(token));
+  c.res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  return { ok: true };
+}, { auth: false });
+
+route('POST', '/api/me/password', (c) => {
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(c.user.id);
+  if (!checkPassword(u, String(c.body.old_password || ''))) throw new HttpError(403, 'Старый пароль неверный');
+  const { salt, hash } = hashPassword(validPassword(c.body.new_password));
+  db.prepare('UPDATE users SET salt = ?, hash = ? WHERE id = ?').run(salt, hash, u.id);
+  return { ok: true };
+});
+
+route('GET', '/api/users', () => db.prepare('SELECT id, name, role, created_at FROM users ORDER BY id').all(), { owner: true });
+route('POST', '/api/users', (c) => {
+  const role = c.body.role === 'owner' ? 'owner' : 'staff';
+  return { id: createUser(c.body.name, c.body.password, role) };
+}, { owner: true });
+route('POST', '/api/users/(\\d+)/password', (c) => {
+  const { salt, hash } = hashPassword(validPassword(c.body.password));
+  const r = db.prepare('UPDATE users SET salt = ?, hash = ? WHERE id = ?').run(salt, hash, Number(c.m[1]));
+  if (!r.changes) throw new HttpError(404, 'Пользователь не найден');
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(Number(c.m[1]));
+  return { ok: true };
+}, { owner: true });
+route('DELETE', '/api/users/(\\d+)', (c) => {
+  const id = Number(c.m[1]);
+  if (id === c.user.id) throw new HttpError(400, 'Нельзя удалить себя');
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  return { ok: true };
+}, { owner: true });
+
+// --- настройки ---
+route('GET', '/api/settings', () => getSettings());
+route('PUT', '/api/settings', (c) => saveSettings(c.body), { owner: true });
+
+// --- товары ---
+route('GET', '/api/products', (c) => {
+  const settings = getSettings();
+  const q = (c.query.get('q') || '').trim().toLowerCase();
+  const cat = (c.query.get('category') || '').toLowerCase();
+  const lowOnly = c.query.get('low') === '1';
+  // фильтр в JS: SQLite LIKE не различает регистр у кириллицы
+  return db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0 ORDER BY p.name COLLATE NOCASE`).all()
+    .map((p) => shapeProduct(p, settings))
+    .filter((p) => !cat || p.category.toLowerCase() === cat)
+    .filter((p) => !lowOnly || p.out || p.low)
+    .filter((p) => !q || [p.name, p.code, p.category, p.supplier].some((f) => f.toLowerCase().includes(q)));
+});
+route('GET', '/api/categories', () =>
+  db.prepare("SELECT DISTINCT category FROM products WHERE deleted = 0 AND category <> '' ORDER BY category COLLATE NOCASE").all().map((r) => r.category));
+route('GET', '/api/products/by-code/(.+)', (c) => {
+  const code = decodeURIComponent(c.m[1]).trim().toLowerCase();
+  const settings = getSettings();
+  const p = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0`).all().find((x) => x.code.toLowerCase() === code);
+  if (!p) throw new HttpError(404, 'Товар с таким кодом не найден');
+  return shapeProduct(p, settings);
+});
+route('GET', '/api/products/(\\d+)', (c) => {
+  const p = shapeProduct(getProduct(Number(c.m[1])), getSettings());
+  p.movements = db.prepare(`${MOVE_SQL} WHERE m.product_id = ? ORDER BY m.occurred_at DESC, m.id DESC LIMIT 10`).all(p.id).map(shapeMovement);
+  p.has_receipt = !!db.prepare("SELECT 1 FROM movements WHERE product_id = ? AND type = 'in'").get(p.id);
+  return p;
+});
+route('POST', '/api/products', (c) => {
+  const settings = getSettings();
+  const card = readCard(c.body);
+  const initialQty = int(c.body.initial_qty, { min: 0, max: 10000000, name: 'Количество', def: 0 });
+  const f = readBuyFields(c.body, settings, initialQty);
+  if (initialQty > 0 && f.currency !== settings.base_currency && !(f.rate > 0)) throw new HttpError(400, `Укажите курс ${f.currency}`);
+  return tx(() => {
+    card.code = card.code || nextCode();
+    assertCodeFree(card.code);
+    const planned = unitCost({ price: f.price, rate: f.rate, qty: f.qty, shipping: f.shipping, customs: f.customs, other: f.other });
+    const t = nowIso();
+    const r = db.prepare(`INSERT INTO products(code, name, description, category, supplier, notes, sale_price, threshold, cost,
+        buy_currency, buy_price, buy_rate, buy_shipping, buy_customs, buy_other, buy_qty, created_at, updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(card.code, card.name, card.description, card.category, card.supplier, card.notes, card.sale_price, card.threshold,
+        planned, f.currency, f.price, f.rate, f.shipping, f.customs, f.other, f.qty, t, t);
+    const id = Number(r.lastInsertRowid);
+    if (initialQty > 0) {
+      addMovement(c.user, {
+        product_id: id, type: 'in', qty: initialQty, currency: f.currency, price: f.price, rate: f.rate,
+        shipping: f.shipping, customs: f.customs, other: f.other, note: 'Начальный приход',
+      });
+    }
+    return { id };
+  });
+});
+route('PUT', '/api/products/(\\d+)', (c) => {
+  const id = Number(c.m[1]);
+  getProduct(id);
+  const settings = getSettings();
+  const card = readCard(c.body);
+  if (!card.code) throw new HttpError(400, 'Код: обязательное поле');
+  assertCodeFree(card.code, id);
+  const hasIn = db.prepare("SELECT 1 FROM movements WHERE product_id = ? AND type = 'in'").get(id);
+  tx(() => {
+    db.prepare(`UPDATE products SET code=?, name=?, description=?, category=?, supplier=?, notes=?, sale_price=?, threshold=?, updated_at=? WHERE id=?`)
+      .run(card.code, card.name, card.description, card.category, card.supplier, card.notes, card.sale_price, card.threshold, nowIso(), id);
+    // пока не было ни одного прихода, закупочные данные карточки — это план; их можно править
+    if (!hasIn && c.body.buy_price !== undefined) {
+      const f = readBuyFields(c.body, settings, int(c.body.initial_qty, { min: 0, max: 10000000, name: 'Количество', def: 0 }));
+      db.prepare(`UPDATE products SET cost=?, buy_currency=?, buy_price=?, buy_rate=?, buy_shipping=?, buy_customs=?, buy_other=?, buy_qty=? WHERE id=?`)
+        .run(unitCost({ price: f.price, rate: f.rate, qty: f.qty, shipping: f.shipping, customs: f.customs, other: f.other }),
+          f.currency, f.price, f.rate, f.shipping, f.customs, f.other, f.qty, id);
+    }
+  });
+  return { id };
+});
+route('DELETE', '/api/products/(\\d+)', (c) => {
+  const id = Number(c.m[1]);
+  const p = getProduct(id);
+  // мягкое удаление: история продаж остаётся в отчётах
+  db.prepare('UPDATE products SET deleted = 1, updated_at = ? WHERE id = ?').run(nowIso(), id);
+  if (p.photo) fs.rm(path.join(PHOTO_DIR, p.photo), () => {});
+  return { ok: true };
+}, { owner: true });
+
+route('POST', '/api/products/(\\d+)/photo', (c) => {
+  const id = Number(c.m[1]);
+  const p = getProduct(id);
+  const buf = c.raw;
+  if (!buf || buf.length < 100 || !(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw new HttpError(400, 'Нужен файл JPEG');
+  const file = `${id}-${Date.now()}.jpg`;
+  fs.writeFileSync(path.join(PHOTO_DIR, file), buf);
+  db.prepare('UPDATE products SET photo = ?, updated_at = ? WHERE id = ?').run(file, nowIso(), id);
+  if (p.photo) fs.rm(path.join(PHOTO_DIR, p.photo), () => {});
+  return { photo_url: `/photos/${file}` };
+}, { raw: true });
+route('DELETE', '/api/products/(\\d+)/photo', (c) => {
+  const id = Number(c.m[1]);
+  const p = getProduct(id);
+  db.prepare('UPDATE products SET photo = NULL, updated_at = ? WHERE id = ?').run(nowIso(), id);
+  if (p.photo) fs.rm(path.join(PHOTO_DIR, p.photo), () => {});
+  return { ok: true };
+});
+
+// --- движения ---
+route('POST', '/api/movements', (c) => ({ id: addMovement(c.user, c.body) }));
+route('GET', '/api/movements', (c) => {
+  const where = []; const args = [];
+  const pid = Number(c.query.get('product_id'));
+  if (pid) { where.push('m.product_id = ?'); args.push(pid); }
+  const type = c.query.get('type');
+  if (['in', 'sale', 'writeoff', 'adjust'].includes(type)) { where.push('m.type = ?'); args.push(type); }
+  const limit = Math.min(Math.max(Number(c.query.get('limit')) || 50, 1), 200);
+  const offset = Math.max(Number(c.query.get('offset')) || 0, 0);
+  const sql = `${MOVE_SQL} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY m.occurred_at DESC, m.id DESC LIMIT ? OFFSET ?`;
+  const rows = db.prepare(sql).all(...args, limit + 1, offset).map(shapeMovement);
+  return { items: rows.slice(0, limit), more: rows.length > limit };
+});
+route('DELETE', '/api/movements/(\\d+)', (c) => {
+  const id = Number(c.m[1]);
+  const m = db.prepare('SELECT * FROM movements WHERE id = ?').get(id);
+  if (!m) throw new HttpError(404, 'Операция не найдена');
+  tx(() => {
+    db.prepare('DELETE FROM movements WHERE id = ?').run(id);
+    replay(m.product_id); // проверит, что остаток нигде не станет отрицательным
+  });
+  return { ok: true };
+}, { owner: true });
+
+// --- отчёты и выгрузка ---
+route('GET', '/api/reports', (c) => {
+  const days = Number(c.query.get('days'));
+  const from = days > 0 ? new Date(Date.now() - days * 86400000).toISOString() : null;
+  return report(from);
+});
+route('GET', '/api/export/products.csv', (c) => {
+  const settings = getSettings();
+  const rows = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0 ORDER BY p.name COLLATE NOCASE`).all().map((p) => shapeProduct(p, settings))
+    .map((p) => [p.code, p.name, p.category, p.supplier, p.stock, p.cost, p.sale_price, round2(Math.max(p.stock, 0) * p.cost), p.description, p.notes]);
+  sendDownload(c.res, 'tovary.csv', 'text/csv; charset=utf-8',
+    toCsv(['Код', 'Название', 'Категория', 'Поставщик', 'Остаток', 'Себестоимость', 'Цена продажи', 'Стоимость остатка', 'Описание', 'Заметки'], rows));
+  return undefined;
+});
+route('GET', '/api/export/movements.csv', (c) => {
+  const labels = { in: 'Приход', sale: 'Продажа', writeoff: 'Списание', adjust: 'Корректировка' };
+  const rows = db.prepare(`${MOVE_SQL} ORDER BY m.occurred_at, m.id`).all()
+    .map((m) => [m.occurred_at, labels[m.type], m.product_code, m.product_name, m.qty, m.unit_price, m.unit_cost, m.user_name, m.note]);
+  sendDownload(c.res, 'dvizhenie.csv', 'text/csv; charset=utf-8',
+    toCsv(['Дата (UTC)', 'Тип', 'Код', 'Товар', 'Количество', 'Цена продажи', 'Себестоимость', 'Кто', 'Заметка'], rows));
+  return undefined;
+});
+
+async function handleApi(req, res, url) {
+  const route_ = routes.find((r) => r.method === req.method && r.re.test(url.pathname));
+  if (!route_) {
+    if (routes.some((r) => r.re.test(url.pathname))) throw new HttpError(405, 'Метод не поддерживается');
+    throw new HttpError(404, 'Не найдено');
+  }
+  // защита от CSRF: все изменяющие запросы должны нести свой заголовок
+  if (req.method !== 'GET' && req.headers['x-requested-with'] !== 'stock') throw new HttpError(403, 'Запрещено');
+  const user = currentUser(req);
+  if (route_.auth && !user) throw new HttpError(401, 'Нужно войти');
+  if (route_.owner && user.role !== 'owner') throw new HttpError(403, 'Только для владельца');
+  const ctx = { req, res, user, m: url.pathname.match(route_.re), query: url.searchParams, body: {}, raw: null };
+  if (req.method !== 'GET' && req.method !== 'DELETE') {
+    if (route_.raw) ctx.raw = await readBody(req, MAX_PHOTO);
+    else {
+      const buf = await readBody(req, MAX_JSON);
+      try { ctx.body = buf.length ? JSON.parse(buf.toString('utf8')) : {}; }
+      catch { throw new HttpError(400, 'Неверный JSON'); }
+      if (ctx.body === null || typeof ctx.body !== 'object') ctx.body = {};
+    }
+  }
+  const result = route_.handler(ctx);
+  if (!res.writableEnded) sendJson(res, 200, result);
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
+};
+function serveStatic(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Метод не поддерживается');
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/') rel = '/index.html';
+  const file = path.join(PUBLIC_DIR, path.normalize(rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Не найдено');
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  fs.createReadStream(file).pipe(res);
+}
+function servePhoto(req, res, url) {
+  if (!currentUser(req)) throw new HttpError(401, 'Нужно войти');
+  const name = path.basename(decodeURIComponent(url.pathname));
+  if (!/^[0-9]+-[0-9]+\.jpg$/.test(name)) throw new HttpError(404, 'Не найдено');
+  const file = path.join(PHOTO_DIR, name);
+  if (!fs.existsSync(file)) throw new HttpError(404, 'Не найдено');
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+  fs.createReadStream(file).pipe(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
+    else if (url.pathname.startsWith('/photos/')) servePhoto(req, res, url);
+    else serveStatic(req, res, url);
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    if (res.headersSent) { res.end(); return; }
+    if (req.url.startsWith('/api/')) sendJson(res, status, { error: status === 500 ? 'Ошибка сервера' : e.message });
+    else { res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(status === 404 ? 'Не найдено' : e.message); }
+  }
+});
+
+if (require.main === module) {
+  server.listen(PORT, HOST, () => console.log(`Склад запущен: http://localhost:${PORT}  (данные: ${DATA_DIR})`));
+}
+module.exports = { server };
