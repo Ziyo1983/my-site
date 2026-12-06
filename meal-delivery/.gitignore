@@ -1,0 +1,6 @@
+# Секреты и данные клиентов не должны попадать в GitHub
+.env
+*.db
+*.db-journal
+__pycache__/
+.pytest_cache/

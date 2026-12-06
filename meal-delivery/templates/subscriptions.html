@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Абонементы{% endblock %}
+{% block content %}
+<h1>Абонементы</h1>
+{% if items %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Клиент</th><th>Период</th><th>Недель</th><th>Цена</th><th>Оплачено</th><th>Статус</th><th></th></tr></thead>
+  <tbody>
+  {% for i in items %}
+  {% set s = i.row %}
+  <tr class="{{ 'hl' if i.ending }}">
+    <td><a href="{{ url_for('client', client_id=s.client_id) }}">{{ s.name }}</a></td>
+    <td>{{ s.start_date|d }} – {{ s.end_date|d }}
+      {% if i.code == 'active' %}<span class="muted">(осталось дней: {{ i.left + 1 }})</span>{% endif %}</td>
+    <td>{{ s.weeks }}</td>
+    <td>{{ s.price|money }}</td>
+    <td>{{ i.paid|money }}</td>
+    <td><span class="tag {{ i.code }}">{{ i.label }}</span>
+      {% if s.reminded_at %}<span class="muted">напомнили {{ s.reminded_at|dt }}</span>{% endif %}</td>
+    <td>
+      {% if i.can_remind %}
+      <form method="post" action="{{ url_for('remind', sub_id=s.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn small">Напомнить о продлении</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Абонементов пока нет. Создайте первый в карточке клиента.</p>
+{% endif %}
+{% endblock %}

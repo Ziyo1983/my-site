@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Сообщения{% endblock %}
+{% block content %}
+<h1>Сообщения клиентов</h1>
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Клиент</th><th>Последнее сообщение</th><th>Когда</th></tr></thead>
+  <tbody>
+  {% for m in rows %}
+  <tr onclick="location.href='{{ url_for('client', client_id=m.id) }}'">
+    <td><a href="{{ url_for('client', client_id=m.id) }}">{{ m.name or 'Без имени' }}</a>
+      {% if m.username %}<span class="muted">@{{ m.username }}</span>{% endif %}</td>
+    <td>{{ '→ ' if m.direction == 'out' else '' }}{{ m.text[:120] }}</td>
+    <td>{{ m.created_at|dt }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Сообщений пока нет.</p>
+{% endif %}
+{% endblock %}

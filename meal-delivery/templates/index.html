@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Заявки</h1>
+
+<section class="stats">
+  <div><b>{{ stats.new }}</b><span>новых заявок</span></div>
+  <div class="{{ 'warn' if stats.special }}"><b>{{ stats.special }}</b><span>особых случаев</span></div>
+  <div><b>{{ stats.active }}</b><span>активных абонементов</span></div>
+  <div class="{{ 'warn' if stats.ending }}"><b>{{ stats.ending }}</b><span>скоро закончатся</span></div>
+  <div class="{{ 'warn' if stats.unpaid }}"><b>{{ stats.unpaid }}</b><span>ждут оплаты ({{ stats.unpaid_sum|money }})</span></div>
+  <div><b>{{ stats.revenue_month|money }}</b><span>оплаты в этом месяце</span></div>
+  <div><b>{{ stats.requests_30d }}</b><span>заявок за 30 дней</span></div>
+</section>
+
+<div class="tabs">
+  <a href="{{ url_for('index', f='open') }}" class="{{ 'on' if flt == 'open' }}">В работе</a>
+  {% for key, label in STATUSES.items() %}
+  <a href="{{ url_for('index', f=key) }}" class="{{ 'on' if flt == key }}">{{ label }}</a>
+  {% endfor %}
+  <a href="{{ url_for('index', f='all') }}" class="{{ 'on' if flt == 'all' }}">Все</a>
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Цель</th><th>Район</th><th>Ориентир</th><th>Утверждено</th><th>Статус</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr onclick="location.href='{{ url_for('client', client_id=r.client_id, r=r.id) }}'">
+    <td>{{ r.id }}</td>
+    <td>{{ r.created_at|dt }}</td>
+    <td><a href="{{ url_for('client', client_id=r.client_id, r=r.id) }}">{{ r.name }}</a>
+      {% if r.special %}<span class="tag danger">особый случай</span>{% endif %}</td>
+    <td>{{ GOALS.get(r.goal, '') }}</td>
+    <td>{{ r.district }}</td>
+    <td>{{ r.hint_kcal or '' }}</td>
+    <td>{{ r.approved_kcal or '' }}</td>
+    <td><span class="tag {{ r.status }}">{{ STATUSES.get(r.status, r.status) }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">Заявок в этом разделе пока нет.</p>
+{% endif %}
+{% endblock %}

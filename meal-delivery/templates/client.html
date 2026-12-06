@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('index') }}">← К заявкам</a></p>
+<h1>{{ c.name or 'Клиент' }}
+  {% if c.username %}<span class="muted">@{{ c.username }}</span>{% endif %}</h1>
+
+<section class="card">
+  <h2>Контакты</h2>
+  <dl>
+    <dt>Телефон</dt><dd>{{ c.phone or '—' }}</dd>
+    <dt>Удобная связь</dt><dd>{{ c.contact_pref or '—' }}</dd>
+    <dt>Согласие на данные</dt><dd>{{ (c.consent_at|dt) if c.consent_at else 'нет' }}</dd>
+  </dl>
+</section>
+
+{% if requests_|length > 1 %}
+<p class="muted">Заявки клиента:
+  {% for q in requests_ %}
+    <a href="{{ url_for('client', client_id=c.id, r=q.id) }}" class="{{ 'on' if r and q.id == r.id }}">№{{ q.id }} от {{ q.created_at|d }}</a>{{ ', ' if not loop.last }}
+  {% endfor %}
+</p>
+{% endif %}
+
+{% if r %}
+<section class="card">
+  <h2>Заявка №{{ r.id }} от {{ r.created_at|dt }}
+    <span class="tag {{ r.status }}">{{ STATUSES.get(r.status) }}</span></h2>
+
+  {% if r.special %}
+  <div class="alert">
+    <b>Особый случай.</b> {{ r.special_reason[:1]|upper }}{{ r.special_reason[1:] }}.<br>
+    Не считайте меню безопасным автоматически: нужен специалист или консультация врача.
+  </div>
+  {% endif %}
+
+  <dl>
+    <dt>Пол</dt><dd>{{ GENDERS.get(r.gender, '—') }}</dd>
+    <dt>Возраст</dt><dd>{{ r.age }}</dd>
+    <dt>Рост / вес</dt><dd>{{ r.height_cm }} см / {{ r.weight_kg }} кг</dd>
+    <dt>Цель</dt><dd>{{ GOALS.get(r.goal, '—') }}</dd>
+    <dt>Желает клиент</dt><dd>{{ (r.wanted_kcal ~ ' ккал') if r.wanted_kcal else 'не знает, подберёт диетолог' }}</dd>
+    <dt>Здоровье</dt><dd>{{ r.health_note or 'клиент указал: нет особых состояний' }}</dd>
+    <dt>Ограничения</dt><dd>{{ r.preferences }}</dd>
+    <dt>Район</dt><dd>{{ r.district }}</dd>
+    <dt>Адрес</dt><dd>{{ r.address }}</dd>
+  </dl>
+
+  <p class="hint">Ориентир по формуле: <b>{{ r.hint_kcal }} ккал</b> в день
+    (обычная формула расчёта, лёгкая активность). Это подсказка, а не рекомендация. Решаете вы.</p>
+
+  <form method="post" action="{{ url_for('save_request', request_id=r.id) }}" class="grid">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Утверждённая калорийность, ккал в день
+      <input type="number" name="approved_kcal" min="800" max="5000" step="50"
+             value="{{ r.approved_kcal or '' }}" placeholder="например {{ r.hint_kcal }}">
+    </label>
+    <label>Статус
+      <select name="status">
+        {% for key, label in STATUSES.items() %}
+        <option value="{{ key }}" {{ 'selected' if key == r.status }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="wide">Заметка диетолога (клиент её не видит)
+      <textarea name="note" rows="3" maxlength="1000">{{ r.dietitian_note or '' }}</textarea>
+    </label>
+    <button class="btn">Сохранить</button>
+  </form>
+  <p class="muted small">Если указать калорийность у новой заявки, статус станет «Калорийность утверждена».</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Абонементы</h2>
+  {% for s in subs %}
+  <div class="sub">
+    <p><b>{{ s.row.start_date|d }} – {{ s.row.end_date|d }}</b>, {{ s.row.weeks }} нед.,
+      цена {{ s.row.price|money }}, оплачено {{ s.paid|money }}
+      <span class="tag {{ s.code }}">{{ s.label }}</span></p>
+    {% for p in s.payments %}
+    <form method="post" action="{{ url_for('delete_payment', payment_id=p.id) }}" class="inline"
+          onsubmit="return confirm('Удалить эту оплату?')">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <span class="muted">{{ p.paid_at|dt }}: {{ p.amount|money }}, {{ p.method }}{{ ' — ' ~ p.note if p.note }}</span>
+      <button class="link small">удалить</button>
+    </form>
+    {% endfor %}
+    {% if s.left > 0 %}
+    <form method="post" action="{{ url_for('add_payment', sub_id=s.row.id) }}" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="number" name="amount" min="1" value="{{ s.left }}" aria-label="Сумма">
+      <select name="method" aria-label="Способ оплаты">
+        {% for m in pay_methods %}<option>{{ m }}</option>{% endfor %}
+      </select>
+      <input type="text" name="note" maxlength="200" placeholder="Заметка (необязательно)">
+      <button class="btn small">Отметить оплату</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="muted">Абонементов ещё нет.</p>
+  {% endfor %}
+
+  <h3>Новый абонемент</h3>
+  <form method="post" action="{{ url_for('create_subscription', client_id=c.id) }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Недель
+      <select name="weeks" id="weeks">
+        {% for n in (1, 2, 4, 8) %}<option value="{{ n }}" {{ 'selected' if n == 4 }}>{{ n }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Начало
+      <input type="date" name="start_date" value="{{ today }}" required>
+    </label>
+    <label>Цена, сум
+      <input type="number" name="price" id="price" min="0" value="{{ week_price * 4 }}">
+    </label>
+    <button class="btn small">Создать</button>
+  </form>
+  <p class="muted small">Цена по умолчанию: {{ week_price|money }} за неделю. Можно изменить, например для скидки.</p>
+  <script>
+    // Цена пересчитывается при смене числа недель
+    document.getElementById('weeks').addEventListener('change', function () {
+      document.getElementById('price').value = {{ week_price }} * this.value;
+    });
+  </script>
+</section>
+
+<section class="card">
+  <h2>Переписка в Telegram</h2>
+  <div class="chat">
+    {% for m in msgs %}
+    <div class="msg {{ m.direction }}">
+      <span>{{ m.text }}</span>
+      <small>{{ m.created_at|dt }}{{ ' · не доставлено' if m.direction == 'out' and not m.delivered }}</small>
+    </div>
+    {% else %}
+    <p class="muted">Сообщений пока нет.</p>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ url_for('message', client_id=c.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    {% if r %}<input type="hidden" name="r" value="{{ r.id }}">{% endif %}
+    <label>Написать клиенту (уйдёт через бота)
+      <textarea name="text" rows="4" maxlength="2000">{{ draft }}</textarea>
+    </label>
+    <button class="btn">Отправить</button>
+  </form>
+  {% if draft %}<p class="muted small">Текст подготовлен автоматически из утверждённой калорийности. Проверьте и при необходимости исправьте.</p>{% endif %}
+</section>
+{% endblock %}
