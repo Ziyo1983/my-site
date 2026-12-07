@@ -286,6 +286,17 @@ function assertCodeFree(code, exceptId = 0) {
   if (row && row.id !== exceptId) throw new HttpError(409, `Код ${code} уже занят другим товаром`);
 }
 
+function insertProduct(card, f) {
+  const planned = unitCost({ price: f.price, rate: f.rate, qty: f.qty, shipping: f.shipping, customs: f.customs, other: f.other });
+  const t = nowIso();
+  const r = db.prepare(`INSERT INTO products(code, name, description, category, supplier, notes, sale_price, threshold, cost,
+      buy_currency, buy_price, buy_rate, buy_shipping, buy_customs, buy_other, buy_qty, created_at, updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(card.code, card.name, card.description, card.category, card.supplier, card.notes, card.sale_price, card.threshold,
+      planned, f.currency, f.price, f.rate, f.shipping, f.customs, f.other, f.qty, t, t);
+  return Number(r.lastInsertRowid);
+}
+
 // Пересчёт по истории: проходим по всем операциям товара по порядку,
 // считаем остаток и среднюю себестоимость. Продажа/списание фиксируют
 // среднюю себестоимость на тот момент. Если остаток уходит в минус — ошибка.
@@ -315,19 +326,21 @@ function replay(productId) {
   return qty;
 }
 
+function parseOccurred(v) {
+  if (!v) return nowIso();
+  const t = new Date(v);
+  if (Number.isNaN(t.getTime())) throw new HttpError(400, 'Неверная дата');
+  if (t.getTime() > Date.now() + 5 * 60000) throw new HttpError(400, 'Дата не может быть в будущем');
+  return t.toISOString();
+}
+
 function addMovement(user, b) {
   const settings = getSettings();
   const productId = int(b.product_id, { min: 1, name: 'Товар' });
   getProduct(productId);
   const type = b.type;
   if (!['in', 'sale', 'writeoff', 'adjust'].includes(type)) throw new HttpError(400, 'Неверный тип операции');
-  let occurred = nowIso();
-  if (b.occurred_at) {
-    const t = new Date(b.occurred_at);
-    if (Number.isNaN(t.getTime())) throw new HttpError(400, 'Неверная дата');
-    if (t.getTime() > Date.now() + 5 * 60000) throw new HttpError(400, 'Дата не может быть в будущем');
-    occurred = t.toISOString();
-  }
+  const occurred = parseOccurred(b.occurred_at);
   const note = str(b.note, 500, { name: 'Заметка' });
 
   return tx(() => {
@@ -542,14 +555,7 @@ route('POST', '/api/products', (c) => {
   return tx(() => {
     card.code = card.code || nextCode();
     assertCodeFree(card.code);
-    const planned = unitCost({ price: f.price, rate: f.rate, qty: f.qty, shipping: f.shipping, customs: f.customs, other: f.other });
-    const t = nowIso();
-    const r = db.prepare(`INSERT INTO products(code, name, description, category, supplier, notes, sale_price, threshold, cost,
-        buy_currency, buy_price, buy_rate, buy_shipping, buy_customs, buy_other, buy_qty, created_at, updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(card.code, card.name, card.description, card.category, card.supplier, card.notes, card.sale_price, card.threshold,
-        planned, f.currency, f.price, f.rate, f.shipping, f.customs, f.other, f.qty, t, t);
-    const id = Number(r.lastInsertRowid);
+    const id = insertProduct(card, f);
     if (initialQty > 0) {
       addMovement(c.user, {
         product_id: id, type: 'in', qty: initialQty, currency: f.currency, price: f.price, rate: f.rate,
@@ -607,6 +613,84 @@ route('DELETE', '/api/products/(\\d+)/photo', (c) => {
   if (p.photo) fs.rm(path.join(PHOTO_DIR, p.photo), () => {});
   return { ok: true };
 });
+
+// --- импорт накладной ---
+// Расходы на всю партию распределяются по строкам пропорционально их закупочной стоимости.
+function planImport(b, settings) {
+  const items = Array.isArray(b.items) ? b.items : [];
+  if (!items.length) throw new HttpError(400, 'В таблице нет строк');
+  if (items.length > 200) throw new HttpError(400, 'Слишком много строк (максимум 200)');
+  const currency = str(b.currency, 10, { name: 'Валюта' }).toUpperCase() || 'CNY';
+  if (currency !== settings.base_currency && !settings.currencies.some((c) => c.code === currency)) {
+    throw new HttpError(400, `Валюта ${currency} не добавлена в настройках`);
+  }
+  const rate = currency === settings.base_currency ? 1 : num(b.rate, { min: 0.000001, max: 1e9, name: 'Курс' });
+  const expenses = num(b.expenses, { name: 'Расходы на партию', def: 0 });
+  const occurred = parseOccurred(b.occurred_at);
+  const invoice = str(b.invoice, 60, { name: 'Номер накладной' });
+  const supplier = str(b.supplier, 120, { name: 'Поставщик' });
+  const lines = items.map((it, i) => {
+    const n = i + 1;
+    const code = str(it.code, 64, { name: `Строка ${n}: код` });
+    if (/\s/.test(code)) throw new HttpError(400, `Строка ${n}: код без пробелов`);
+    return {
+      n, code,
+      name: str(it.name, 200, { req: true, name: `Строка ${n}: название` }),
+      description: str(it.description, 2000, { name: `Строка ${n}: описание` }),
+      category: str(it.category, 60, { name: `Строка ${n}: категория` }),
+      supplier: str(it.supplier, 120, { name: `Строка ${n}: поставщик` }) || supplier,
+      sale_price: num(it.sale_price, { name: `Строка ${n}: цена продажи`, def: 0 }),
+      qty: int(it.qty, { min: 1, max: 10000000, name: `Строка ${n}: количество` }),
+      price: num(it.price, { name: `Строка ${n}: цена`, def: 0 }),
+    };
+  });
+  const totalValue = lines.reduce((sum, l) => sum + l.price * rate * l.qty, 0);
+  const totalQty = lines.reduce((sum, l) => sum + l.qty, 0);
+  let left = round2(expenses);
+  lines.forEach((l, i) => {
+    const w = totalValue > 0 ? (l.price * rate * l.qty) / totalValue : l.qty / totalQty;
+    l.share = i === lines.length - 1 ? left : Math.min(round2(expenses * w), left);
+    left = round2(left - l.share);
+    l.unit_cost = unitCost({ price: l.price, rate, qty: l.qty, shipping: l.share, customs: 0, other: 0 });
+    l.total_cost = round2(l.price * rate * l.qty + l.share);
+    const ex = l.code && db.prepare('SELECT id FROM products WHERE code = ? AND deleted = 0').get(l.code);
+    l.existing_id = ex ? ex.id : null;
+  });
+  return {
+    currency, rate, expenses: round2(expenses), occurred, invoice,
+    note: invoice ? `Накладная ${invoice}` : 'Импорт накладной',
+    lines, total_cost: round2(lines.reduce((sum, l) => sum + l.total_cost, 0)),
+  };
+}
+route('POST', '/api/import', (c) => {
+  const settings = getSettings();
+  const plan = planImport(c.body, settings);
+  const preview = () => ({
+    currency: plan.currency, rate: plan.rate, expenses: plan.expenses, total_cost: plan.total_cost, note: plan.note,
+    lines: plan.lines.map((l) => ({ n: l.n, name: l.name, code: l.code, qty: l.qty, price: l.price, share: l.share,
+      unit_cost: l.unit_cost, total_cost: l.total_cost, existing: !!l.existing_id })),
+  });
+  if (c.body.dry_run) return preview();
+  return tx(() => {
+    if (plan.invoice && !c.body.force && db.prepare("SELECT 1 FROM movements WHERE type = 'in' AND note = ?").get(plan.note)) {
+      throw new HttpError(409, `Накладная ${plan.invoice} уже импортирована. Повторный импорт удвоит остатки.`);
+    }
+    const created = [];
+    for (const l of plan.lines) {
+      let id = l.existing_id;
+      if (!id) {
+        const card = { code: l.code || nextCode(), name: l.name, description: l.description, category: l.category,
+          supplier: l.supplier, notes: '', sale_price: l.sale_price, threshold: null };
+        assertCodeFree(card.code);
+        id = insertProduct(card, { currency: plan.currency, price: l.price, rate: plan.rate, shipping: l.share, customs: 0, other: 0, qty: l.qty });
+      }
+      addMovement(c.user, { product_id: id, type: 'in', qty: l.qty, currency: plan.currency, price: l.price, rate: plan.rate,
+        shipping: l.share, customs: 0, other: 0, note: plan.note, occurred_at: c.body.occurred_at || undefined });
+      created.push(id);
+    }
+    return { ...preview(), products: created.length };
+  });
+}, { owner: true });
 
 // --- движения ---
 route('POST', '/api/movements', (c) => ({ id: addMovement(c.user, c.body) }));

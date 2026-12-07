@@ -140,6 +140,7 @@
       else if (seg[0] === 'history') await vHistory(q);
       else if (seg[0] === 'reports') await vReports();
       else if (seg[0] === 'settings') await vSettings();
+      else if (seg[0] === 'import') await vImport();
       else location.hash = '#/';
     } catch (e) {
       if (id !== state.renderId) return;
@@ -703,6 +704,7 @@
       <form class="card" id="pw"><label class="f"><span>Старый пароль</span><input type="password" id="po" autocomplete="current-password" required></label>
         <label class="f"><span>Новый пароль (минимум 6 символов)</span><input type="password" id="pn" autocomplete="new-password" minlength="6" required></label>
         <button class="btn" type="submit">Сменить пароль</button></form>
+      ${owner ? '<h2>Импорт</h2><div class="card stack"><a class="btn" href="#/import">Импорт накладной из таблицы</a></div>' : ''}
       <h2>Резервная копия</h2>
       <div class="card stack"><a class="btn" href="/api/export/products.csv" download>Скачать товары (CSV)</a>
         <a class="btn" href="/api/export/movements.csv" download>Скачать историю операций (CSV)</a></div>
@@ -753,6 +755,122 @@
       run($('#pw button'), async () => { await api('/me/password', { method: 'POST', body: { old_password: $('#po').value, new_password: $('#pn').value } }); toast('Пароль изменён'); $('#pw').reset(); });
     });
     $('#logout').addEventListener('click', () => run($('#logout'), async () => { await api('/logout', { method: 'POST' }); state.user = null; location.hash = '#/'; renderAuth(false); }));
+  }
+
+
+  /* ---------- импорт накладной ---------- */
+  const ALIAS = {
+    name: ['название', 'товар', 'наименование', 'name'],
+    qty: ['количество', 'кол-во', 'колво', 'qty'],
+    price: ['цена', 'цена закупки', 'цена за шт', 'цена за шт.', 'price'],
+    sale_price: ['цена продажи', 'продажа', 'sale_price'],
+    category: ['категория', 'category'],
+    description: ['описание', 'description'],
+    code: ['код', 'артикул', 'code'],
+    supplier: ['поставщик', 'supplier'],
+  };
+  function parseDelimited(text) {
+    text = text.replace(/^﻿/, '').trim();
+    if (!text) return [];
+    const first = text.split(/\r?\n/)[0];
+    const count = (ch) => first.split(ch).length - 1;
+    const delim = count('\t') ? '\t' : (count(';') && count(';') >= count(',') ? ';' : ',');
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    row.push(cell); rows.push(row);
+    return rows.filter((r) => r.some((c) => c.trim() !== ''));
+  }
+  function tableToItems(rows) {
+    if (rows.length < 2) throw new Error('Нужна строка заголовков и хотя бы одна строка товаров');
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    for (const [k, names] of Object.entries(ALIAS)) { const i = head.findIndex((h) => names.includes(h)); if (i >= 0) idx[k] = i; }
+    for (const k of ['name', 'qty', 'price']) {
+      if (idx[k] === undefined) throw new Error(`Нет столбца «${ALIAS[k][0]}». Первая строка должна быть заголовками.`);
+    }
+    const toNum = (v) => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); return s === '' ? '' : Number(s); };
+    return rows.slice(1).map((r) => {
+      const get = (k) => (idx[k] === undefined ? '' : String(r[idx[k]] ?? '').trim());
+      return { name: get('name'), qty: toNum(get('qty')), price: toNum(get('price')), sale_price: toNum(get('sale_price')),
+        category: get('category'), description: get('description'), code: get('code'), supplier: get('supplier') };
+    });
+  }
+
+  async function vImport() {
+    setHead('Импорт накладной', { back: '#/settings', tab: '' });
+    if (state.user.role !== 'owner') { view().innerHTML = '<div class="empty">Импорт доступен только владельцу.</div>'; return; }
+    const cur0 = state.settings.currencies[0] ? state.settings.currencies[0].code : base();
+    view().innerHTML = `
+      <form id="imf" novalidate>
+        <div class="row">
+          <label class="f"><span>Номер накладной</span><input id="invoice" maxlength="60" autocomplete="off"></label>
+          <label class="f"><span>Дата прихода</span><input id="idate" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+        </div>
+        <label class="f"><span>Поставщик</span><input id="isup" maxlength="120" autocomplete="off"></label>
+        <div class="row">
+          <label class="f"><span>Валюта закупки</span><select id="icur">${currencyOptions(cur0)}</select></label>
+          <label class="f" id="irbox"><span>Курс к ${esc(base())}</span><input id="irate" inputmode="decimal" value="${rateFor(cur0) || ''}"></label>
+        </div>
+        <label class="f"><span>Расходы на всю партию, ${esc(base())}</span><input id="iexp" inputmode="decimal" placeholder="0">
+          <small>Доставка, таможня и прочее. Распределятся по товарам пропорционально их закупочной стоимости.</small></label>
+        <label class="f"><span>Таблица товаров</span>
+          <textarea id="itext" rows="8" spellcheck="false" placeholder="Название;Количество;Цена;Категория;Описание"></textarea>
+          <small>Первая строка — заголовки. Обязательные: Название, Количество, Цена (за 1 шт. в валюте закупки). Необязательные: Категория, Описание, Цена продажи, Код, Поставщик. Можно вставить из Excel или выбрать файл CSV.</small></label>
+        <label class="btn small" style="cursor:pointer;margin-bottom:14px">Выбрать файл CSV<input type="file" id="ifile" accept=".csv,text/csv,text/plain" hidden></label>
+        <button class="btn primary" type="submit">Проверить</button>
+      </form>
+      <div id="ipreview"></div>`;
+
+    const sync = () => { $('#irbox').hidden = $('#icur').value === base(); };
+    $('#icur').addEventListener('change', () => { $('#irate').value = rateFor($('#icur').value) || ''; sync(); });
+    sync();
+    $('#ifile').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      $('#itext').value = await f.text();
+    });
+    const buildBody = () => {
+      const d = $('#idate').value;
+      return {
+        invoice: $('#invoice').value, supplier: $('#isup').value, currency: $('#icur').value,
+        rate: numVal($('#irate')), expenses: numVal($('#iexp')),
+        occurred_at: d && d !== todayStr() ? new Date(d + 'T12:00:00').toISOString() : undefined,
+        items: tableToItems(parseDelimited($('#itext').value)),
+      };
+    };
+    $('#imf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      run($('#imf button[type=submit]'), async () => {
+        const body = buildBody();
+        const p = await api('/import', { method: 'POST', body: { ...body, dry_run: true } });
+        $('#ipreview').innerHTML = `
+          <h2>Проверьте перед импортом</h2>
+          ${p.lines.map((l) => `<div class="card" style="margin-bottom:8px">
+            <div class="name" style="white-space:normal">${l.n}. ${esc(l.name)}</div>
+            <div class="sub" style="white-space:normal">${fmt(l.qty, 0)} шт × ${fmt(l.price)} ${esc(p.currency)}${l.share ? ` + доставка ${money(l.share)}` : ''}${l.existing ? ' · добавится к существующему товару' : ''}</div>
+            <div style="margin-top:4px">Себестоимость за 1 шт.: <b class="num">${money(l.unit_cost)}</b> <span class="muted">(всего ${money(l.total_cost)})</span></div></div>`).join('')}
+          <div class="calc">Итого себестоимость партии: <b>${money(p.total_cost)}</b>
+            <div class="muted">Курс ${fmt(p.rate, 4)}, расходы ${money(p.expenses)}</div></div>
+          <button class="btn primary" id="doimport">Импортировать (${p.lines.length} поз.)</button>`;
+        $('#doimport').addEventListener('click', () => run($('#doimport'), async () => {
+          let r;
+          try { r = await api('/import', { method: 'POST', body }); }
+          catch (err) {
+            if (!/уже импортирована/.test(err.message) || !confirm(err.message + '\n\nИмпортировать всё равно?')) throw err;
+            r = await api('/import', { method: 'POST', body: { ...body, force: true } });
+          }
+          toast(`Импортировано: ${r.products} поз.`);
+          location.hash = '#/products';
+        }));
+        $('#ipreview').scrollIntoView({ behavior: 'smooth' });
+      });
+    });
   }
 
   /* ---------- запуск ---------- */

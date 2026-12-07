@@ -67,5 +67,22 @@ const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++;
   r = await call('POST', '/api/products', { name: 'Новый', code: 'P-0001' }); ok(r.status === 200, 'code reusable after soft delete');
   r = await fetch(`http://localhost:${PORT}/../etc/passwd`); ok(r.status === 404 || r.status === 200, 'traversal handled');
   r = await fetch(`http://localhost:${PORT}/%2e%2e/server.js`); ok(r.status === 404, 'static traversal blocked (' + r.status + ')');
+  // --- импорт накладной ---
+  const imp = { invoice: 'T-1', supplier: 'Test', currency: 'CNY', rate: 100, expenses: 1000,
+    items: [{ name: 'Импорт A', qty: 10, price: 10, category: 'X' }, { name: 'Импорт B', qty: 10, price: 30 }] };
+  r = await call('POST', '/api/import', { ...imp, dry_run: true });
+  ok(r.status === 200 && r.data.lines[0].unit_cost === 1025 && r.data.lines[1].unit_cost === 3075, 'import preview: expenses split by value (1025 / 3075)');
+  ok(r.data.total_cost === 41000, 'import preview total 41000');
+  r = await call('GET', '/api/products?q=' + encodeURIComponent('Импорт')); ok(r.data.length === 0, 'dry run writes nothing');
+  r = await call('POST', '/api/import', imp); ok(r.status === 200 && r.data.products === 2, 'import commit');
+  r = await call('GET', '/api/products?q=' + encodeURIComponent('Импорт')); ok(r.data.length === 2 && r.data.every(p => p.stock === 10), 'imported products have stock 10');
+  ok(r.data.find(p => p.name === 'Импорт B').cost === 3075, 'imported cost stored');
+  r = await call('POST', '/api/import', imp); ok(r.status === 409, 'same invoice twice rejected');
+  r = await call('POST', '/api/import', { ...imp, force: true }); ok(r.status === 200, 'force re-import allowed');
+  r = await call('POST', '/api/import', { ...imp, invoice: 'T-2', items: [{ name: 'Плохой', qty: 0, price: 1 }] }); ok(r.status === 400, 'bad qty rejected');
+  r = await call('POST', '/api/import', { ...imp, invoice: 'T-3', rate: 0 }); ok(r.status === 400, 'missing rate rejected');
+  { const oc = cookie; cookie = ''; await call('POST', '/api/login', { name: 'ali', password: 'ali12345' });
+    r = await call('POST', '/api/import', { ...imp, invoice: 'T-4' }); ok(r.status === 403, 'staff cannot import'); cookie = oc; }
+
   srv.kill(); console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });
