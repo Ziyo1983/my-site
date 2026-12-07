@@ -94,7 +94,7 @@ window.TINT = window.TINT || {};
 
   // rows: [{label, ...}]; series: [{key, label, color}]; ustunlar guruhlangan, manfiy qiymat pastga
   T.barChart = (rows, series, { height = 220 } = {}) => {
-    if (!rows.length) return `<div class="empty small">${esc(T.t('empty.data'))}</div>`;
+    if (!rows.length || rows.every((r) => series.every((s) => !r[s.key]))) return `<div class="empty small">${esc(T.t('empty.data'))}</div>`; // hammasi 0 bo'lsa bo'sh o'qlar o'rniga yozuv
     const id = 'c' + (++chartSeq); chartStore[id] = { rows, series };
     const W = 640, H = height, L = 46, R = 8, Tp = 10, B = 26;
     const vals = rows.flatMap((r) => series.map((s) => r[s.key]));
