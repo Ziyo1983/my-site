@@ -109,7 +109,11 @@
   const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* не страшно */ } };
   const faceSupported = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
   const faceEnabled = () => faceSupported() && lsGet('faceid') === '1'; // Face ID включён на этом устройстве
-  const lockPref = () => lsGet('faceidLock') !== '0';               // блокировать при открытии (по умолчанию да)
+  // Когда просить Face ID: '0' — при каждом открытии, '5' / '30' — если не пользовались столько минут, 'never' — не просить
+  const lockMode = () => { const v = lsGet('faceidLockMode'); return v || (lsGet('faceidLock') === '0' ? 'never' : '5'); };
+  const lockAfterMs = () => (lockMode() === '0' ? 5000 : Number(lockMode()) * 60000);
+  const setActive = () => lsSet('lastActive', String(Date.now()));
+  const idleMs = () => Date.now() - Number(lsGet('lastActive') || 0);
   const deviceLabel = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Устройство');
   const FACE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9 16c1.7 1.3 4.3 1.3 6 0"/></svg>';
   const faceError = (e) => {
@@ -123,7 +127,7 @@
     const cred = await navigator.credentials.get({ publicKey: { challenge: b64.dec(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: 60000 } });
     await api('/passkey/login/verify', { method: 'POST', body: { id: cred.id, response: {
       clientDataJSON: b64.enc(cred.response.clientDataJSON), authenticatorData: b64.enc(cred.response.authenticatorData), signature: b64.enc(cred.response.signature) } } });
-    lsSet('faceid', '1');
+    lsSet('faceid', '1'); setActive();
   }
   async function faceRegister() {
     const o = await api('/passkey/register/options', { method: 'POST', body: {} });
@@ -137,12 +141,12 @@
     } });
     await api('/passkey/register/verify', { method: 'POST', body: { id: cred.id, label: deviceLabel(), response: {
       clientDataJSON: b64.enc(cred.response.clientDataJSON), attestationObject: b64.enc(cred.response.attestationObject) } } });
-    lsSet('faceid', '1');
+    lsSet('faceid', '1'); setActive();
   }
 
   // Блокировка при открытии: закрывает экран, пока не подтвердят Face ID
   let locked = false, hiddenAt = 0;
-  const shouldLock = () => !!state.user && faceEnabled() && lockPref();
+  const shouldLock = () => !!state.user && faceEnabled() && lockMode() !== 'never' && idleMs() > lockAfterMs();
   function showLock() {
     if (locked) return;
     locked = true;
@@ -157,7 +161,7 @@
       try {
         await faceLogin();
         const me = await api('/me');
-        el.remove(); locked = false;
+        el.remove(); locked = false; setActive();
         if (me.user && (!state.user || me.user.id !== state.user.id)) { state.user = me.user; buildShell(); route(); }
       } catch (e) { if (!silent) toast(faceError(e), true); }
     };
@@ -168,10 +172,13 @@
     });
     unlock(true); // сразу пробуем показать Face ID; если браузер не разрешил без нажатия, останется кнопка
   }
+  // помним, когда приложением пользовались в последний раз (в том числе если его закрыли и открыли заново)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) hiddenAt = Date.now();
-    else if (hiddenAt && Date.now() - hiddenAt > 60000 && shouldLock()) showLock();
+    if (document.hidden) { hiddenAt = Date.now(); if (!locked) setActive(); }
+    else if (hiddenAt && shouldLock()) showLock();
   });
+  window.addEventListener('pagehide', () => { if (!locked) setActive(); });
+  setInterval(() => { if (!document.hidden && !locked && state.user) setActive(); }, 20000);
 
   /* ---------- вход ---------- */
   function renderAuth(setup) {
@@ -833,12 +840,13 @@
         ${keys.length ? keys.map((k) => `<div class="mv" style="margin-bottom:8px"><div class="grow"><div class="name">${esc(k.label)}</div><div class="sub">добавлено ${esc(new Date(k.created_at).toLocaleDateString('ru-RU'))}</div></div>
           <button class="btn small danger" data-delkey="${esc(k.id)}">Убрать</button></div>`).join('') : '<p class="muted" style="margin:0 0 12px">Вход по Face ID не включён. Включите его, и вместо пароля достаточно взглянуть на телефон.</p>'}
         <button class="btn primary" id="faceon" type="button">${FACE_ICON} ${keys.length ? 'Добавить это устройство' : 'Включить Face ID на этом устройстве'}</button>
-        ${faceEnabled() ? `<label class="check" style="margin-top:12px"><input type="checkbox" id="lockpref" ${lockPref() ? 'checked' : ''}> Просить Face ID при открытии приложения</label>` : ''}`;
+        ${faceEnabled() ? `<label class="f" style="margin:14px 0 0"><span>Когда просить Face ID</span><select id="lockmode">
+          ${[['0', 'Каждый раз при открытии'], ['5', 'Если не пользовались 5 минут'], ['30', 'Если не пользовались 30 минут'], ['never', 'Никогда (только при входе)']].map(([v, t]) => `<option value="${v}" ${lockMode() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}`;
       $('#faceon').addEventListener('click', () => run($('#faceon'), async () => {
         try { await faceRegister(); } catch (e) { throw new Error(faceError(e)); }
         toast('Face ID включён'); drawFace();
       }));
-      const lp = $('#lockpref'); if (lp) lp.addEventListener('change', () => lsSet('faceidLock', lp.checked ? '1' : '0'));
+      const lm = $('#lockmode'); if (lm) lm.addEventListener('change', () => { lsSet('faceidLockMode', lm.value); toast('Сохранено'); });
       $$('[data-delkey]', box).forEach((b) => b.addEventListener('click', () => {
         if (!confirm('Убрать этот ключ? Вход по Face ID с него перестанет работать.')) return;
         run(b, async () => { await api('/passkey/' + b.dataset.delkey, { method: 'DELETE' }); if (keys.length <= 1) lsSet('faceid', null); toast('Убрано'); drawFace(); });
@@ -1011,6 +1019,39 @@
     });
   }
 
+  /* ---------- числа с пробелами при вводе: 100000 -> 100 000 ---------- */
+  const isNumField = (el) => !!el && el.tagName === 'INPUT' && ['decimal', 'numeric'].includes(el.getAttribute('inputmode'));
+  function groupDigits(value) {
+    const s = String(value).replace(/[^\d.,]/g, '');
+    const m = s.search(/[.,]/);
+    const intPart = (m === -1 ? s : s.slice(0, m)).replace(/^0+(?=\d)/, '');
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return m === -1 ? grouped : grouped + s[m] + s.slice(m + 1).replace(/[.,]/g, '');
+  }
+  function formatField(el, keepCaret) {
+    const old = el.value, next = groupDigits(old);
+    if (next === old) return;
+    let caret = null;
+    if (keepCaret && document.activeElement === el && el.selectionStart != null) {
+      const sig = old.slice(0, el.selectionStart).replace(/[^\d.,]/g, '').length;
+      let n = 0, i = 0;
+      for (; i < next.length && n < sig; i++) if (/[\d.,]/.test(next[i])) n++;
+      caret = i;
+    }
+    el.value = next;
+    if (caret !== null) { try { el.setSelectionRange(caret, caret); } catch { /* не страшно */ } }
+  }
+  function initNumberInputs() {
+    // в фазе захвата: остальные обработчики уже видят отформатированное значение (пробелы при чтении убираются)
+    document.addEventListener('input', (e) => { if (isNumField(e.target)) formatField(e.target, true); }, true);
+    let pending = false;
+    const run = () => {
+      pending = false;
+      $$('input[inputmode=decimal], input[inputmode=numeric]').forEach((el) => { if (document.activeElement !== el) formatField(el, false); });
+    };
+    new MutationObserver(() => { if (!pending) { pending = true; requestAnimationFrame(run); } }).observe(document.body, { childList: true, subtree: true });
+  }
+
   /* ---------- запуск ---------- */
   async function boot(first = false) {
     try {
@@ -1032,5 +1073,6 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  initNumberInputs();
   boot(true);
 })();
