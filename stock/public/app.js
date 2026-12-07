@@ -94,7 +94,7 @@
     const b = $('#back'); b.hidden = !back; b.dataset.to = back === true ? '' : back;
     $('#acts').innerHTML = acts;
     $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
-    window.scrollTo(0, 0);
+    const v = $('#view'); if (v) v.scrollTop = 0;
   }
   const view = () => $('#view');
   const loading = () => { view().innerHTML = '<div class="spin">Загрузка…</div>'; };
