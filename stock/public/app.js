@@ -37,6 +37,9 @@
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   };
 
+  I.filter = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+  I.more = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
+
   let toastTimer;
   function toast(msg, err = false) {
     const t = $('#toast');
@@ -72,16 +75,17 @@
     app.className = '';
     app.innerHTML = `
       <header class="top">
-        <button class="icon-btn" id="back" hidden aria-label="Назад">${I.back}</button>
-        <h1 id="title"></h1><div class="acts" id="acts"></div>
+        <div class="side"><button class="round-btn" id="back" hidden aria-label="Назад">${I.back}</button></div>
+        <h1 id="title"></h1>
+        <div class="side right" id="acts"></div>
       </header>
       <main id="view"></main>
       <nav class="tabs" aria-label="Разделы">
-        <a href="#/" data-tab="home">${I.home}<span>Главная</span></a>
+        <a href="#/" data-tab="home">${I.chart}<span>Показатели</span></a>
         <a href="#/products" data-tab="products">${I.box}<span>Товары</span></a>
-        <a href="#/scan" data-tab="scan" class="scan"><span class="fab">${I.scan}</span></a>
-        <a href="#/history" data-tab="history">${I.clock}<span>История</span></a>
-        <a href="#/reports" data-tab="reports">${I.chart}<span>Отчёты</span></a>
+        <a href="#/scan" data-tab="scan" class="scan" aria-label="Сканер"><span class="fab">${I.scan}</span></a>
+        <a href="#/history" data-tab="history">${I.clock}<span>Операции</span></a>
+        <a href="#/settings" data-tab="more">${I.more}<span>Ещё</span></a>
       </nav>`;
     $('#back').addEventListener('click', () => { const b = $('#back').dataset.to; if (b) location.hash = b; else history.back(); });
   }
@@ -92,7 +96,6 @@
     $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
     window.scrollTo(0, 0);
   }
-  const gearBtn = `<a class="icon-btn" href="#/settings" aria-label="Настройки">${I.gear}</a>`;
   const view = () => $('#view');
   const loading = () => { view().innerHTML = '<div class="spin">Загрузка…</div>'; };
 
@@ -138,7 +141,7 @@
       else if (seg[0] === 'move') await vMove(Number(seg[1]), seg[2]);
       else if (seg[0] === 'scan') await vScan();
       else if (seg[0] === 'history') await vHistory(q);
-      else if (seg[0] === 'reports') await vReports();
+      else if (seg[0] === 'reports') await vHome();
       else if (seg[0] === 'settings') await vSettings();
       else if (seg[0] === 'quick' || seg[0] === 'import') await vQuick();
       else location.hash = '#/';
@@ -151,30 +154,53 @@
   const stale = (id) => id !== state.renderId;
 
   /* ---------- главная ---------- */
+  const periodQuery = (p) => {
+    if (p === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return 'from=' + encodeURIComponent(d.toISOString()); }
+    return 'days=' + (p === 'week' ? 7 : 30);
+  };
   async function vHome() {
     const id = state.renderId;
-    setHead('Склад', { tab: 'home', acts: gearBtn });
+    setHead('Показатели', { tab: 'home' });
     loading();
-    const [rep, mv] = await Promise.all([api('/reports?days=30'), api('/movements?limit=5')]);
+    let period = state.period || 'today';
+    const mv = await api('/movements?limit=5');
     if (stale(id)) return;
-    const inv = rep.inventory;
     view().innerHTML = `
-      <div class="row" style="margin-bottom:10px">
-        <a class="btn primary" href="#/scan">${I.scan} Сканировать</a>
-        <a class="btn" href="#/product/new">${I.plus} Товар</a>
+      <div class="metric-hero" id="hero"><div class="mh-label">Стоимость остатков</div><div class="mh-value">…</div></div>
+      <div class="seg" id="seg">
+        <button data-p="today">Сегодня</button><button data-p="week">Неделя</button><button data-p="month">Месяц</button>
       </div>
-      <div class="grid2">
-        <div class="stat"><div class="v">${fmt(inv.in_stock, 0)} <small>из ${fmt(inv.products, 0)}</small></div><div class="l">позиций в наличии</div></div>
-        <div class="stat"><div class="v">${fmt(inv.units, 0)} <small>шт</small></div><div class="l">единиц на складе</div></div>
-        <div class="stat wide"><div class="v">${money(inv.value)}</div><div class="l">стоимость остатков по себестоимости</div></div>
-      </div>
-      <h2>Заканчивается</h2>
-      ${rep.low.length ? `<div class="list">${rep.low.slice(0, 5).map(productItem).join('')}</div>
-        ${rep.low.length > 5 ? `<p style="text-align:center"><a class="muted" href="#/products?low=1">Все (${rep.low.length})</a></p>` : ''}`
-        : '<div class="card muted">Всё в порядке: ничего не заканчивается.</div>'}
+      <div class="trio" id="trio"></div>
+      <div class="card" id="pmore" style="margin-top:10px"></div>
+      <h2>Заканчивается</h2><div id="low"></div>
       <h2>Последние операции</h2>
       ${mv.items.length ? mv.items.map(mvRow).join('') : '<div class="card muted">Операций пока нет. Откройте товар и нажмите «Приход».</div>'}
-      ${mv.items.length ? '<p style="text-align:center"><a class="muted" href="#/history">Вся история</a></p>' : ''}`;
+      ${mv.items.length ? '<p style="text-align:center"><a class="muted" href="#/history" style="display:inline-block;padding:10px">Вся история</a></p>' : ''}`;
+    bindMvDelete(view(), () => vHome());
+    const mark = () => $$('#seg button').forEach((b) => b.classList.toggle('on', b.dataset.p === period));
+    const load = async () => {
+      let r;
+      try { r = await api('/reports?' + periodQuery(period)); } catch (e) { toast(e.message, true); return; }
+      if (stale(id) || !$('#hero')) return;
+      const inv = r.inventory, p = r.period;
+      $('#hero').innerHTML = `<div class="mh-label">Стоимость остатков</div><div class="mh-value">${money(inv.value)}</div>
+        <div class="mh-sub">${fmt(inv.units, 0)} шт · в наличии ${fmt(inv.in_stock, 0)} из ${fmt(inv.products, 0)} позиций</div>`;
+      $('#trio').innerHTML = `
+        <div><div class="l">Поступило</div><div class="v">${fmt(p.received_units, 0)}</div><div class="s">шт</div></div>
+        <div><div class="l">Продано</div><div class="v">${fmt(p.sold_units, 0)}</div><div class="s">шт</div></div>
+        <div><div class="l">Прибыль</div><div class="v" style="color:${p.profit < 0 ? 'var(--bad)' : p.profit > 0 ? 'var(--ok)' : 'inherit'}">${fmt(p.profit, 0)}</div><div class="s">${esc(base())}</div></div>`;
+      $('#pmore').innerHTML = `<dl class="kv">
+        <dt>Выручка ≈</dt><dd>${money(p.revenue)}</dd>
+        <dt>Себестоимость проданного</dt><dd>${money(p.cogs)}</dd>
+        <dt>Списания и недостача</dt><dd>${money(p.loss)} (${fmt(p.loss_units, 0)} шт)</dd></dl>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">Суммы примерные: считаются по записанным операциям.</p>`;
+      $('#low').innerHTML = r.low.length
+        ? `<div class="list">${r.low.slice(0, 5).map(productItem).join('')}</div>${r.low.length > 5 ? `<p style="text-align:center"><a class="muted" href="#/products?low=1" style="display:inline-block;padding:10px">Все (${r.low.length})</a></p>` : ''}`
+        : '<div class="card muted">Всё в порядке: ничего не заканчивается.</div>';
+    };
+    $$('#seg button').forEach((b) => b.addEventListener('click', () => { period = b.dataset.p; state.period = period; mark(); load(); }));
+    mark();
+    await load();
   }
 
   function stockBadge(p) {
@@ -209,28 +235,39 @@
   /* ---------- товары ---------- */
   async function vProducts(q) {
     const id = state.renderId;
-    setHead('Товары', { tab: 'products', acts: `<a class="icon-btn" href="#/product/new" aria-label="Добавить товар">${I.plus}</a>${gearBtn}` });
+    setHead('Товары', { tab: 'products', acts: `<a class="round-btn" href="#/product/new" aria-label="Добавить товар">${I.plus}</a>` });
     const cats = await api('/categories');
     if (stale(id)) return;
+    const filterOn = !!(q.get('category') || q.get('low') === '1');
     view().innerHTML = `
-      <div class="search">${I.search}<input type="search" id="q" placeholder="Название, код или категория" value="${esc(q.get('q') || '')}" enterkeyhint="search"></div>
-      <div class="filters">
-        <select id="cat"><option value="">Все категории</option>${cats.map((c) => `<option ${q.get('category') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-        <label class="check"><input type="checkbox" id="low" ${q.get('low') === '1' ? 'checked' : ''}> заканчиваются</label>
+      <div class="toolbar">
+        <a class="round-btn" href="#/scan" aria-label="Сканер">${I.scan}</a>
+        <div class="search">${I.search}<input type="search" id="q" placeholder="Поиск" value="${esc(q.get('q') || '')}" enterkeyhint="search"></div>
+        <button class="round-btn" id="fbtn" type="button" aria-label="Фильтр">${I.filter}<i class="dot" id="fdot" ${filterOn ? '' : 'hidden'}></i></button>
+      </div>
+      <div class="card" id="fpanel" style="margin-bottom:12px" ${filterOn ? '' : 'hidden'}>
+        <label class="f"><span>Категория</span><select id="cat"><option value="">Все категории</option>${cats.map((c) => `<option ${q.get('category') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" id="low" ${q.get('low') === '1' ? 'checked' : ''}> Только заканчивающиеся</label>
       </div>
       <div id="plist" class="list"></div>
       <p style="text-align:center;margin-top:18px"><a class="muted" href="#/quick" style="display:inline-block;padding:10px">Добавить сразу много товаров</a></p>`;
     let timer, seq = 0;
     const load = async () => {
+      if (!$('#plist')) return; // экран уже закрыт
       const my = ++seq;
+      const on = !!($('#cat').value || $('#low').checked);
+      $('#fdot').hidden = !on;
       const params = new URLSearchParams({ q: $('#q').value, category: $('#cat').value, low: $('#low').checked ? '1' : '' });
       try {
         const list = await api('/products?' + params);
         if (my !== seq || !$('#plist')) return;
+        const searching = on || $('#q').value.trim() !== '';
         $('#plist').innerHTML = list.length ? list.map(productItem).join('')
-          : `<div class="empty">Ничего не найдено.<br><br><a class="btn" href="#/product/new">Добавить товар</a></div>`;
+          : searching ? `<div class="empty"><div class="big">${I.search}</div>Ничего не найдено</div>`
+            : `<div class="empty"><div class="big">${I.box}</div>Товаров пока нет<br><br><a class="btn primary" href="#/product/new">Добавить товар</a></div>`;
       } catch (e) { toast(e.message, true); }
     };
+    $('#fbtn').addEventListener('click', () => { $('#fpanel').hidden = !$('#fpanel').hidden; });
     $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 180); });
     $('#cat').addEventListener('change', load);
     $('#low').addEventListener('change', load);
@@ -248,7 +285,7 @@
     loading();
     const p = await api('/products/' + pid);
     if (stale(id)) return;
-    setHead(p.name, { back: '#/products', tab: 'products', acts: `<a class="icon-btn" href="#/product/${p.id}/edit" aria-label="Изменить">${I.edit}</a>` });
+    setHead('Товар', { back: '#/products', tab: 'products', acts: `<a class="round-btn" href="#/product/${p.id}/edit" aria-label="Изменить">${I.edit}</a>` });
     const margin = p.sale_price > 0 && p.cost > 0 ? Math.round(((p.sale_price - p.cost) / p.sale_price) * 100) : null;
     const b = p.buy;
     const buyBlock = b.currency !== base() && (p.has_receipt || b.price > 0) ? `
@@ -606,7 +643,7 @@
   async function vHistory(q) {
     const id = state.renderId;
     const pid = Number(q.get('p')) || 0;
-    setHead('История', { tab: 'history', back: pid ? '#/product/' + pid : '', acts: pid ? '' : gearBtn });
+    setHead('Операции', { tab: 'history', back: pid ? '#/product/' + pid : '' });
     view().innerHTML = `
       <div class="filters"><select id="type"><option value="">Все операции</option>${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${q.get('type') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div id="hl"></div><div id="more" style="margin-top:12px"></div>`;
@@ -636,44 +673,10 @@
     await load(true);
   }
 
-  /* ---------- отчёты ---------- */
-  async function vReports() {
-    const id = state.renderId;
-    setHead('Отчёты', { tab: 'reports', acts: gearBtn });
-    view().innerHTML = `
-      <div class="grid2" id="inv"></div>
-      <h2>Продажи и прибыль</h2>
-      <div class="filters"><select id="days"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option><option value="0">За всё время</option></select></div>
-      <div class="grid2" id="per"></div>
-      <p class="muted" style="font-size:13px">Суммы примерные: считаются по записанным операциям. Прибыль = цена продажи − себестоимость на момент продажи.</p>
-      <h2>Заканчивается</h2><div class="list" id="low"></div>`;
-    const load = async () => {
-      let r;
-      try { r = await api('/reports?days=' + $('#days').value); } catch (e) { toast(e.message, true); return; }
-      if (stale(id) || !$('#inv')) return;
-      const i = r.inventory, p = r.period;
-      $('#inv').innerHTML = `
-        <div class="stat"><div class="v">${fmt(i.products, 0)}</div><div class="l">товаров в каталоге</div></div>
-        <div class="stat"><div class="v">${fmt(i.in_stock, 0)}</div><div class="l">позиций в наличии</div></div>
-        <div class="stat"><div class="v">${fmt(i.units, 0)} <small>шт</small></div><div class="l">единиц на складе</div></div>
-        <div class="stat"><div class="v">${money(i.value)}</div><div class="l">остатки по себестоимости</div></div>`;
-      $('#per').innerHTML = `
-        <div class="stat"><div class="v">${fmt(p.sold_units, 0)} <small>шт</small></div><div class="l">продано</div></div>
-        <div class="stat"><div class="v">${money(p.revenue)}</div><div class="l">выручка ≈</div></div>
-        <div class="stat"><div class="v">${money(p.cogs)}</div><div class="l">себестоимость проданного</div></div>
-        <div class="stat"><div class="v" style="color:${p.profit < 0 ? 'var(--bad)' : 'var(--ok)'}">${money(p.profit)}</div><div class="l">прибыль ≈</div></div>
-        <div class="stat"><div class="v">${fmt(p.received_units, 0)} <small>шт</small></div><div class="l">поступило</div></div>
-        <div class="stat"><div class="v">${money(p.loss)}</div><div class="l">списания и недостача (${fmt(p.loss_units, 0)} шт)</div></div>`;
-      $('#low').innerHTML = r.low.length ? r.low.map(productItem).join('') : '<div class="card muted">Ничего не заканчивается.</div>';
-    };
-    $('#days').addEventListener('change', load);
-    await load();
-  }
-
   /* ---------- настройки ---------- */
   async function vSettings() {
     const id = state.renderId;
-    setHead('Настройки', { back: '#/', tab: '' });
+    setHead('Ещё', { tab: 'more' });
     loading();
     const owner = state.user.role === 'owner';
     const [s, users] = await Promise.all([api('/settings'), owner ? api('/users') : Promise.resolve([])]);

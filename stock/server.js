@@ -719,8 +719,13 @@ route('DELETE', '/api/movements/(\\d+)', (c) => {
 
 // --- отчёты и выгрузка ---
 route('GET', '/api/reports', (c) => {
-  const days = Number(c.query.get('days'));
-  const from = days > 0 ? new Date(Date.now() - days * 86400000).toISOString() : null;
+  let from = null;
+  const f = c.query.get('from'); // «с даты» (например, начало сегодняшнего дня)
+  if (f && !Number.isNaN(new Date(f).getTime())) from = new Date(f).toISOString();
+  else {
+    const days = Number(c.query.get('days'));
+    if (days > 0) from = new Date(Date.now() - days * 86400000).toISOString();
+  }
   return report(from);
 });
 route('GET', '/api/export/products.csv', (c) => {
