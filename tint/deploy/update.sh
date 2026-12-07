@@ -11,4 +11,5 @@ git -C "$APP_DIR" checkout -q -B "$BRANCH" FETCH_HEAD
 chown -R root:root "$APP_DIR"
 systemctl restart tint.service
 sleep 2
-curl -fsS http://127.0.0.1:3000/api/status >/dev/null && echo "Yangilandi va ishlayapti." || { echo "Xato! Jurnal: journalctl -u tint -n 50 --no-pager"; exit 1; }
+PORT="$(grep '^PORT=' /etc/tint.env | cut -d= -f2)"
+curl -fsS "http://127.0.0.1:${PORT}/api/status" >/dev/null && echo "Yangilandi va ishlayapti." || { echo "Xato! Jurnal: journalctl -u tint -n 50 --no-pager"; exit 1; }

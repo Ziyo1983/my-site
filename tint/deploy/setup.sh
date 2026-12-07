@@ -54,11 +54,18 @@ chown -R root:root "$APP_DIR"            # kodni ilovaning o'zi o'zgartira olmay
 mkdir -p "$DATA_DIR"; chown -R tint:tint "$DATA_DIR"; chmod 750 "$DATA_DIR"
 
 echo "==> 5/7  Sozlamalar va O'rnatish kodi"
+# Port: avval o'rnatilgan bo'lsa o'sha; aks holda birinchi BO'SH port (3100 dan) — boshqa ilovalarga (masalan, 3000) tegmaymiz
+if [ -f "$ENV_FILE" ] && grep -q '^PORT=' "$ENV_FILE"; then
+  PORT="$(grep '^PORT=' "$ENV_FILE" | cut -d= -f2)"
+else
+  PORT=3100
+  while ss -tln | awk '{print $4}' | grep -qE "[:.]${PORT}$"; do PORT=$((PORT+1)); done
+fi
 if [ ! -f "$ENV_FILE" ]; then
   code="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
   umask 077
   cat > "$ENV_FILE" <<ENV
-PORT=3000
+PORT=$PORT
 HOST=127.0.0.1
 TRUST_PROXY=1
 DATA_DIR=$DATA_DIR
@@ -124,19 +131,31 @@ Persistent=true
 WantedBy=timers.target
 UNIT
 
-cat > /etc/caddy/Caddyfile <<CADDY
+# Caddy: mavjud sozlamalarni (boshqa saytlar, masalan ombor) O'CHIRMAYMIZ. O'zimizning blokni alohida faylga yozamiz.
+mkdir -p /etc/caddy/conf.d
+[ -f /etc/caddy/Caddyfile ] || touch /etc/caddy/Caddyfile
+if ! grep -qE '^\s*import\s+/etc/caddy/conf\.d/' /etc/caddy/Caddyfile; then
+  cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak-tint-$(date +%s)"
+  printf '\n# Reboot Tint (setup.sh qo'\''shdi)\nimport /etc/caddy/conf.d/*.caddy\n' >> /etc/caddy/Caddyfile
+fi
+cat > /etc/caddy/conf.d/tint.caddy <<CADDY
 $DOMAIN {
 	encode gzip
-	reverse_proxy 127.0.0.1:3000
+	reverse_proxy 127.0.0.1:$PORT
 	header Strict-Transport-Security "max-age=31536000"
 }
 CADDY
+if ! caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+  echo "Xato: Caddy sozlamasi o'tmadi. Tekshiring: caddy validate --config /etc/caddy/Caddyfile"
+  rm -f /etc/caddy/conf.d/tint.caddy
+  exit 1
+fi
 
 systemctl daemon-reload
 systemctl enable --now tint.service tint-backup.timer
 systemctl restart tint.service
 systemctl enable caddy
-systemctl restart caddy
+systemctl reload caddy || systemctl restart caddy
 
 echo "==> 7/7  Xavfsizlik (otashqin devor, brute-force himoyasi, avto-yangilanish)"
 ufw allow OpenSSH >/dev/null
@@ -147,7 +166,7 @@ systemctl enable --now fail2ban >/dev/null 2>&1 || true
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 
 sleep 2
-if curl -fsS http://127.0.0.1:3000/api/status >/dev/null; then
+if curl -fsS http://127.0.0.1:$PORT/api/status >/dev/null; then
   echo
   echo "================================================================"
   echo " TAYYOR. Ilova ishlayapti."
