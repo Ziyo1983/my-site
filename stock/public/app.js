@@ -704,7 +704,7 @@
       <form class="card" id="pw"><label class="f"><span>Старый пароль</span><input type="password" id="po" autocomplete="current-password" required></label>
         <label class="f"><span>Новый пароль (минимум 6 символов)</span><input type="password" id="pn" autocomplete="new-password" minlength="6" required></label>
         <button class="btn" type="submit">Сменить пароль</button></form>
-      ${owner ? '<h2>Импорт</h2><div class="card stack"><a class="btn" href="#/import">Импорт накладной из таблицы</a></div>' : ''}
+      ${owner ? '<h2>Импорт</h2><div class="card stack"><a class="btn" href="#/import">Добавить накладную поставщика</a></div>' : ''}
       <h2>Резервная копия</h2>
       <div class="card stack"><a class="btn" href="/api/export/products.csv" download>Скачать товары (CSV)</a>
         <a class="btn" href="/api/export/movements.csv" download>Скачать историю операций (CSV)</a></div>
@@ -804,44 +804,135 @@
   }
 
   async function vImport() {
-    setHead('Импорт накладной', { back: '#/settings', tab: '' });
+    setHead('Накладная', { back: '#/settings', tab: '' });
     if (state.user.role !== 'owner') { view().innerHTML = '<div class="empty">Импорт доступен только владельцу.</div>'; return; }
+    loading();
+    const cats = await api('/categories');
     const cur0 = state.settings.currencies[0] ? state.settings.currencies[0].code : base();
+    const lines = [{ name: '', qty: '', price: '', category: '', sale_price: '' }];
+    const num = (v) => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); return s === '' ? 0 : Number(s); };
     view().innerHTML = `
+      <p class="muted" style="margin:0 4px 6px">Внесите товары из накладной поставщика. Они запишутся на склад приходом, а себестоимость посчитается сама.</p>
       <form id="imf" novalidate>
-        <div class="row">
-          <label class="f"><span>Номер накладной</span><input id="invoice" maxlength="60" autocomplete="off"></label>
-          <label class="f"><span>Дата прихода</span><input id="idate" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+        <h2>О накладной</h2>
+        <div class="card">
+          <div class="row">
+            <label class="f"><span>Номер накладной</span><input id="invoice" maxlength="60" autocomplete="off" placeholder="не обязательно"></label>
+            <label class="f"><span>Дата покупки</span><input id="idate" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+          </div>
+          <label class="f" style="margin-bottom:0"><span>Поставщик</span><input id="isup" maxlength="120" autocomplete="off" placeholder="не обязательно"></label>
         </div>
-        <label class="f"><span>Поставщик</span><input id="isup" maxlength="120" autocomplete="off"></label>
-        <div class="row">
-          <label class="f"><span>Валюта закупки</span><select id="icur">${currencyOptions(cur0)}</select></label>
-          <label class="f" id="irbox"><span>Курс к ${esc(base())}</span><input id="irate" inputmode="decimal" value="${rateFor(cur0) || ''}"></label>
+        <h2>Деньги</h2>
+        <div class="card">
+          <div class="row">
+            <label class="f"><span>В какой валюте закупка</span><select id="icur">${currencyOptions(cur0)}</select></label>
+            <label class="f" id="irbox"><span>Курс: сколько ${esc(base())} за 1 <span id="icn">${esc(cur0)}</span></span><input id="irate" inputmode="decimal" value="${rateFor(cur0) || ''}" placeholder="например 1811"></label>
+          </div>
+          <label class="f" style="margin-bottom:0"><span>Доставка и другие расходы на всю партию, ${esc(base())}</span>
+            <input id="iexp" inputmode="decimal" placeholder="0">
+            <small>Всё, что вы заплатили сверх цены товара. Если доставка была в долларах, умножьте на курс: например 198 × 12 000 = 2 376 000. Расходы приложение распределит по товарам само.</small></label>
         </div>
-        <label class="f"><span>Расходы на всю партию, ${esc(base())}</span><input id="iexp" inputmode="decimal" placeholder="0">
-          <small>Доставка, таможня и прочее. Распределятся по товарам пропорционально их закупочной стоимости.</small></label>
-        <label class="f"><span>Таблица товаров</span>
-          <textarea id="itext" rows="8" spellcheck="false" placeholder="Название;Количество;Цена;Категория;Описание"></textarea>
-          <small>Первая строка — заголовки. Обязательные: Название, Количество, Цена (за 1 шт. в валюте закупки). Необязательные: Категория, Описание, Цена продажи, Код, Поставщик. Можно вставить из Excel или выбрать файл CSV.</small></label>
-        <label class="btn small" style="cursor:pointer;margin-bottom:14px">Выбрать файл CSV<input type="file" id="ifile" accept=".csv,text/csv,text/plain" hidden></label>
-        <button class="btn primary" type="submit">Проверить</button>
+        <h2>Товары</h2>
+        <div id="ilines"></div>
+        <button type="button" class="btn" id="addline">+ Добавить товар</button>
+        <div class="calc" id="isum" style="margin-top:12px"></div>
+        <details class="card" style="margin-bottom:14px">
+          <summary style="cursor:pointer;font-weight:600">Или вставить готовую таблицу</summary>
+          <div style="margin-top:12px">
+            <textarea id="itext" rows="6" spellcheck="false" placeholder="Название;Количество;Цена;Категория;Описание"></textarea>
+            <small class="muted">Первая строка: заголовки. Обязательные: Название, Количество, Цена. Можно вставить из Excel.</small>
+            <div class="row" style="margin-top:10px">
+              <label class="btn small" style="cursor:pointer">Выбрать файл<input type="file" id="ifile" accept=".csv,text/csv,text/plain" hidden></label>
+              <button type="button" class="btn small" id="fill">Разложить по строкам</button>
+            </div>
+          </div>
+        </details>
+        <datalist id="icats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+        <button class="btn primary" type="submit">Дальше: проверить</button>
       </form>
       <div id="ipreview"></div>`;
 
-    const sync = () => { $('#irbox').hidden = $('#icur').value === base(); };
-    $('#icur').addEventListener('change', () => { $('#irate').value = rateFor($('#icur').value) || ''; sync(); });
-    sync();
-    $('#ifile').addEventListener('change', async (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      $('#itext').value = await f.text();
+    const curCode = () => $('#icur').value;
+    const updSum = () => {
+      const sumC = lines.reduce((s, l) => s + (num(l.qty) || 0) * (num(l.price) || 0), 0);
+      const rate = curCode() === base() ? 1 : num($('#irate').value);
+      const exp = num($('#iexp').value) || 0;
+      const goods = sumC * (rate || 0);
+      $('#isum').innerHTML = `Сумма товаров по накладной: <b>${fmt(sumC)} ${esc(curCode())}</b>
+        <div class="muted">Сверьте с итогом на бумаге.</div>` +
+        (rate > 0 ? `<div class="muted">В ${esc(base())}: товары ${money(goods)} + расходы ${money(exp)} = <b style="color:var(--text)">${money(goods + exp)}</b></div>` : '');
+    };
+    const drawLines = () => {
+      const cc = esc(curCode());
+      $('#ilines').innerHTML = lines.map((l, i) => `
+        <div class="card" style="margin-bottom:10px">
+          <div style="display:flex;gap:6px;align-items:flex-start">
+            <label class="f" style="flex:1;margin-bottom:10px"><span>Товар ${i + 1}</span>
+              <input data-k="name" data-i="${i}" value="${esc(l.name)}" placeholder="Например: Полотенце 40×40" autocomplete="off"></label>
+            ${lines.length > 1 ? `<button type="button" class="icon-btn" data-rm="${i}" aria-label="Убрать товар" style="margin-top:20px;color:var(--muted)">✕</button>` : ''}
+          </div>
+          <div class="row">
+            <label class="f"><span>Сколько, шт</span><input data-k="qty" data-i="${i}" inputmode="numeric" value="${esc(l.qty)}"></label>
+            <label class="f"><span>Цена за 1 шт, ${cc}</span><input data-k="price" data-i="${i}" inputmode="decimal" value="${esc(l.price)}"></label>
+          </div>
+          <div class="row">
+            <label class="f" style="margin-bottom:0"><span>Категория</span><input data-k="category" data-i="${i}" list="icats" value="${esc(l.category)}" autocomplete="off" placeholder="не обязательно"></label>
+            <label class="f" style="margin-bottom:0"><span>Цена продажи, ${esc(base())}</span><input data-k="sale_price" data-i="${i}" inputmode="decimal" value="${esc(l.sale_price)}" placeholder="не обязательно"></label>
+          </div>
+        </div>`).join('');
+      updSum();
+    };
+    $('#ilines').addEventListener('input', (e) => {
+      const t = e.target; if (!t.dataset.k) return;
+      lines[Number(t.dataset.i)][t.dataset.k] = t.value; updSum();
     });
+    $('#ilines').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rm]'); if (!b) return;
+      lines.splice(Number(b.dataset.rm), 1); drawLines();
+    });
+    $('#addline').addEventListener('click', () => {
+      lines.push({ name: '', qty: '', price: '', category: '', sale_price: '' }); drawLines();
+      const all = $$('#ilines [data-k=name]'); all[all.length - 1].focus();
+    });
+    const syncCur = () => { $('#irbox').hidden = curCode() === base(); $('#icn').textContent = curCode(); };
+    $('#icur').addEventListener('change', () => { $('#irate').value = rateFor(curCode()) || ''; syncCur(); drawLines(); });
+    $('#irate').addEventListener('input', updSum);
+    $('#iexp').addEventListener('input', updSum);
+    $('#ifile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('#itext').value = await f.text(); });
+    $('#fill').addEventListener('click', () => {
+      try {
+        const items = tableToItems(parseDelimited($('#itext').value));
+        if (lines.some((l) => l.name || l.qty || l.price) && !confirm('Заменить товары в списке товарами из таблицы?')) return;
+        lines.length = 0;
+        items.forEach((it) => lines.push({ ...it, qty: it.qty === '' ? '' : String(it.qty), price: it.price === '' ? '' : String(it.price), sale_price: it.sale_price ? String(it.sale_price) : '' }));
+        drawLines(); toast(`Строк в списке: ${lines.length}`);
+        $('#ilines').scrollIntoView({ behavior: 'smooth' });
+      } catch (err) { toast(err.message, true); }
+    });
+    syncCur(); drawLines();
+
     const buildBody = () => {
+      const used = lines.filter((l) => String(l.name).trim() || String(l.qty).trim() || String(l.price).trim());
+      if (!used.length) throw new Error('Добавьте хотя бы один товар');
+      const cur = curCode();
+      const rate = cur === base() ? 1 : num($('#irate').value);
+      if (!(rate > 0)) throw new Error(`Укажите курс: сколько ${base()} за 1 ${cur}`);
+      const items = used.map((l, i) => {
+        if (!String(l.name).trim()) throw new Error(`Товар ${i + 1}: впишите название`);
+        const q = num(l.qty);
+        if (!(q > 0) || !Number.isInteger(q)) throw new Error(`«${l.name}»: укажите количество (целое число)`);
+        const p = num(l.price);
+        if (Number.isNaN(p) || p < 0) throw new Error(`«${l.name}»: цена указана неверно`);
+        const sp = num(l.sale_price);
+        if (Number.isNaN(sp) || sp < 0) throw new Error(`«${l.name}»: цена продажи указана неверно`);
+        return { name: l.name, qty: q, price: p, sale_price: sp, category: l.category || '', description: l.description || '', code: l.code || '', supplier: l.supplier || '' };
+      });
+      const exp = num($('#iexp').value);
+      if (Number.isNaN(exp) || exp < 0) throw new Error('Расходы указаны неверно');
       const d = $('#idate').value;
       return {
-        invoice: $('#invoice').value, supplier: $('#isup').value, currency: $('#icur').value,
-        rate: numVal($('#irate')), expenses: numVal($('#iexp')),
-        occurred_at: d && d !== todayStr() ? new Date(d + 'T12:00:00').toISOString() : undefined,
-        items: tableToItems(parseDelimited($('#itext').value)),
+        invoice: $('#invoice').value, supplier: $('#isup').value, currency: cur, rate, expenses: exp,
+        occurred_at: d && d !== todayStr() ? new Date(d + 'T12:00:00').toISOString() : undefined, items,
       };
     };
     $('#imf').addEventListener('submit', (e) => {
@@ -850,22 +941,22 @@
         const body = buildBody();
         const p = await api('/import', { method: 'POST', body: { ...body, dry_run: true } });
         $('#ipreview').innerHTML = `
-          <h2>Проверьте перед импортом</h2>
+          <h2>Проверьте перед записью</h2>
           ${p.lines.map((l) => `<div class="card" style="margin-bottom:8px">
             <div class="name" style="white-space:normal">${l.n}. ${esc(l.name)}</div>
             <div class="sub" style="white-space:normal">${fmt(l.qty, 0)} шт × ${fmt(l.price)} ${esc(p.currency)}${l.share ? ` + доставка ${money(l.share)}` : ''}${l.existing ? ' · добавится к существующему товару' : ''}</div>
             <div style="margin-top:4px">Себестоимость за 1 шт.: <b class="num">${money(l.unit_cost)}</b> <span class="muted">(всего ${money(l.total_cost)})</span></div></div>`).join('')}
           <div class="calc">Итого себестоимость партии: <b>${money(p.total_cost)}</b>
             <div class="muted">Курс ${fmt(p.rate, 4)}, расходы ${money(p.expenses)}</div></div>
-          <button class="btn primary" id="doimport">Импортировать (${p.lines.length} поз.)</button>`;
+          <button class="btn primary" id="doimport">Записать на склад (${p.lines.length} поз.)</button>`;
         $('#doimport').addEventListener('click', () => run($('#doimport'), async () => {
           let r;
           try { r = await api('/import', { method: 'POST', body }); }
           catch (err) {
-            if (!/уже импортирована/.test(err.message) || !confirm(err.message + '\n\nИмпортировать всё равно?')) throw err;
+            if (!/уже импортирована/.test(err.message) || !confirm(err.message + '\n\nЗаписать всё равно?')) throw err;
             r = await api('/import', { method: 'POST', body: { ...body, force: true } });
           }
-          toast(`Импортировано: ${r.products} поз.`);
+          toast(`Записано товаров: ${r.products}`);
           location.hash = '#/products';
         }));
         $('#ipreview').scrollIntoView({ behavior: 'smooth' });
