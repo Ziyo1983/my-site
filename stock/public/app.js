@@ -250,7 +250,7 @@
         <label class="check"><input type="checkbox" id="low" ${q.get('low') === '1' ? 'checked' : ''}> Только заканчивающиеся</label>
       </div>
       <div id="plist" class="list"></div>
-      <p style="text-align:center;margin-top:18px"><a class="muted" href="#/quick" style="display:inline-block;padding:10px">Добавить сразу много товаров</a></p>`;
+      <a class="btn" href="#/quick" style="margin-top:14px">Добавить сразу много товаров</a>`;
     let timer, seq = 0;
     const load = async () => {
       if (!$('#plist')) return; // экран уже закрыт
@@ -264,7 +264,7 @@
         const searching = on || $('#q').value.trim() !== '';
         $('#plist').innerHTML = list.length ? list.map(productItem).join('')
           : searching ? `<div class="empty"><div class="big">${I.search}</div>Ничего не найдено</div>`
-            : `<div class="empty"><div class="big">${I.box}</div>Товаров пока нет<br><br><a class="btn primary" href="#/product/new">Добавить товар</a></div>`;
+            : `<div class="empty"><div class="big">${I.box}</div>Товаров пока нет<br><br><div class="stack"><a class="btn primary" href="#/quick">Добавить сразу много товаров</a><a class="btn" href="#/product/new">Добавить один товар</a></div></div>`;
       } catch (e) { toast(e.message, true); }
     };
     $('#fbtn').addEventListener('click', () => { $('#fpanel').hidden = !$('#fpanel').hidden; });
@@ -411,6 +411,7 @@
     const costEditable = isNew || !p.has_receipt;
     const val = (v) => (v === 0 || v === '' || v == null ? '' : v);
     view().innerHTML = `
+      ${isNew ? '<p style="margin:0 4px 12px"><a href="#/quick" style="color:var(--accent);font-weight:600">Много товаров? Добавьте сразу списком →</a></p>' : ''}
       <form id="pf" novalidate>
         <div class="photo-edit">
           <div class="thumb" id="pthumb">${p && p.photo_url ? `<img src="${esc(p.photo_url)}" alt="">` : I.box}</div>
