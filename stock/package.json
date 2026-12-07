@@ -6,9 +6,12 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/api-test.js && node test/telegram-test.js"
+    "test": "node test/api-test.js && node test/telegram-test.js && node test/ai-test.js"
   },
   "engines": {
     "node": ">=22.5"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
   }
 }

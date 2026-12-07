@@ -48,6 +48,9 @@ fi
 [ -f "$APP_DIR/stock/server.js" ] || { echo "В ветке $BRANCH нет stock/server.js"; exit 1; }
 chmod +x "$APP_DIR/stock/deploy/"*.sh
 
+echo "==> Зависимости (npm)"
+(cd "$APP_DIR/stock" && npm ci --omit=dev --no-audit --no-fund)
+
 echo "==> Служба stock (systemd)"
 cat > /etc/systemd/system/stock.service <<UNIT
 [Unit]

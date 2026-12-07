@@ -717,11 +717,11 @@ function saveTg(v) {
   if (!v) { db.prepare("DELETE FROM settings WHERE key = 'telegram'").run(); return; }
   db.prepare("INSERT INTO settings(key, value) VALUES('telegram', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(v));
 }
-async function tgCall(token, method, body) {
+async function tgCall(token, method, body, timeoutMs = 10000) {
   let res;
   try {
     res = await fetch(`${TG_API}/bot${token}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(10000),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(timeoutMs),
     });
   } catch { throw new Error('Нет связи с Telegram'); }
   const j = await res.json().catch(() => ({}));
@@ -814,6 +814,211 @@ route('POST', '/api/telegram/test', async () => {
   return { ok: true };
 }, { owner: true });
 route('DELETE', '/api/telegram', () => { saveTg(null); return { ok: true }; }, { owner: true });
+
+// --- ИИ-помощник (вопросы в Telegram и чтение фото накладных) ---
+// Ключ хранится только в базе на сервере. ИИ видит данные склада через инструменты ТОЛЬКО для чтения,
+// отвечает только владельцу (его личному чату в Telegram), продавцу недоступен.
+const { AiError, MODELS: AI_MODELS, DEFAULT_MODEL: AI_DEFAULT_MODEL, checkKey, askWarehouse, readInvoice } = require('./ai');
+
+const TZ_OFFSET_MIN = Number(process.env.TZ_OFFSET_MIN) || 300; // Ташкент: UTC+5
+const localNow = () => new Date(Date.now() + TZ_OFFSET_MIN * 60000).toISOString().replace('T', ' ').slice(0, 16);
+const toLocal = (iso) => new Date(new Date(iso).getTime() + TZ_OFFSET_MIN * 60000).toISOString().replace('T', ' ').slice(0, 16);
+function dayStartIso(offsetDays = 0) {
+  const local = Date.now() + TZ_OFFSET_MIN * 60000;
+  const start = Math.floor(local / 86400000) * 86400000 - TZ_OFFSET_MIN * 60000;
+  return new Date(start + offsetDays * 86400000).toISOString();
+}
+
+const AI_DEFAULTS = { model_qa: AI_DEFAULT_MODEL, model_invoice: AI_DEFAULT_MODEL, allow_cost: true, telegram_qa: true, daily_limit: 50 };
+const INVOICE_DAILY_LIMIT = 30;
+function getAi() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'ai'").get();
+  return row ? { ...AI_DEFAULTS, ...JSON.parse(row.value) } : null;
+}
+function saveAi(v) {
+  if (!v) { db.prepare("DELETE FROM settings WHERE key = 'ai'").run(); return; }
+  db.prepare("INSERT INTO settings(key, value) VALUES('ai', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(v));
+}
+function getAiUsage() {
+  const day = localNow().slice(0, 10);
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'ai_usage'").get();
+  const u = row ? JSON.parse(row.value) : null;
+  return u && u.day === day ? u : { day, qa: 0, invoice: 0 };
+}
+function aiTake(kind, limit) { // считает использование за день; false, если лимит исчерпан
+  const u = getAiUsage();
+  if (u[kind] >= limit) return false;
+  u[kind] += 1;
+  db.prepare("INSERT INTO settings(key, value) VALUES('ai_usage', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(u));
+  return true;
+}
+const publicAi = (cfg) => {
+  const tg = getTg();
+  const base = {
+    models: Object.entries(AI_MODELS).map(([id, m]) => ({ id, label: m.label })),
+    telegram_ready: !!(tg && tg.token && tg.chat_id), usage: getAiUsage(), invoice_daily_limit: INVOICE_DAILY_LIMIT,
+  };
+  if (!cfg || !cfg.api_key) return { configured: false, ...base };
+  return {
+    configured: true, ...base, model_qa: cfg.model_qa, model_invoice: cfg.model_invoice,
+    allow_cost: cfg.allow_cost !== false, telegram_qa: cfg.telegram_qa !== false, daily_limit: cfg.daily_limit,
+  };
+};
+const aiHttpError = (e) => (e instanceof AiError ? new HttpError(e.status === 401 ? 400 : e.status, e.message) : e);
+
+// инструменты для чтения данных склада; себестоимость и прибыль отдаются, только если владелец разрешил
+function aiTools(allowCost) {
+  const settings = getSettings();
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const salesRows = (fromIso, toIso, q) => {
+    const conds = ["m.type = 'sale'"]; const args = [];
+    if (fromIso) { conds.push('m.occurred_at >= ?'); args.push(fromIso); }
+    if (toIso) { conds.push('m.occurred_at < ?'); args.push(toIso); }
+    const needle = norm(q);
+    return db.prepare(`${MOVE_SQL} WHERE ${conds.join(' AND ')} ORDER BY m.occurred_at DESC, m.id DESC`).all(...args)
+      .filter((m) => !needle || `${m.product_name} ${m.product_code}`.toLowerCase().includes(needle));
+  };
+  return {
+    find_products: ({ query, low_only }) => {
+      const needle = norm(query);
+      const all = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0 ORDER BY p.name COLLATE NOCASE`).all().map((p) => shapeProduct(p, settings))
+        .filter((p) => !low_only || p.out || p.low)
+        .filter((p) => !needle || `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(needle));
+      return {
+        total_matches: all.length,
+        products: all.slice(0, 30).map((p) => ({
+          name: p.name, code: p.code, category: p.category, stock: p.stock, sale_price: p.sale_price,
+          status: p.out ? 'нет в наличии' : p.low ? 'мало' : 'в наличии', ...(allowCost ? { cost: p.cost } : {}),
+        })),
+      };
+    },
+    sales_summary: ({ period, product_query }) => {
+      let from = null, to = null;
+      if (period === 'today') from = dayStartIso(0);
+      else if (period === 'yesterday') { from = dayStartIso(-1); to = dayStartIso(0); }
+      else if (period === 'week') from = new Date(Date.now() - 7 * 86400000).toISOString();
+      else if (period === 'month') from = new Date(Date.now() - 30 * 86400000).toISOString();
+      const rows = salesRows(from, to, product_query);
+      const byProduct = new Map(), bySeller = new Map();
+      let units = 0, revenue = 0, profit = 0;
+      for (const m of rows) {
+        const q = -m.qty, rev = q * m.unit_price, pr = q * (m.unit_price - m.unit_cost);
+        units += q; revenue += rev; profit += pr;
+        const p = byProduct.get(m.product_name) || { name: m.product_name, units: 0, revenue: 0, profit: 0 };
+        p.units += q; p.revenue += rev; p.profit += pr; byProduct.set(m.product_name, p);
+        const sl = bySeller.get(m.user_name) || { name: m.user_name, units: 0, revenue: 0 };
+        sl.units += q; sl.revenue += rev; bySeller.set(m.user_name, sl);
+      }
+      const cut = (o) => (allowCost ? { ...o, profit: round2(o.profit) } : (({ profit, ...rest }) => rest)(o));
+      return {
+        period, from: from ? toLocal(from) : null, sales_count: rows.length, sold_units: units, revenue: round2(revenue),
+        ...(allowCost ? { profit: round2(profit) } : {}),
+        top_products: [...byProduct.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 10).map((p) => cut({ ...p, revenue: round2(p.revenue) })),
+        by_seller: [...bySeller.values()].map((x) => ({ ...x, revenue: round2(x.revenue) })),
+      };
+    },
+    inventory_summary: () => {
+      const all = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0`).all().map((p) => shapeProduct(p, settings));
+      return {
+        products: all.length, in_stock: all.filter((p) => p.stock > 0).length, units: all.reduce((sum, p) => sum + Math.max(p.stock, 0), 0),
+        low_or_out: all.filter((p) => p.out || p.low).length,
+        ...(allowCost ? { stock_value_at_cost: round2(all.reduce((sum, p) => sum + Math.max(p.stock, 0) * p.cost, 0)) } : {}),
+      };
+    },
+    recent_sales: ({ limit }) => salesRows(null, null, '').slice(0, Math.min(Math.max(Number(limit) || 10, 1), 20)).map((m) => ({
+      time: toLocal(m.occurred_at), product: m.product_name, qty: -m.qty, unit_price: m.unit_price, total: round2(-m.qty * m.unit_price), seller: m.user_name,
+    })),
+  };
+}
+
+// --- Telegram: вопросы владельца боту ---
+const TG_IDLE_MS = Number(process.env.TG_IDLE_MS) || 5000;
+const TG_POLL_GAP_MS = Number(process.env.TG_POLL_GAP_MS) || 200;
+const TG_LONGPOLL_S = process.env.TG_LONGPOLL_S === undefined ? 25 : Number(process.env.TG_LONGPOLL_S);
+const tgMemory = new Map(); // chat_id -> { turns: [{role, text}], at }
+const TG_HELP = 'Спросите меня про склад обычными словами, например:\n• сколько осталось чехлов BYD?\n• что продали сегодня?\n• какая прибыль за неделю?\n• что заканчивается?\n/reset — начать разговор заново.';
+
+async function handleTgMessage(tg, aiCfg, msg) {
+  // отвечаем только владельцу: личный чат, тот самый, который подключён в приложении
+  if (!msg || !msg.chat || msg.chat.type !== 'private' || msg.chat.id !== tg.chat_id) return;
+  if (msg.from && msg.from.id !== tg.chat_id) return;
+  const send = (text) => tgCall(tg.token, 'sendMessage', { chat_id: tg.chat_id, text: String(text).slice(0, 4000), disable_web_page_preview: true })
+    .catch((e) => console.error('Telegram:', e.message));
+  const text = String(msg.text || '').trim();
+  if (!text) { await send('Пока понимаю только текстовые вопросы.'); return; }
+  if (/^\/(start|help)\b/i.test(text)) { await send(TG_HELP); return; }
+  if (/^\/reset\b/i.test(text)) { tgMemory.delete(tg.chat_id); await send('Начнём заново.'); return; }
+  if (!aiTake('qa', aiCfg.daily_limit)) { await send(`Дневной лимит вопросов к ИИ исчерпан (${aiCfg.daily_limit}). Его можно изменить в приложении: «Ещё» → «ИИ-помощник».`); return; }
+  tgCall(tg.token, 'sendChatAction', { chat_id: tg.chat_id, action: 'typing' }).catch(() => {});
+  const mem = tgMemory.get(tg.chat_id);
+  const turns = mem && Date.now() - mem.at < 15 * 60000 ? mem.turns : [];
+  try {
+    const answer = await askWarehouse({
+      cfg: aiCfg, question: text.slice(0, 1000), history: turns.slice(-6), tools: aiTools(aiCfg.allow_cost !== false),
+      now: localNow(), currency: getSettings().base_currency,
+    });
+    tgMemory.set(tg.chat_id, { turns: [...turns, { role: 'user', text: text.slice(0, 1000) }, { role: 'assistant', text: answer }].slice(-6), at: Date.now() });
+    await send(answer);
+  } catch (e) {
+    console.error('AI:', e.message);
+    await send('⚠️ ' + (e instanceof AiError ? e.message : 'Не получилось ответить, попробуйте позже.'));
+  }
+}
+
+let tgLoopStarted = false;
+async function tgPollLoop() {
+  if (tgLoopStarted) return;
+  tgLoopStarted = true;
+  let offset = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (;;) {
+    const tg = getTg(), ai = getAi();
+    if (!(tg && tg.token && tg.chat_id && ai && ai.api_key && ai.telegram_qa !== false)) { offset = null; await sleep(TG_IDLE_MS); continue; }
+    try {
+      if (offset === null) { // старые сообщения не разбираем: начинаем с самого свежего
+        const last = await tgCall(tg.token, 'getUpdates', { offset: -1, limit: 1, timeout: 0 });
+        offset = last.length ? last[last.length - 1].update_id + 1 : 0;
+      }
+      const updates = await tgCall(tg.token, 'getUpdates', { offset, timeout: TG_LONGPOLL_S, allowed_updates: ['message'] }, (TG_LONGPOLL_S + 10) * 1000);
+      for (const u of updates) { offset = u.update_id + 1; await handleTgMessage(tg, getAi() || ai, u.message); }
+      if (!updates.length) await sleep(TG_POLL_GAP_MS);
+    } catch (e) {
+      console.error('Telegram poll:', e.message);
+      await sleep(5000);
+    }
+  }
+}
+
+route('GET', '/api/ai', () => publicAi(getAi()), { owner: true });
+route('PUT', '/api/ai', async (c) => {
+  let cfg = getAi() || {};
+  if (c.body.api_key !== undefined) {
+    const key = String(c.body.api_key).trim();
+    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new HttpError(400, 'Ключ выглядит неверно. Он начинается с sk-ant-. Скопируйте его целиком.');
+    try { await checkKey(key); } catch (e) { throw aiHttpError(e); }
+    cfg = { ...AI_DEFAULTS, ...cfg, api_key: key };
+  }
+  if (!cfg.api_key) throw new HttpError(400, 'Сначала укажите ключ');
+  for (const k of ['model_qa', 'model_invoice']) {
+    if (c.body[k] !== undefined) {
+      if (!AI_MODELS[c.body[k]]) throw new HttpError(400, 'Неизвестная модель');
+      cfg[k] = c.body[k];
+    }
+  }
+  for (const k of ['allow_cost', 'telegram_qa']) if (c.body[k] !== undefined) cfg[k] = !!c.body[k];
+  if (c.body.daily_limit !== undefined) cfg.daily_limit = int(c.body.daily_limit, { min: 1, max: 1000, name: 'Лимит вопросов в день' });
+  saveAi(cfg);
+  return publicAi(cfg);
+}, { owner: true });
+route('DELETE', '/api/ai', () => { saveAi(null); return { ok: true }; }, { owner: true });
+route('POST', '/api/ai/invoice', async (c) => {
+  const cfg = getAi();
+  if (!cfg || !cfg.api_key) throw new HttpError(400, 'ИИ не подключён: «Ещё» → «ИИ-помощник».');
+  const buf = c.raw;
+  if (!buf || buf.length < 100 || !(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw new HttpError(400, 'Нужен файл JPEG');
+  if (!aiTake('invoice', INVOICE_DAILY_LIMIT)) throw new HttpError(429, `Дневной лимит чтения накладных исчерпан (${INVOICE_DAILY_LIMIT}).`);
+  try { return await readInvoice({ cfg, image: buf }); } catch (e) { throw aiHttpError(e); }
+}, { owner: true, raw: true });
 
 // --- настройки ---
 route('GET', '/api/settings', () => getSettings());
@@ -1138,6 +1343,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, HOST, () => console.log(`Склад запущен: http://localhost:${PORT}  (данные: ${DATA_DIR})`));
+  server.listen(PORT, HOST, () => {
+    console.log(`Склад запущен: http://localhost:${PORT}  (данные: ${DATA_DIR})`);
+    tgPollLoop(); // отвечает на вопросы владельца в Telegram, если подключены Telegram и ИИ
+  });
 }
 module.exports = { server };

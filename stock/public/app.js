@@ -815,6 +815,7 @@
         <label class="check"><input type="checkbox" id="ur"> дать полный доступ (владелец)</label>
         <button class="btn" type="submit" style="margin-top:8px">Добавить продавца</button></form></div>` : ''}
       ${owner ? '<h2>Уведомления в Telegram</h2><div class="card" id="tgcard"></div>' : ''}
+      ${owner ? '<h2>ИИ-помощник</h2><div class="card" id="aicard"></div>' : ''}
       <h2>Face ID</h2>
       <div class="card" id="fidcard"></div>
       <h2>Мой пароль</h2>
@@ -901,6 +902,48 @@
       });
     };
     drawTg();
+
+    const drawAi = async () => {
+      const box = $('#aicard'); if (!box) return;
+      let a;
+      try { a = await api('/ai'); } catch (e) { box.textContent = e.message; return; }
+      if (!a.configured) {
+        box.innerHTML = `<p style="margin:0 0 10px">ИИ отвечает в Telegram на вопросы о складе обычными словами («сколько осталось чехлов BYD?», «что продали сегодня?») и читает фото накладных.</p>
+          <ol style="margin:0 0 14px;padding-left:20px;line-height:1.5">
+            <li>Откройте <a href="https://console.anthropic.com" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">console.anthropic.com</a>, создайте аккаунт и пополните баланс. Там же лучше сразу поставить лимит расходов.</li>
+            <li>В разделе <b>API keys</b> нажмите «Create key» и скопируйте ключ (начинается с <b>sk-ant-</b>).</li>
+            <li>Вставьте ключ сюда.</li>
+          </ol>
+          <label class="f"><span>Ключ ИИ</span><input id="aikey" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sk-ant-…"></label>
+          <button class="btn primary" id="aisave" type="button">Подключить ИИ</button>
+          <p class="muted" style="font-size:12px;margin:10px 0 0">Платный сервис: оплата по использованию, напрямую вашему аккаунту. Продавцу ИИ недоступен.</p>`;
+        $('#aisave').addEventListener('click', () => run($('#aisave'), async () => {
+          await api('/ai', { method: 'PUT', body: { api_key: $('#aikey').value } });
+          toast('ИИ подключён'); drawAi();
+        }));
+        return;
+      }
+      const opts = (sel) => a.models.map((m) => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.label)}</option>`).join('');
+      box.innerHTML = `<p style="margin:0 0 12px">ИИ подключён.${a.telegram_ready ? '' : ' Чтобы он отвечал в Telegram, подключите Telegram выше и нажмите «Найти чат».'}</p>
+        <label class="f"><span>Модель для вопросов в Telegram</span><select id="ai_qa">${opts(a.model_qa)}</select></label>
+        <label class="f"><span>Модель для чтения накладных</span><select id="ai_inv">${opts(a.model_invoice)}</select></label>
+        <label class="check"><input type="checkbox" id="ai_tg" ${a.telegram_qa ? 'checked' : ''}> Отвечать на вопросы в Telegram</label>
+        <label class="check"><input type="checkbox" id="ai_cost" ${a.allow_cost ? 'checked' : ''}> ИИ видит себестоимость и прибыль</label>
+        <label class="f" style="margin-top:8px"><span>Вопросов в день не больше</span><input id="ai_limit" inputmode="numeric" value="${a.daily_limit}"></label>
+        <p class="muted" style="font-size:13px;margin:0 0 12px">Сегодня: вопросов ${a.usage.qa} из ${a.daily_limit}, накладных ${a.usage.invoice} из ${a.invoice_daily_limit}. ИИ отвечает только вам в личном чате и только читает данные: менять их не может.</p>
+        <button class="btn small danger" id="aioff" type="button">Отключить ИИ</button>`;
+      const save = (body) => run(null, async () => { await api('/ai', { method: 'PUT', body }); toast('Сохранено'); });
+      $('#ai_qa').addEventListener('change', (e) => save({ model_qa: e.target.value }));
+      $('#ai_inv').addEventListener('change', (e) => save({ model_invoice: e.target.value }));
+      $('#ai_tg').addEventListener('change', (e) => save({ telegram_qa: e.target.checked }));
+      $('#ai_cost').addEventListener('change', (e) => save({ allow_cost: e.target.checked }));
+      $('#ai_limit').addEventListener('change', (e) => save({ daily_limit: numVal(e.target) }));
+      $('#aioff').addEventListener('click', () => {
+        if (!confirm('Отключить ИИ? Ключ будет удалён с сервера.')) return;
+        run($('#aioff'), async () => { await api('/ai', { method: 'DELETE' }); toast('ИИ отключён'); drawAi(); });
+      });
+    };
+    drawAi();
 
     const drawUsers = (list) => {
       $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'продавец'}</div></div>
@@ -994,6 +1037,7 @@
         <div id="qlines"></div>
         <button type="button" class="btn" id="qadd">+ Ещё товар</button>
         <div class="calc" id="qsum" style="margin-top:12px"></div>
+        <div id="aibox"></div>
         <details class="card" style="margin-bottom:14px">
           <summary style="cursor:pointer;font-weight:600">Вставить готовую таблицу</summary>
           <div style="margin-top:12px">
@@ -1017,6 +1061,7 @@
             <label class="f" style="flex:1;margin-bottom:10px"><span>Товар ${i + 1}</span><input data-k="name" data-i="${i}" value="${esc(l.name)}" placeholder="Например: Полотенце 40×40" autocomplete="off"></label>
             ${lines.length > 1 ? `<button type="button" class="icon-btn" data-rm="${i}" aria-label="Убрать" style="margin-top:20px;color:var(--muted)">✕</button>` : ''}
           </div>
+          ${l.warn ? `<div class="warn" style="margin:0 0 10px;font-size:13px">⚠️ ${esc(l.warn)}</div>` : ''}
           <div class="row">
             <label class="f"><span>Сколько, шт</span><input data-k="qty" data-i="${i}" inputmode="numeric" value="${esc(l.qty)}"></label>
             <label class="f"><span>Себестоимость 1 шт., ${esc(base())}</span><input data-k="cost" data-i="${i}" inputmode="decimal" value="${esc(l.cost)}"></label>
@@ -1040,6 +1085,79 @@
       } catch (err) { toast(err.message, true); }
     });
     draw();
+
+    const loadAiBox = async () => {
+      const box = $('#aibox'); if (!box) return;
+      let a;
+      try { a = await api('/ai'); } catch { return; }
+      if (!$('#aibox')) return;
+      if (!a.configured) {
+        box.innerHTML = '<div class="card muted" style="margin-bottom:14px">Фото накладной можно прочитать с помощью ИИ: подключите его в «Ещё» → «ИИ-помощник».</div>';
+        return;
+      }
+      const curs = [...state.settings.currencies.map((c) => c.code), base()];
+      box.innerHTML = `<details class="card" style="margin-bottom:14px" open>
+        <summary style="cursor:pointer;font-weight:600">Фото накладной (ИИ)</summary>
+        <div style="margin-top:12px">
+          <p class="muted" style="margin:0 0 12px;font-size:13px">Сфотографируйте накладную: ИИ вынесет товары в список ниже. Всё нужно проверить, рукописные цифры ИИ может прочитать неверно.</p>
+          <div class="row">
+            <label class="f"><span>Валюта накладной</span><select id="aicur">${curs.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+            <label class="f" id="airatebox"><span>Курс к ${esc(base())}</span><input id="airate" inputmode="decimal" value="${esc(savedRate())}"></label>
+          </div>
+          <label class="f"><span>Доставка и другие расходы на всю партию, ${esc(base())}</span><input id="aiexp" inputmode="decimal" placeholder="0"><small>Распределятся по товарам пропорционально их стоимости.</small></label>
+          <label class="btn" style="cursor:pointer;margin-bottom:10px">${I.scan} Сфотографировать или выбрать фото<input type="file" id="aifile" accept="image/*" hidden></label>
+          <div id="aipreview" class="muted" style="font-size:13px;margin-bottom:10px"></div>
+          <button type="button" class="btn primary" id="airead" disabled>Прочитать накладную</button>
+          <div id="aires" style="margin-top:12px"></div>
+        </div></details>`;
+      const syncRate = () => { $('#airatebox').hidden = $('#aicur').value === base(); };
+      $('#aicur').addEventListener('change', syncRate); syncRate();
+      let blob = null;
+      $('#aifile').addEventListener('change', async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        try { blob = await compressImage(f, 1800); $('#aipreview').textContent = `Фото готово (${Math.round(blob.size / 1024)} КБ).`; $('#airead').disabled = false; }
+        catch (err) { toast(err.message, true); }
+      });
+      $('#airead').addEventListener('click', () => run($('#airead'), async () => {
+        const cur = $('#aicur').value;
+        const rate = cur === base() ? 1 : num($('#airate').value);
+        if (!(rate > 0)) throw new Error(`Укажите курс: сколько ${base()} за 1 ${cur}`);
+        $('#aires').innerHTML = '<div class="spin" style="padding:12px">Читаю накладную… это может занять до минуты.</div>';
+        let r;
+        try { r = await api('/ai/invoice', { method: 'POST', raw: blob }); } catch (e) { $('#aires').innerHTML = ''; throw e; }
+        if (!r.items.length) { $('#aires').innerHTML = '<div class="warn">Не нашёл товаров на фото. Снимите ближе и при хорошем свете.</div>'; return; }
+        if (lines.some((l) => l.name || l.qty || l.cost) && !confirm('Заменить товары в списке прочитанными с фото?')) { $('#aires').innerHTML = ''; return; }
+        const exp = num($('#aiexp').value) || 0;
+        const totalV = r.items.reduce((s, it) => s + it.unit_price * rate * it.qty, 0);
+        const totalQ = r.items.reduce((s, it) => s + it.qty, 0);
+        lines.length = 0;
+        for (const it of r.items) {
+          const v = it.unit_price * rate * it.qty;
+          const share = totalV > 0 ? (exp * v) / totalV : (exp * it.qty) / totalQ;
+          const unit = Math.round(((v + share) / it.qty) * 100) / 100;
+          lines.push({
+            name: it.name_ru, qty: String(it.qty), cost: String(unit), sale_price: '',
+            description: [it.name_original, `по накладной ${fmt(it.unit_price)} ${cur}`].filter(Boolean).join(' · '),
+            supplier: r.supplier, warn: it.uncertain ? (it.note || 'ИИ не уверен, проверьте') : '',
+          });
+        }
+        if (r.date && r.date <= todayStr()) $('#qdate').value = r.date;
+        draw();
+        const sumInv = r.items.reduce((s, it) => s + it.qty * it.unit_price, 0);
+        const notes = [...r.warnings];
+        if (r.total > 0 && Math.abs(sumInv - r.total) > 0.5) notes.unshift(`Сумма позиций (${fmt(sumInv)} ${cur}) не совпадает с итогом на листе (${fmt(r.total)} ${cur}). Проверьте цифры.`);
+        if (r.currency && r.currency !== cur) notes.push(`ИИ увидел валюту ${r.currency}, а выбрана ${cur}. Проверьте.`);
+        const unsure = r.items.filter((it) => it.uncertain).length;
+        if (unsure) notes.push(`Не уверен в позициях: ${unsure} (отмечены ⚠️).`);
+        $('#aires').innerHTML = `<div class="card" style="margin:0"><b>Прочитано товаров: ${r.items.length}</b>${r.invoice_number ? ` · накладная ${esc(r.invoice_number)}` : ''}
+          <div class="muted">Сумма по накладной: ${fmt(sumInv)} ${esc(cur)}${r.total > 0 ? ` (на листе ${fmt(r.total)})` : ''}</div>
+          ${notes.map((n) => `<div class="warn" style="margin:8px 0 0;font-size:13px">${esc(n)}</div>`).join('')}</div>`;
+        try { localStorage.setItem('fxRate', String(rate)); } catch { /* не страшно */ }
+        toast('Список заполнен. Проверьте и записывайте.');
+        $('#qlines').scrollIntoView({ behavior: 'smooth' });
+      }));
+    };
+    loadAiBox();
 
     $('#qf').addEventListener('submit', (e) => {
       e.preventDefault();
