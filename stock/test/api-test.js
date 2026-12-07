@@ -95,5 +95,36 @@ const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++;
     r = await call('GET', '/api/passkey'); ok(r.status === 401, 'passkey list needs login');
     cookie = oc; }
 
+  // --- роль «Продавец» (staff): без себестоимости, только продажа ---
+  {
+    const oc = cookie;
+    r = await call('GET', '/api/products?q=' + encodeURIComponent('Импорт')); const ownerView = r.data.find(p => p.name === 'Импорт B');
+    ok(ownerView && ownerView.cost === 3075 && ownerView.buy, 'owner still sees cost and purchase data');
+    cookie = ''; await call('POST', '/api/login', { name: 'ali', password: 'ali12345' });
+    r = await call('GET', '/api/products'); const keys = JSON.stringify(r.data);
+    ok(r.status === 200 && r.data.length > 0 && !/"cost"|"buy"|"supplier"|"notes"/.test(keys), 'seller: product list has no cost/buy/supplier/notes');
+    ok(r.data.every(p => 'sale_price' in p && 'stock' in p), 'seller: still sees stock and sale price');
+    const pid = r.data.find(p => p.name === 'Импорт B').id;
+    r = await call('GET', '/api/products/' + pid); ok(r.status === 200 && !('cost' in r.data) && !('buy' in r.data), 'seller: product card has no cost');
+    r = await call('GET', '/api/products/by-code/' + encodeURIComponent(r.data.code)); ok(r.status === 200 && !('cost' in r.data), 'seller: by-code has no cost');
+    r = await call('POST', '/api/products', { name: 'Хак', initial_qty: 1 }); ok(r.status === 403, 'seller cannot create product');
+    r = await call('PUT', '/api/products/' + pid, { name: 'Хак', sale_price: 1 }); ok(r.status === 403, 'seller cannot edit product');
+    r = await call('POST', '/api/products/' + pid + '/photo', undefined); ok(r.status === 403, 'seller cannot upload photo');
+    r = await call('GET', '/api/export/products.csv'); ok(r.status === 403, 'seller cannot export products (costs)');
+    r = await call('GET', '/api/export/movements.csv'); ok(r.status === 403, 'seller cannot export movements');
+    r = await call('POST', '/api/movements', { product_id: pid, type: 'in', qty: 5, currency: 'UZS', price: 1 }); ok(r.status === 403, 'seller cannot add stock (receipt)');
+    r = await call('POST', '/api/movements', { product_id: pid, type: 'writeoff', qty: 1 }); ok(r.status === 403, 'seller cannot write off');
+    r = await call('POST', '/api/movements', { product_id: pid, type: 'adjust', counted: 99 }); ok(r.status === 403, 'seller cannot adjust stock');
+    r = await call('POST', '/api/movements', { product_id: pid, type: 'sale', qty: 2, unit_price: 5000 }); ok(r.status === 200, 'seller can sell');
+    r = await call('GET', '/api/movements'); ok(r.data.items.length > 0 && r.data.items.every(m => m.type === 'sale' && m.user_name === 'Ali') && !/unit_cost|shipping|fx_/.test(JSON.stringify(r.data)), 'seller sees only own sales, no cost fields');
+    r = await call('GET', '/api/reports?days=0');
+    ok(!('value' in r.data.inventory) && !('profit' in r.data.period) && !('cogs' in r.data.period) && !/"cost"/.test(JSON.stringify(r.data)), 'seller report: no stock value / profit / cogs / cost');
+    ok(r.data.period.sold_units === 3 && r.data.period.revenue === 80000, 'seller report: only own sales (1 pc at 70000 earlier + 2 pcs at 5000 = 3 pcs, 80000)');
+    r = await call('GET', '/api/users'); ok(r.status === 403, 'seller cannot list users');
+    r = await call('POST', '/api/import', { currency: 'UZS', items: [{ name: 'x', qty: 1, price: 1 }] }); ok(r.status === 403, 'seller cannot import');
+    cookie = oc;
+    r = await call('GET', '/api/reports?days=0'); ok(r.data.period.cogs > 0 && 'value' in r.data.inventory, 'owner report still has cost, profit and value');
+  }
+
   srv.kill(); console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

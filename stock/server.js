@@ -371,6 +371,14 @@ function addMovement(user, b) {
   });
 }
 
+const isOwner = (u) => !!u && u.role === 'owner';
+// Продавец (роль staff) не должен видеть себестоимость, закупку, поставщика и заметки
+function redactProduct(p) { delete p.cost; delete p.buy; delete p.supplier; delete p.notes; return p; }
+function redactMovement(m) {
+  for (const k of ['unit_cost', 'currency', 'fx_price', 'fx_rate', 'shipping', 'customs', 'other']) delete m[k];
+  return m;
+}
+
 function shapeMovement(m) {
   return {
     id: m.id, product_id: m.product_id, type: m.type, qty: m.qty, unit_price: m.unit_price, unit_cost: m.unit_cost,
@@ -384,17 +392,21 @@ const MOVE_SQL = `SELECT m.*, p.name AS product_name, p.code AS product_code, p.
 
 /* ---------- отчёты ---------- */
 
-function report(fromIso) {
+function report(fromIso, user) {
+  const owner = isOwner(user);
   const settings = getSettings();
   const all = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0`).all().map((p) => shapeProduct(p, settings));
   const inventory = {
     products: all.length,
     in_stock: all.filter((p) => p.stock > 0).length,
     units: all.reduce((s, p) => s + Math.max(p.stock, 0), 0),
-    value: round2(all.reduce((s, p) => s + Math.max(p.stock, 0) * p.cost, 0)),
   };
-  const where = fromIso ? 'WHERE occurred_at >= ?' : '';
-  const args = fromIso ? [fromIso] : [];
+  if (owner) inventory.value = round2(all.reduce((s, p) => s + Math.max(p.stock, 0) * p.cost, 0));
+  // продавцу — только его собственные продажи
+  const conds = []; const args = [];
+  if (fromIso) { conds.push('occurred_at >= ?'); args.push(fromIso); }
+  if (!owner) { conds.push("type = 'sale'", 'user_id = ?'); args.push(user.id); }
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const rows = db.prepare(`SELECT type, qty, unit_price, unit_cost FROM movements ${where}`).all(...args);
   const period = { revenue: 0, cogs: 0, sold_units: 0, loss: 0, loss_units: 0, received_units: 0 };
   for (const m of rows) {
@@ -405,6 +417,10 @@ function report(fromIso) {
   period.revenue = round2(period.revenue); period.cogs = round2(period.cogs); period.loss = round2(period.loss);
   period.profit = round2(period.revenue - period.cogs);
   const low = all.filter((p) => p.out || p.low).sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name, 'ru'));
+  if (!owner) {
+    low.forEach(redactProduct);
+    return { inventory, period: { sold_units: period.sold_units, revenue: period.revenue }, low };
+  }
   return { inventory, period, low };
 }
 
@@ -703,7 +719,8 @@ route('GET', '/api/products', (c) => {
     .map((p) => shapeProduct(p, settings))
     .filter((p) => !cat || p.category.toLowerCase() === cat)
     .filter((p) => !lowOnly || p.out || p.low)
-    .filter((p) => !q || [p.name, p.code, p.category, p.supplier].some((f) => f.toLowerCase().includes(q)));
+    .filter((p) => !q || (isOwner(c.user) ? [p.name, p.code, p.category, p.supplier] : [p.name, p.code, p.category]).some((f) => f.toLowerCase().includes(q)))
+    .map((p) => (isOwner(c.user) ? p : redactProduct(p)));
 });
 route('GET', '/api/categories', () =>
   db.prepare("SELECT DISTINCT category FROM products WHERE deleted = 0 AND category <> '' ORDER BY category COLLATE NOCASE").all().map((r) => r.category));
@@ -712,13 +729,17 @@ route('GET', '/api/products/by-code/(.+)', (c) => {
   const settings = getSettings();
   const p = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0`).all().find((x) => x.code.toLowerCase() === code);
   if (!p) throw new HttpError(404, 'Товар с таким кодом не найден');
-  return shapeProduct(p, settings);
+  return isOwner(c.user) ? shapeProduct(p, settings) : redactProduct(shapeProduct(p, settings));
 });
 route('GET', '/api/products/(\\d+)', (c) => {
+  const owner = isOwner(c.user);
   const p = shapeProduct(getProduct(Number(c.m[1])), getSettings());
-  p.movements = db.prepare(`${MOVE_SQL} WHERE m.product_id = ? ORDER BY m.occurred_at DESC, m.id DESC LIMIT 10`).all(p.id).map(shapeMovement);
+  p.movements = (owner
+    ? db.prepare(`${MOVE_SQL} WHERE m.product_id = ? ORDER BY m.occurred_at DESC, m.id DESC LIMIT 10`).all(p.id)
+    : db.prepare(`${MOVE_SQL} WHERE m.product_id = ? AND m.type = 'sale' AND m.user_id = ? ORDER BY m.occurred_at DESC, m.id DESC LIMIT 10`).all(p.id, c.user.id))
+    .map(shapeMovement).map((m) => (owner ? m : redactMovement(m)));
   p.has_receipt = !!db.prepare("SELECT 1 FROM movements WHERE product_id = ? AND type = 'in'").get(p.id);
-  return p;
+  return owner ? p : redactProduct(p);
 });
 route('POST', '/api/products', (c) => {
   const settings = getSettings();
@@ -867,17 +888,21 @@ route('POST', '/api/import', (c) => {
 }, { owner: true });
 
 // --- движения ---
-route('POST', '/api/movements', (c) => ({ id: addMovement(c.user, c.body) }));
+route('POST', '/api/movements', (c) => {
+  if (!isOwner(c.user) && c.body.type !== 'sale') throw new HttpError(403, 'Продавцу доступна только продажа');
+  return { id: addMovement(c.user, c.body) };
+});
 route('GET', '/api/movements', (c) => {
   const where = []; const args = [];
   const pid = Number(c.query.get('product_id'));
   if (pid) { where.push('m.product_id = ?'); args.push(pid); }
   const type = c.query.get('type');
   if (['in', 'sale', 'writeoff', 'adjust'].includes(type)) { where.push('m.type = ?'); args.push(type); }
+  if (!isOwner(c.user)) { where.push("m.type = 'sale'", 'm.user_id = ?'); args.push(c.user.id); } // продавец видит только свои продажи
   const limit = Math.min(Math.max(Number(c.query.get('limit')) || 50, 1), 200);
   const offset = Math.max(Number(c.query.get('offset')) || 0, 0);
   const sql = `${MOVE_SQL} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY m.occurred_at DESC, m.id DESC LIMIT ? OFFSET ?`;
-  const rows = db.prepare(sql).all(...args, limit + 1, offset).map(shapeMovement);
+  const rows = db.prepare(sql).all(...args, limit + 1, offset).map(shapeMovement).map((m) => (isOwner(c.user) ? m : redactMovement(m)));
   return { items: rows.slice(0, limit), more: rows.length > limit };
 });
 route('DELETE', '/api/movements/(\\d+)', (c) => {
@@ -900,7 +925,7 @@ route('GET', '/api/reports', (c) => {
     const days = Number(c.query.get('days'));
     if (days > 0) from = new Date(Date.now() - days * 86400000).toISOString();
   }
-  return report(from);
+  return report(from, c.user);
 });
 route('GET', '/api/export/products.csv', (c) => {
   const settings = getSettings();
@@ -918,6 +943,17 @@ route('GET', '/api/export/movements.csv', (c) => {
     toCsv(['Дата (UTC)', 'Тип', 'Код', 'Товар', 'Количество', 'Цена продажи', 'Себестоимость', 'Кто', 'Заметка'], rows));
   return undefined;
 });
+
+// Продавцу (роль staff) эти действия закрыты на сервере, а не только скрыты на экране
+for (const [method, pattern] of [
+  ['POST', '/api/products'], ['PUT', '/api/products/(\\d+)'], ['POST', '/api/products/(\\d+)/photo'], ['DELETE', '/api/products/(\\d+)/photo'],
+  ['GET', '/api/export/products.csv'], ['GET', '/api/export/movements.csv'],
+]) {
+  const src = new RegExp('^' + pattern + '$').source;
+  const r = routes.find((x) => x.method === method && x.re.source === src);
+  if (!r) throw new Error('route not found: ' + method + ' ' + pattern);
+  r.owner = true;
+}
 
 async function handleApi(req, res, url) {
   const route_ = routes.find((r) => r.method === req.method && r.re.test(url.pathname));

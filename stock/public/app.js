@@ -3,6 +3,7 @@
 (() => {
   const state = { user: null, settings: null, scanStop: null, renderId: 0 };
   const app = document.getElementById('app');
+  const isOwner = () => !!state.user && state.user.role === 'owner'; // роль staff = «Продавец»
 
   /* ---------- утилиты ---------- */
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,10 +82,10 @@
       </header>
       <main id="view"></main>
       <nav class="tabs" aria-label="Разделы">
-        <a href="#/" data-tab="home">${I.chart}<span>Показатели</span></a>
+        <a href="#/" data-tab="home">${I.chart}<span>${isOwner() ? 'Показатели' : 'Продажи'}</span></a>
         <a href="#/products" data-tab="products">${I.box}<span>Товары</span></a>
         <a href="#/scan" data-tab="scan" class="scan" aria-label="Сканер"><span class="fab">${I.scan}</span></a>
-        <a href="#/history" data-tab="history">${I.clock}<span>Операции</span></a>
+        <a href="#/history" data-tab="history">${I.clock}<span>${isOwner() ? 'Операции' : 'История'}</span></a>
         <a href="#/settings" data-tab="more">${I.more}<span>Ещё</span></a>
       </nav>`;
     $('#back').addEventListener('click', () => { const b = $('#back').dataset.to; if (b) location.hash = b; else history.back(); });
@@ -233,11 +234,38 @@
   const stale = (id) => id !== state.renderId;
 
   /* ---------- главная ---------- */
+  async function vHomeSeller() {
+    const id = state.renderId;
+    setHead('Мои продажи', { tab: 'home' });
+    loading();
+    let period = state.period || 'today';
+    const mv = await api('/movements?limit=5');
+    if (stale(id)) return;
+    view().innerHTML = `
+      <div class="metric-hero" id="hero"><div class="mh-label">Продано</div><div class="mh-value">…</div></div>
+      <div class="seg" id="seg"><button data-p="today">Сегодня</button><button data-p="week">Неделя</button><button data-p="month">Месяц</button></div>
+      <h2>Заканчивается</h2><div id="low"></div>
+      <h2>Мои последние продажи</h2>
+      ${mv.items.length ? mv.items.map(mvRow).join('') : '<div class="card muted">Продаж пока нет. Откройте товар и нажмите «Продать».</div>'}
+      ${mv.items.length ? '<p style="text-align:center"><a class="muted" href="#/history" style="display:inline-block;padding:10px">Все мои продажи</a></p>' : ''}`;
+    const mark = () => $$('#seg button').forEach((b) => b.classList.toggle('on', b.dataset.p === period));
+    const load = async () => {
+      let r;
+      try { r = await api('/reports?' + periodQuery(period)); } catch (e) { toast(e.message, true); return; }
+      if (stale(id) || !$('#hero')) return;
+      $('#hero').innerHTML = `<div class="mh-label">Продано за период</div><div class="mh-value">${money(r.period.revenue)}</div><div class="mh-sub">${fmt(r.period.sold_units, 0)} шт</div>`;
+      $('#low').innerHTML = r.low.length ? `<div class="list">${r.low.slice(0, 8).map(productItem).join('')}</div>` : '<div class="card muted">Всё в порядке: ничего не заканчивается.</div>';
+    };
+    $$('#seg button').forEach((b) => b.addEventListener('click', () => { period = b.dataset.p; state.period = period; mark(); load(); }));
+    mark();
+    await load();
+  }
   const periodQuery = (p) => {
     if (p === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return 'from=' + encodeURIComponent(d.toISOString()); }
     return 'days=' + (p === 'week' ? 7 : 30);
   };
   async function vHome() {
+    if (!isOwner()) return vHomeSeller();
     const id = state.renderId;
     setHead('Показатели', { tab: 'home' });
     loading();
@@ -314,7 +342,7 @@
   /* ---------- товары ---------- */
   async function vProducts(q) {
     const id = state.renderId;
-    setHead('Товары', { tab: 'products', acts: `<a class="round-btn" href="#/product/new" aria-label="Добавить товар">${I.plus}</a>` });
+    setHead('Товары', { tab: 'products', acts: isOwner() ? `<a class="round-btn" href="#/product/new" aria-label="Добавить товар">${I.plus}</a>` : '' });
     const cats = await api('/categories');
     if (stale(id)) return;
     const filterOn = !!(q.get('category') || q.get('low') === '1');
@@ -329,7 +357,7 @@
         <label class="check"><input type="checkbox" id="low" ${q.get('low') === '1' ? 'checked' : ''}> Только заканчивающиеся</label>
       </div>
       <div id="plist" class="list"></div>
-      <a class="btn" href="#/quick" style="margin-top:14px">Добавить сразу много товаров</a>`;
+      ${isOwner() ? '<a class="btn" href="#/quick" style="margin-top:14px">Добавить сразу много товаров</a>' : ''}`;
     let timer, seq = 0;
     const load = async () => {
       if (!$('#plist')) return; // экран уже закрыт
@@ -343,7 +371,7 @@
         const searching = on || $('#q').value.trim() !== '';
         $('#plist').innerHTML = list.length ? list.map(productItem).join('')
           : searching ? `<div class="empty"><div class="big">${I.search}</div>Ничего не найдено</div>`
-            : `<div class="empty"><div class="big">${I.box}</div>Товаров пока нет<br><br><div class="stack"><a class="btn primary" href="#/quick">Добавить сразу много товаров</a><a class="btn" href="#/product/new">Добавить один товар</a></div></div>`;
+            : `<div class="empty"><div class="big">${I.box}</div>Товаров пока нет${isOwner() ? '<br><br><div class="stack"><a class="btn primary" href="#/quick">Добавить сразу много товаров</a><a class="btn" href="#/product/new">Добавить один товар</a></div>' : ''}</div>`;
       } catch (e) { toast(e.message, true); }
     };
     $('#fbtn').addEventListener('click', () => { $('#fpanel').hidden = !$('#fpanel').hidden; });
@@ -364,10 +392,10 @@
     loading();
     const p = await api('/products/' + pid);
     if (stale(id)) return;
-    setHead('Товар', { back: '#/products', tab: 'products', acts: `<a class="round-btn" href="#/product/${p.id}/edit" aria-label="Изменить">${I.edit}</a>` });
+    setHead('Товар', { back: '#/products', tab: 'products', acts: isOwner() ? `<a class="round-btn" href="#/product/${p.id}/edit" aria-label="Изменить">${I.edit}</a>` : '' });
     const margin = p.sale_price > 0 && p.cost > 0 ? Math.round(((p.sale_price - p.cost) / p.sale_price) * 100) : null;
-    const b = p.buy;
-    const buyBlock = b.currency !== base() && (p.has_receipt || b.price > 0) ? `
+    const b = p.buy || {};
+    const buyBlock = isOwner() && b.currency !== base() && (p.has_receipt || b.price > 0) ? `
       <h2>${p.has_receipt ? 'Последняя закупка' : 'План закупки'}</h2>
       <div class="card"><dl class="kv">
         <dt>Цена за шт.</dt><dd>${fmt(b.price)} ${esc(b.currency)}</dd>
@@ -378,7 +406,7 @@
         <dt>Размер партии</dt><dd>${fmt(b.qty, 0)} шт</dd>
       </dl></div>` : '';
     view().innerHTML = `
-      ${p.out ? '<div class="warn out"><b>Нет в наличии.</b> Нужен новый приход.</div>'
+      ${p.out ? `<div class="warn out"><b>Нет в наличии.</b>${isOwner() ? ' Нужен новый приход.' : ''}</div>`
         : p.low ? `<div class="warn"><b>Товар заканчивается:</b> осталось ${fmt(p.stock, 0)} шт (порог ${fmt(p.threshold_eff, 0)}).</div>` : ''}
       <div class="hero">${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="${esc(p.name)}">` : I.box}</div>
       <h3 style="margin:14px 4px 0;font-size:20px;line-height:1.25;overflow-wrap:anywhere">${esc(p.name)}</h3>
@@ -388,32 +416,35 @@
           <div style="text-align:right;flex:none">${stockBadge(p)}<div class="sub" style="margin-top:6px">${esc(p.code)}</div></div>
         </div>
       </div>
-      <div class="row" style="margin:12px 0 4px"><a class="btn primary" href="#/move/${p.id}/in">Приход</a><a class="btn" href="#/move/${p.id}/sale">Продажа</a></div>
+      ${isOwner() ? `<div class="row" style="margin:12px 0 4px"><a class="btn primary" href="#/move/${p.id}/in">Приход</a><a class="btn" href="#/move/${p.id}/sale">Продажа</a></div>
       <p style="text-align:center;margin:0 0 12px"><a class="muted" style="display:inline-block;padding:10px 12px" href="#/move/${p.id}/writeoff">Списание</a> · <a class="muted" style="display:inline-block;padding:10px 12px" href="#/move/${p.id}/adjust">Пересчёт остатка</a></p>
       <div class="grid2">
         <div class="stat"><div class="v">${p.sale_price ? money(p.sale_price) : '—'}</div><div class="l">цена продажи</div></div>
         <div class="stat"><div class="v">${p.cost ? money(p.cost) : '—'}</div><div class="l">себестоимость${p.has_receipt ? ' (средняя)' : ''}</div></div>
         <div class="stat"><div class="v">${margin === null ? '—' : margin + '%'}</div><div class="l">маржа</div></div>
         <div class="stat"><div class="v">${money(Math.max(p.stock, 0) * p.cost)}</div><div class="l">стоимость остатка</div></div>
-      </div>
+      </div>`
+      : `<div class="stat" style="margin:12px 0"><div class="v">${p.sale_price ? money(p.sale_price) : '—'}</div><div class="l">цена продажи</div></div>
+      <a class="btn primary" href="#/move/${p.id}/sale" style="margin-bottom:6px">Продать</a>`}
       ${buyBlock}
       <h2>О товаре</h2>
       <div class="card"><dl class="kv">
         <dt>Категория</dt><dd>${esc(p.category) || '—'}</dd>
-        <dt>Поставщик</dt><dd>${esc(p.supplier) || '—'}</dd>
-        <dt>Порог «мало»</dt><dd>${fmt(p.threshold_eff, 0)} шт${p.threshold === null ? ' (общий)' : ''}</dd>
+        ${isOwner() ? `<dt>Поставщик</dt><dd>${esc(p.supplier) || '—'}</dd>
+        <dt>Порог «мало»</dt><dd>${fmt(p.threshold_eff, 0)} шт${p.threshold === null ? ' (общий)' : ''}</dd>` : ''}
       </dl>
       ${p.description ? `<p style="margin:14px 0 0;white-space:pre-wrap">${esc(p.description)}</p>` : ''}
       ${p.notes ? `<p class="muted" style="margin:10px 0 0;white-space:pre-wrap"><b>Заметки:</b> ${esc(p.notes)}</p>` : ''}</div>
-      <h2>QR-код для сканера</h2>
+      ${isOwner() ? `      <h2>QR-код для сканера</h2>
       <div class="card qrbox"><div class="qr">${qrSvg(p.code)}</div>
         <div class="grow"><div class="name">${esc(p.code)}</div><p class="sub" style="white-space:normal;margin:4px 0 10px">Распечатайте и наклейте на товар или коробку.</p>
-        <button class="btn small" id="print">Печать этикетки</button></div></div>
+        <button class="btn small" id="print">Печать этикетки</button></div></div>` : ''}
       <h2>Последние операции</h2>
       ${p.movements.length ? p.movements.map((m) => mvRow(m, false)).join('') : '<div class="card muted">Операций пока нет.</div>'}
       ${p.movements.length ? `<p style="text-align:center"><a class="muted" href="#/history?p=${p.id}">Вся история товара</a></p>` : ''}
       ${state.user.role === 'owner' ? '<div style="margin-top:24px"><button class="btn danger" id="del">Удалить товар</button></div>' : ''}`;
-    $('#print').addEventListener('click', () => {
+    const printBtn = $('#print');
+    if (printBtn) printBtn.addEventListener('click', () => {
       $('#print-label').innerHTML = `<div class="label"><div class="lqr">${qrSvg(p.code)}</div><div class="lcode">${esc(p.code)}</div><div class="lname">${esc(p.name)}</div></div>`;
       window.print();
     });
@@ -481,6 +512,7 @@
   }
 
   async function vProductForm(pid, q) {
+    if (!isOwner()) { location.hash = '#/products'; return; }
     const id = state.renderId;
     setHead(pid ? 'Изменить товар' : 'Новый товар', { back: pid ? `#/product/${pid}` : '#/products', tab: 'products' });
     loading();
@@ -558,7 +590,7 @@
   /* ---------- операция (приход / продажа / списание / пересчёт) ---------- */
   async function vMove(pid, type) {
     const id = state.renderId;
-    if (!TYPE[type]) { location.hash = '#/product/' + pid; return; }
+    if (!TYPE[type] || (!isOwner() && type !== 'sale')) { location.hash = '#/product/' + pid; return; }
     setHead(TYPE[type], { back: '#/product/' + pid, tab: 'products' });
     loading();
     const p = await api('/products/' + pid);
@@ -604,7 +636,7 @@
           <div class="muted">Остаток после прихода: ${fmt(p.stock + qty, 0)} шт</div>`;
       } else if (type === 'sale') {
         const qty = numVal($('#qty')), price = numVal($('#price'));
-        calc.innerHTML = `Сумма: <b>${money(qty * price)}</b><div class="muted">Прибыль ≈ ${money(qty * (price - p.cost))} (себестоимость ${money(p.cost)}/шт)</div>`;
+        calc.innerHTML = `Сумма: <b>${money(qty * price)}</b>${isOwner() ? `<div class="muted">Прибыль ≈ ${money(qty * (price - p.cost))} (себестоимость ${money(p.cost)}/шт)</div>` : ''}`;
       } else if (type === 'adjust') {
         const d = numVal($('#counted')) - p.stock;
         calc.innerHTML = d === 0 ? 'Остаток не изменится' : `Изменение: <b>${d > 0 ? '+' : ''}${fmt(d, 0)} шт</b>`;
@@ -663,7 +695,7 @@
       } catch (e) {
         $('#scanner').innerHTML = '<div class="ph">Готово</div>';
         $('#scan-msg').innerHTML = `<div class="card" style="margin-top:12px"><b>Код «${esc(code.slice(0, 80))}» не найден.</b>
-          <div class="row" style="margin-top:10px"><a class="btn primary" href="#/product/new?code=${encodeURIComponent(code.slice(0, 64))}">Создать товар</a><button class="btn" id="again">Сканировать снова</button></div></div>`;
+          <div class="row" style="margin-top:10px">${isOwner() ? `<a class="btn primary" href="#/product/new?code=${encodeURIComponent(code.slice(0, 64))}">Создать товар</a>` : ''}<button class="btn" id="again">Сканировать снова</button></div></div>`;
         $('#again').addEventListener('click', () => { $('#scan-msg').innerHTML = ''; $('#cam').click(); });
         if (e.message !== 'Товар с таким кодом не найден') toast(e.message, true);
       }
@@ -723,16 +755,16 @@
   async function vHistory(q) {
     const id = state.renderId;
     const pid = Number(q.get('p')) || 0;
-    setHead('Операции', { tab: 'history', back: pid ? '#/product/' + pid : '' });
+    setHead(isOwner() ? 'Операции' : 'Мои продажи', { tab: 'history', back: pid ? '#/product/' + pid : '' });
     view().innerHTML = `
-      <div class="filters"><select id="type"><option value="">Все операции</option>${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${q.get('type') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${isOwner() ? `<div class="filters"><select id="type"><option value="">Все операции</option>${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${q.get('type') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}
       <div id="hl"></div><div id="more" style="margin-top:12px"></div>`;
     let offset = 0, lastDay = '';
     const load = async (reset) => {
       if (reset) { offset = 0; lastDay = ''; $('#hl').innerHTML = ''; }
       const params = new URLSearchParams({ limit: 50, offset });
       if (pid) params.set('product_id', pid);
-      if ($('#type').value) params.set('type', $('#type').value);
+      if ($('#type') && $('#type').value) params.set('type', $('#type').value);
       let r;
       try { r = await api('/movements?' + params); } catch (e) { toast(e.message, true); return; }
       if (stale(id) || !$('#hl')) return;
@@ -749,7 +781,7 @@
       const mb = $('#morebtn'); if (mb) mb.addEventListener('click', () => load(false));
       bindMvDelete($('#hl'), () => load(true));
     };
-    $('#type').addEventListener('change', () => load(true));
+    if ($('#type')) $('#type').addEventListener('change', () => load(true));
     await load(true);
   }
 
@@ -764,26 +796,26 @@
     state.settings = s;
     const ro = owner ? '' : 'disabled';
     view().innerHTML = `
-      <div class="card muted" style="margin-bottom:10px">Вы вошли как <b style="color:var(--text)">${esc(state.user.name)}</b> (${owner ? 'владелец' : 'сотрудник'})</div>
-      <h2>Склад</h2>
+      <div class="card muted" style="margin-bottom:10px">Вы вошли как <b style="color:var(--text)">${esc(state.user.name)}</b> (${owner ? 'владелец' : 'продавец'})</div>
+      ${owner ? `      <h2>Склад</h2>
       <div class="card">
         <label class="f"><span>Общий порог «мало», шт</span><input id="th" inputmode="numeric" value="${s.threshold}" ${ro}><small>Когда остаток равен этому числу или меньше, товар отмечается как «мало».</small></label>
         ${owner ? '<button class="btn primary" id="savecfg">Сохранить</button>' : '<p class="muted" style="font-size:13px;margin:0">Менять может только владелец.</p>'}
-      </div>
-      ${owner ? `<h2>Сотрудники</h2><div class="card"><div id="ulist"></div>
+      </div>` : ''}
+      ${owner ? `<h2>Продавцы и доступ</h2><div class="card"><p class="muted" style="margin:0 0 12px;font-size:13px">Продавец видит товары, остаток и цену продажи и может продавать. Себестоимость, прибыль, приход, закупка и поставщик ему не видны.</p><div id="ulist"></div>
         <form id="uf" style="margin-top:12px"><div class="row"><label class="f"><span>Имя</span><input id="un" maxlength="40" required autocapitalize="none"></label>
         <label class="f"><span>Пароль</span><input id="up" type="text" minlength="6" required autocomplete="off"></label></div>
-        <label class="check"><input type="checkbox" id="ur"> владелец (полный доступ)</label>
-        <button class="btn" type="submit" style="margin-top:8px">Добавить сотрудника</button></form></div>` : ''}
+        <label class="check"><input type="checkbox" id="ur"> дать полный доступ (владелец)</label>
+        <button class="btn" type="submit" style="margin-top:8px">Добавить продавца</button></form></div>` : ''}
       <h2>Face ID</h2>
       <div class="card" id="fidcard"></div>
       <h2>Мой пароль</h2>
       <form class="card" id="pw"><label class="f"><span>Старый пароль</span><input type="password" id="po" autocomplete="current-password" required></label>
         <label class="f"><span>Новый пароль (минимум 6 символов)</span><input type="password" id="pn" autocomplete="new-password" minlength="6" required></label>
         <button class="btn" type="submit">Сменить пароль</button></form>
-      <h2>Резервная копия</h2>
+      ${owner ? `      <h2>Резервная копия</h2>
       <div class="card stack"><a class="btn" href="/api/export/products.csv" download>Скачать товары (CSV)</a>
-        <a class="btn" href="/api/export/movements.csv" download>Скачать историю операций (CSV)</a></div>
+        <a class="btn" href="/api/export/movements.csv" download>Скачать историю операций (CSV)</a></div>` : ''}
       <div style="margin-top:24px"><button class="btn" id="logout">Выйти</button></div>`;
 
     const sv = $('#savecfg');
@@ -815,7 +847,7 @@
     drawFace();
 
     const drawUsers = (list) => {
-      $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'сотрудник'}</div></div>
+      $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'продавец'}</div></div>
         <button class="btn small" data-reset="${u.id}" data-name="${esc(u.name)}">Пароль</button>
         ${u.id !== state.user.id ? `<button class="btn small danger" data-deluser="${u.id}" data-name="${esc(u.name)}">Удалить</button>` : ''}</div>`).join('');
       $$('[data-reset]').forEach((b) => b.addEventListener('click', () => {
@@ -833,7 +865,7 @@
         e.preventDefault();
         run($('#uf button'), async () => {
           await api('/users', { method: 'POST', body: { name: $('#un').value, password: $('#up').value, role: $('#ur').checked ? 'owner' : 'staff' } });
-          toast('Сотрудник добавлен'); $('#un').value = ''; $('#up').value = ''; drawUsers(await api('/users'));
+          toast('Пользователь добавлен'); $('#un').value = ''; $('#up').value = ''; drawUsers(await api('/users'));
         });
       });
     }
