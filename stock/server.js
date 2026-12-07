@@ -704,6 +704,117 @@ route('DELETE', '/api/passkey/([A-Za-z0-9_-]+)', (c) => {
   return { ok: true };
 });
 
+// --- Telegram: уведомления владельцу о продажах ---
+// Токен бота хранится только в базе на сервере (его вводит владелец в приложении) и никому не отдаётся.
+const TG_API = (process.env.TELEGRAM_API || 'https://api.telegram.org').replace(/\/$/, '');
+const TG_GAP_MS = Number(process.env.TELEGRAM_GAP_MS) || 1100; // Telegram не любит чаще ~1 сообщения в секунду в один чат
+
+function getTg() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'telegram'").get();
+  return row ? JSON.parse(row.value) : null;
+}
+function saveTg(v) {
+  if (!v) { db.prepare("DELETE FROM settings WHERE key = 'telegram'").run(); return; }
+  db.prepare("INSERT INTO settings(key, value) VALUES('telegram', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(v));
+}
+async function tgCall(token, method, body) {
+  let res;
+  try {
+    res = await fetch(`${TG_API}/bot${token}/${method}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(10000),
+    });
+  } catch { throw new Error('Нет связи с Telegram'); }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.ok) throw new Error(j.description || `Telegram: ошибка ${res.status}`);
+  return j.result;
+}
+
+// очередь: сообщения уходят по одному, сбой Telegram не мешает продаже
+const tgQueue = [];
+let tgBusy = false;
+function tgEnqueue(text) {
+  if (tgQueue.length < 50) tgQueue.push(text);
+  if (!tgBusy) tgPump();
+}
+async function tgPump() {
+  tgBusy = true;
+  while (tgQueue.length) {
+    const text = tgQueue.shift();
+    const cfg = getTg();
+    if (cfg && cfg.token && cfg.chat_id) {
+      try { await tgCall(cfg.token, 'sendMessage', { chat_id: cfg.chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true }); }
+      catch (e) { console.error('Telegram:', e.message); }
+    }
+    await new Promise((r) => setTimeout(r, TG_GAP_MS));
+  }
+  tgBusy = false;
+}
+
+const htmlEsc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const money0 = (n) => Math.round(n).toLocaleString('ru-RU').replace(/[  ]/g, ' ');
+
+function notifySale(movementId) {
+  try {
+    const cfg = getTg();
+    if (!cfg || !cfg.token || !cfg.chat_id || cfg.on_sale === false) return;
+    const m = db.prepare(`${MOVE_SQL} WHERE m.id = ?`).get(movementId);
+    if (!m || m.type !== 'sale') return;
+    const settings = getSettings();
+    const p = shapeProduct(db.prepare(`${PRODUCT_SQL} WHERE p.id = ?`).get(m.product_id), settings);
+    const qty = -m.qty, sum = qty * m.unit_price, cur = htmlEsc(settings.base_currency);
+    let t = `💰 <b>Продажа</b>\n${htmlEsc(m.product_name)}\n${qty} шт × ${money0(m.unit_price)} = <b>${money0(sum)} ${cur}</b>\nПродавец: ${htmlEsc(m.user_name)}\nОстаток: ${p.stock} шт`;
+    if (cfg.show_profit) t += `\nПрибыль ≈ ${money0(sum - qty * m.unit_cost)} ${cur}`;
+    if (cfg.on_low !== false) {
+      const before = p.stock + qty; // остаток до этой продажи: предупреждаем один раз, когда товар «упал» в «мало» или закончился
+      if (p.out && before > 0) t += '\n❗ Товар закончился';
+      else if (p.low && before > p.threshold_eff) t += `\n⚠️ Заканчивается: осталось ${p.stock} шт`;
+    }
+    tgEnqueue(t);
+  } catch (e) { console.error('Telegram notify:', e.message); }
+}
+
+const publicTg = (cfg) => (cfg && cfg.token ? {
+  configured: true, bot_username: cfg.bot_username || '', chat_id: cfg.chat_id || null, chat_title: cfg.chat_title || '',
+  on_sale: cfg.on_sale !== false, on_low: cfg.on_low !== false, show_profit: !!cfg.show_profit,
+} : { configured: false });
+
+route('GET', '/api/telegram', () => publicTg(getTg()), { owner: true });
+route('PUT', '/api/telegram', async (c) => {
+  let cfg = getTg() || {};
+  if (c.body.token !== undefined) {
+    const token = String(c.body.token).trim();
+    if (!/^\d{6,12}:[A-Za-z0-9_-]{30,}$/.test(token)) throw new HttpError(400, 'Токен выглядит неверно. Скопируйте его целиком из @BotFather.');
+    let me;
+    try { me = await tgCall(token, 'getMe'); } catch (e) { throw new HttpError(400, 'Telegram не принял токен: ' + e.message); }
+    cfg = { token, bot_username: me.username || '', chat_id: null, chat_title: '', on_sale: true, on_low: true, show_profit: false };
+  }
+  if (!cfg.token) throw new HttpError(400, 'Сначала укажите токен бота');
+  for (const k of ['on_sale', 'on_low', 'show_profit']) if (c.body[k] !== undefined) cfg[k] = !!c.body[k];
+  saveTg(cfg);
+  return publicTg(cfg);
+}, { owner: true });
+route('POST', '/api/telegram/connect', async () => {
+  const cfg = getTg();
+  if (!cfg || !cfg.token) throw new HttpError(400, 'Сначала укажите токен бота');
+  let updates;
+  try { updates = await tgCall(cfg.token, 'getUpdates', { limit: 100, timeout: 0 }); } catch (e) { throw new HttpError(400, e.message); }
+  const chats = updates.map((u) => (u.message || u.my_chat_member || u.channel_post || {}).chat).filter(Boolean);
+  const chat = chats[chats.length - 1];
+  if (!chat) throw new HttpError(404, 'Сообщений боту пока нет. Откройте бота в Telegram и нажмите Start, потом повторите.');
+  cfg.chat_id = chat.id;
+  cfg.chat_title = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || String(chat.id);
+  saveTg(cfg);
+  return publicTg(cfg);
+}, { owner: true });
+route('POST', '/api/telegram/test', async () => {
+  const cfg = getTg();
+  if (!cfg || !cfg.token || !cfg.chat_id) throw new HttpError(400, 'Сначала подключите чат');
+  try { await tgCall(cfg.token, 'sendMessage', { chat_id: cfg.chat_id, text: '✅ Склад подключён. Сюда будут приходить уведомления о продажах.' }); }
+  catch (e) { throw new HttpError(400, e.message); }
+  return { ok: true };
+}, { owner: true });
+route('DELETE', '/api/telegram', () => { saveTg(null); return { ok: true }; }, { owner: true });
+
 // --- настройки ---
 route('GET', '/api/settings', () => getSettings());
 route('PUT', '/api/settings', (c) => saveSettings(c.body), { owner: true });
@@ -890,7 +1001,9 @@ route('POST', '/api/import', (c) => {
 // --- движения ---
 route('POST', '/api/movements', (c) => {
   if (!isOwner(c.user) && c.body.type !== 'sale') throw new HttpError(403, 'Продавцу доступна только продажа');
-  return { id: addMovement(c.user, c.body) };
+  const id = addMovement(c.user, c.body);
+  if (c.body.type === 'sale') setImmediate(() => notifySale(id)); // уведомление уходит отдельно и не задерживает ответ
+  return { id };
 });
 route('GET', '/api/movements', (c) => {
   const where = []; const args = [];
@@ -976,7 +1089,7 @@ async function handleApi(req, res, url) {
       if (ctx.body === null || typeof ctx.body !== 'object') ctx.body = {};
     }
   }
-  const result = route_.handler(ctx);
+  const result = await route_.handler(ctx);
   if (!res.writableEnded) sendJson(res, 200, result);
 }
 

@@ -4,6 +4,11 @@
   "private": true,
   "description": "Xitoydan buyurtma qilingan tovarlar uchun ombor hisobi (bir nechta foydalanuvchi)",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node test/api-test.js" },
-  "engines": { "node": ">=22.5" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/api-test.js && node test/telegram-test.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
 }

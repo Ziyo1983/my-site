@@ -814,6 +814,7 @@
         <label class="f"><span>Пароль</span><input id="up" type="text" minlength="6" required autocomplete="off"></label></div>
         <label class="check"><input type="checkbox" id="ur"> дать полный доступ (владелец)</label>
         <button class="btn" type="submit" style="margin-top:8px">Добавить продавца</button></form></div>` : ''}
+      ${owner ? '<h2>Уведомления в Telegram</h2><div class="card" id="tgcard"></div>' : ''}
       <h2>Face ID</h2>
       <div class="card" id="fidcard"></div>
       <h2>Мой пароль</h2>
@@ -853,6 +854,53 @@
       }));
     };
     drawFace();
+
+    const drawTg = async () => {
+      const box = $('#tgcard'); if (!box) return;
+      let t;
+      try { t = await api('/telegram'); } catch (e) { box.textContent = e.message; return; }
+      const off = `<button class="btn small danger" id="tgoff" type="button" style="margin-top:10px">Отключить Telegram</button>`;
+      if (!t.configured) {
+        box.innerHTML = `<p style="margin:0 0 10px">Сообщение в Telegram сразу после каждой продажи: что продали, сколько, по какой цене, кто продал и сколько осталось.</p>
+          <ol style="margin:0 0 14px;padding-left:20px;line-height:1.5">
+            <li>В Telegram откройте <b>@BotFather</b> и отправьте ему <b>/newbot</b>. Придумайте имя и адрес бота.</li>
+            <li>BotFather пришлёт <b>токен</b>: длинную строку с двоеточием. Скопируйте её и вставьте сюда.</li>
+          </ol>
+          <label class="f"><span>Токен бота</span><input id="tgtoken" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="123456789:AAH…"></label>
+          <button class="btn primary" id="tgsave" type="button">Подключить бота</button>`;
+        $('#tgsave').addEventListener('click', () => run($('#tgsave'), async () => {
+          await api('/telegram', { method: 'PUT', body: { token: $('#tgtoken').value } });
+          toast('Бот подключён'); drawTg();
+        }));
+        return;
+      }
+      if (!t.chat_id) {
+        box.innerHTML = `<p style="margin:0 0 10px">Бот <b>@${esc(t.bot_username)}</b> подключён. Осталось выбрать, куда слать уведомления:</p>
+          <ol style="margin:0 0 14px;padding-left:20px;line-height:1.5">
+            <li>Откройте бота: <a href="https://t.me/${esc(t.bot_username)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">t.me/${esc(t.bot_username)}</a> и нажмите <b>Start</b>.</li>
+            <li>Или добавьте бота в нужную группу и напишите там любое сообщение.</li>
+            <li>Вернитесь сюда и нажмите «Найти чат».</li>
+          </ol>
+          <button class="btn primary" id="tgfind" type="button">Найти чат</button>${off}`;
+        $('#tgfind').addEventListener('click', () => run($('#tgfind'), async () => { await api('/telegram/connect', { method: 'POST', body: {} }); toast('Чат найден'); drawTg(); }));
+      } else {
+        box.innerHTML = `<p style="margin:0 0 10px">Уведомления идут в чат <b>${esc(t.chat_title)}</b> (бот @${esc(t.bot_username)}).</p>
+          <label class="check"><input type="checkbox" id="tg_sale" ${t.on_sale ? 'checked' : ''}> Сообщать о каждой продаже</label>
+          <label class="check"><input type="checkbox" id="tg_low" ${t.on_low ? 'checked' : ''}> Предупреждать, когда товар заканчивается</label>
+          <label class="check"><input type="checkbox" id="tg_profit" ${t.show_profit ? 'checked' : ''}> Показывать прибыль с продажи</label>
+          <p class="muted" style="font-size:12px;margin:2px 0 12px">Прибыль включайте, только если сообщения видите вы один (не общая группа).</p>
+          <button class="btn" id="tgtest" type="button">Отправить проверочное сообщение</button>${off}`;
+        for (const [id, key] of [['tg_sale', 'on_sale'], ['tg_low', 'on_low'], ['tg_profit', 'show_profit']]) {
+          $('#' + id).addEventListener('change', (e) => run(null, async () => { await api('/telegram', { method: 'PUT', body: { [key]: e.target.checked } }); toast('Сохранено'); }));
+        }
+        $('#tgtest').addEventListener('click', () => run($('#tgtest'), async () => { await api('/telegram/test', { method: 'POST', body: {} }); toast('Сообщение отправлено, проверьте Telegram'); }));
+      }
+      $('#tgoff').addEventListener('click', () => {
+        if (!confirm('Отключить уведомления в Telegram? Токен бота будет удалён с сервера.')) return;
+        run($('#tgoff'), async () => { await api('/telegram', { method: 'DELETE' }); toast('Отключено'); drawTg(); });
+      });
+    };
+    drawTg();
 
     const drawUsers = (list) => {
       $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'продавец'}</div></div>
