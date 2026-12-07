@@ -140,7 +140,7 @@
       else if (seg[0] === 'history') await vHistory(q);
       else if (seg[0] === 'reports') await vReports();
       else if (seg[0] === 'settings') await vSettings();
-      else if (seg[0] === 'import') await vImport();
+      else if (seg[0] === 'quick' || seg[0] === 'import') await vQuick();
       else location.hash = '#/';
     } catch (e) {
       if (id !== state.renderId) return;
@@ -218,7 +218,8 @@
         <select id="cat"><option value="">Все категории</option>${cats.map((c) => `<option ${q.get('category') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <label class="check"><input type="checkbox" id="low" ${q.get('low') === '1' ? 'checked' : ''}> заканчиваются</label>
       </div>
-      <div id="plist" class="list"></div>`;
+      <div id="plist" class="list"></div>
+      <p style="text-align:center;margin-top:18px"><a class="muted" href="#/quick" style="display:inline-block;padding:10px">Добавить сразу много товаров</a></p>`;
     let timer, seq = 0;
     const load = async () => {
       const my = ++seq;
@@ -250,7 +251,7 @@
     setHead(p.name, { back: '#/products', tab: 'products', acts: `<a class="icon-btn" href="#/product/${p.id}/edit" aria-label="Изменить">${I.edit}</a>` });
     const margin = p.sale_price > 0 && p.cost > 0 ? Math.round(((p.sale_price - p.cost) / p.sale_price) * 100) : null;
     const b = p.buy;
-    const buyBlock = p.has_receipt || b.price > 0 ? `
+    const buyBlock = b.currency !== base() && (p.has_receipt || b.price > 0) ? `
       <h2>${p.has_receipt ? 'Последняя закупка' : 'План закупки'}</h2>
       <div class="card"><dl class="kv">
         <dt>Цена за шт.</dt><dd>${fmt(b.price)} ${esc(b.currency)}</dd>
@@ -271,12 +272,8 @@
           <div style="text-align:right;flex:none">${stockBadge(p)}<div class="sub" style="margin-top:6px">${esc(p.code)}</div></div>
         </div>
       </div>
-      <div class="actions4">
-        <a class="btn primary" href="#/move/${p.id}/in">Приход</a>
-        <a class="btn" href="#/move/${p.id}/sale">Продажа</a>
-        <a class="btn" href="#/move/${p.id}/writeoff">Списание</a>
-        <a class="btn" href="#/move/${p.id}/adjust">Пересчёт</a>
-      </div>
+      <div class="row" style="margin:12px 0 4px"><a class="btn primary" href="#/move/${p.id}/in">Приход</a><a class="btn" href="#/move/${p.id}/sale">Продажа</a></div>
+      <p style="text-align:center;margin:0 0 12px"><a class="muted" style="display:inline-block;padding:10px 12px" href="#/move/${p.id}/writeoff">Списание</a> · <a class="muted" style="display:inline-block;padding:10px 12px" href="#/move/${p.id}/adjust">Пересчёт остатка</a></p>
       <div class="grid2">
         <div class="stat"><div class="v">${p.sale_price ? money(p.sale_price) : '—'}</div><div class="l">цена продажи</div></div>
         <div class="stat"><div class="v">${p.cost ? money(p.cost) : '—'}</div><div class="l">себестоимость${p.has_receipt ? ' (средняя)' : ''}</div></div>
@@ -329,9 +326,43 @@
       img.src = url;
     });
   }
-  const currencyOptions = (sel) => [base(), ...state.settings.currencies.map((c) => c.code)]
-    .map((c) => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
-  const rateFor = (code) => { const c = state.settings.currencies.find((x) => x.code === code); return c ? c.rate : 0; };
+  // «Посчитать из юаней»: себестоимость 1 шт. = (цена × курс × кол-во + расходы на партию) ÷ кол-во
+  const fxCode = () => (state.settings.currencies[0] && state.settings.currencies[0].code) || 'CNY';
+  const savedRate = () => { try { return localStorage.getItem('fxRate') || ''; } catch { return ''; } };
+  function calcHtml() {
+    return `<button type="button" class="btn small" id="calcbtn" style="margin-bottom:14px">Посчитать из юаней</button>
+      <div class="card" id="calcbox" hidden style="margin-bottom:14px">
+        <label class="f"><span>Цена за 1 шт., юаней</span><input id="cy_price" inputmode="decimal"></label>
+        <label class="f"><span>Курс: сколько ${esc(base())} за 1 юань</span><input id="cy_rate" inputmode="decimal" value="${esc(savedRate())}"></label>
+        <label class="f"><span>Доставка и другие расходы на всю партию, ${esc(base())}</span><input id="cy_exp" inputmode="decimal" placeholder="0"><small>Делятся на количество штук.</small></label>
+        <div class="calc" id="cy_res"></div>
+        <button type="button" class="btn primary" id="cy_apply">Подставить в себестоимость</button>
+      </div>`;
+  }
+  function bindCalc({ qtyEl, costEl, noteEl }) {
+    const get = () => {
+      const price = numVal($('#cy_price')), rate = numVal($('#cy_rate')), exp = numVal($('#cy_exp'));
+      const qty = Math.max(qtyEl ? numVal(qtyEl) : 1, 1);
+      const unit = rate > 0 ? calcUnit({ price, rate, qty, shipping: exp, customs: 0, other: 0 }) : 0;
+      return { price, rate, exp, qty, unit };
+    };
+    const upd = () => {
+      const g = get();
+      $('#cy_res').innerHTML = g.unit > 0 ? `Себестоимость за 1 шт.: <b>${money(g.unit)}</b>` : '<span class="muted">Введите цену и курс</span>';
+    };
+    $('#calcbtn').addEventListener('click', () => { $('#calcbox').hidden = !$('#calcbox').hidden; upd(); });
+    $$('#calcbox input').forEach((i) => i.addEventListener('input', upd));
+    if (qtyEl) qtyEl.addEventListener('input', upd);
+    $('#cy_apply').addEventListener('click', () => {
+      const g = get();
+      if (!(g.unit > 0)) { toast('Введите цену и курс', true); return; }
+      costEl.value = String(g.unit);
+      costEl.dispatchEvent(new Event('input', { bubbles: true }));
+      try { localStorage.setItem('fxRate', String(g.rate)); } catch { /* не страшно */ }
+      if (noteEl && !noteEl.value.trim()) noteEl.value = `Расчёт: ${fmt(g.price)} ${fxCode()} × ${fmt(g.rate, 4)}${g.exp ? ' + расходы ' + fmt(g.exp, 0) + ' на партию' : ''}`;
+      $('#calcbox').hidden = true; toast('Себестоимость подставлена');
+    });
+  }
 
   async function vProductForm(pid, q) {
     const id = state.renderId;
@@ -340,9 +371,7 @@
     const [p, cats] = await Promise.all([pid ? api('/products/' + pid) : Promise.resolve(null), api('/categories')]);
     if (stale(id)) return;
     const isNew = !p;
-    const planEditable = isNew || (!p.has_receipt);
-    const b = p ? p.buy : { currency: 'CNY', price: '', rate: '', shipping: '', customs: '', other: '', qty: 1 };
-    const cur = b.currency || 'CNY';
+    const costEditable = isNew || !p.has_receipt;
     const val = (v) => (v === 0 || v === '' || v == null ? '' : v);
     view().innerHTML = `
       <form id="pf" novalidate>
@@ -354,31 +383,23 @@
           </div>
         </div>
         <label class="f"><span>Название *</span><input id="name" required maxlength="200" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
-        <label class="f"><span>Артикул / код</span><input id="code" maxlength="64" autocapitalize="characters" autocomplete="off" value="${esc(p ? p.code : (q.get('code') || ''))}" placeholder="${isNew ? 'Оставьте пустым — присвоится автоматически' : ''}">
-          ${!isNew ? '<small>Если сменить код, ранее напечатанные QR-этикетки перестанут находить товар.</small>' : '<small>Этот код будет зашит в QR-этикетку. Без пробелов.</small>'}</label>
         <label class="f"><span>Категория</span><input id="category" list="cats" maxlength="60" value="${esc(p ? p.category : '')}" autocomplete="off"><datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
-        <label class="f"><span>Поставщик</span><input id="supplier" maxlength="120" value="${esc(p ? p.supplier : '')}" autocomplete="off"></label>
-        <label class="f"><span>Описание</span><textarea id="description" maxlength="2000">${esc(p ? p.description : '')}</textarea></label>
-        <div class="row">
-          <label class="f"><span>Цена продажи, ${esc(base())}</span><input id="sale_price" inputmode="decimal" value="${val(p ? p.sale_price : '')}"></label>
-          <label class="f"><span>Порог «мало», шт</span><input id="threshold" inputmode="numeric" placeholder="${state.settings.threshold}" value="${p && p.threshold !== null ? p.threshold : ''}"></label>
-        </div>
-        ${planEditable ? `
-        <h2>${isNew ? 'Закупка и начальный остаток' : 'План закупки'}</h2>
-        <label class="f"><span>${isNew ? 'Количество на складе, шт' : 'Размер партии, шт (для расчёта расходов)'}</span><input id="initial_qty" inputmode="numeric" value="${isNew ? '' : val(b.qty)}" placeholder="0"></label>
-        <div class="row">
-          <label class="f"><span>Валюта закупки</span><select id="buy_currency">${currencyOptions(cur)}</select></label>
-          <label class="f"><span>Цена за шт.</span><input id="buy_price" inputmode="decimal" value="${val(b.price)}"></label>
-        </div>
-        <label class="f" id="ratebox"><span>Курс (1 <span id="curname">${esc(cur)}</span> = ? ${esc(base())})</span><input id="buy_rate" inputmode="decimal" value="${val(b.rate) || val(rateFor(cur))}"></label>
-        <div class="row">
-          <label class="f"><span>Доставка</span><input id="buy_shipping" inputmode="decimal" value="${val(b.shipping)}"></label>
-          <label class="f"><span>Таможня</span><input id="buy_customs" inputmode="decimal" value="${val(b.customs)}"></label>
-        </div>
-        <label class="f"><span>Прочие расходы</span><input id="buy_other" inputmode="decimal" value="${val(b.other)}"><small>Доставка, таможня и прочее — на всю партию, в ${esc(base())}.</small></label>
-        <div class="calc" id="calc"></div>` : `
-        <div class="card muted" style="margin-bottom:14px">Закупочные данные меняются через «Приход»: так сохраняется история и пересчитывается средняя себестоимость.</div>`}
-        <label class="f"><span>Заметки</span><textarea id="notes" maxlength="2000">${esc(p ? p.notes : '')}</textarea></label>
+        ${isNew ? '<label class="f"><span>Количество на складе, шт</span><input id="initial_qty" inputmode="numeric" placeholder="0"></label>' : ''}
+        ${costEditable
+          ? `<label class="f"><span>Себестоимость за 1 шт., ${esc(base())}</span><input id="cost" inputmode="decimal" value="${val(p ? p.cost : '')}"></label>${calcHtml()}`
+          : `<div class="card muted" style="margin-bottom:14px">Себестоимость: <b style="color:var(--text)">${money(p.cost)}</b>. Меняется через «Приход».</div>`}
+        <label class="f"><span>Цена продажи, ${esc(base())}</span><input id="sale_price" inputmode="decimal" value="${val(p ? p.sale_price : '')}"></label>
+        <details class="card" style="margin-bottom:14px" ${q.get('code') ? 'open' : ''}>
+          <summary style="cursor:pointer;font-weight:600">Ещё поля</summary>
+          <div style="margin-top:12px">
+            <label class="f"><span>Артикул / код</span><input id="code" maxlength="64" autocapitalize="characters" autocomplete="off" value="${esc(p ? p.code : (q.get('code') || ''))}" placeholder="${isNew ? 'Присвоится автоматически' : ''}">
+              <small>${isNew ? 'Этот код попадёт в QR-этикетку. Без пробелов.' : 'Если сменить код, напечатанные QR-этикетки перестанут находить товар.'}</small></label>
+            <label class="f"><span>Поставщик</span><input id="supplier" maxlength="120" value="${esc(p ? p.supplier : '')}" autocomplete="off"></label>
+            <label class="f"><span>Описание</span><textarea id="description" maxlength="2000">${esc(p ? p.description : '')}</textarea></label>
+            <label class="f"><span>Заметки</span><textarea id="notes" maxlength="2000">${esc(p ? p.notes : '')}</textarea></label>
+            <label class="f" style="margin-bottom:0"><span>Порог «мало», шт</span><input id="threshold" inputmode="numeric" placeholder="${state.settings.threshold} (общий)" value="${p && p.threshold !== null ? p.threshold : ''}"></label>
+          </div>
+        </details>
         <button class="btn primary" type="submit">${isNew ? 'Добавить товар' : 'Сохранить'}</button>
       </form>`;
 
@@ -394,26 +415,7 @@
     if (rm) rm.addEventListener('click', () => run(rm, async () => {
       await api(`/products/${pid}/photo`, { method: 'DELETE' }); toast('Фото убрано'); vProductForm(pid, q);
     }));
-
-    const readBuy = () => ({
-      qty: Math.max(numVal($('#initial_qty')), 1), price: numVal($('#buy_price')),
-      currency: $('#buy_currency').value, rate: $('#buy_currency').value === base() ? 1 : numVal($('#buy_rate')),
-      shipping: numVal($('#buy_shipping')), customs: numVal($('#buy_customs')), other: numVal($('#buy_other')),
-    });
-    if (planEditable) {
-      const upd = () => {
-        const f = readBuy();
-        $('#ratebox').hidden = f.currency === base();
-        $('#curname').textContent = f.currency;
-        const unit = calcUnit(f);
-        const qty = numVal($('#initial_qty'));
-        $('#calc').innerHTML = `Себестоимость за 1 шт: <b>${money(unit)}</b>` +
-          (qty > 0 ? `<div class="muted">Вся партия: ${money(unit * qty)}</div>` : '<div class="muted">Количество 0 — расходы считаются на 1 шт.</div>');
-      };
-      $('#buy_currency').addEventListener('change', () => { $('#buy_rate').value = rateFor($('#buy_currency').value) || ''; upd(); });
-      $$('#pf input').forEach((i) => i.addEventListener('input', upd));
-      upd();
-    }
+    if (costEditable) bindCalc({ qtyEl: $('#initial_qty'), costEl: $('#cost'), noteEl: null });
 
     $('#pf').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -423,9 +425,9 @@
         description: $('#description').value, notes: $('#notes').value,
         sale_price: numVal($('#sale_price')), threshold: $('#threshold').value.trim() === '' ? null : numVal($('#threshold')),
       };
-      if (planEditable) {
-        const f = readBuy();
-        Object.assign(body, { initial_qty: numVal($('#initial_qty')), buy_currency: f.currency, buy_price: f.price, buy_rate: f.rate, buy_shipping: f.shipping, buy_customs: f.customs, buy_other: f.other });
+      if (costEditable) {
+        Object.assign(body, { buy_currency: base(), buy_price: numVal($('#cost')), buy_rate: 1 });
+        if (isNew) body.initial_qty = numVal($('#initial_qty'));
       }
       run($('button[type=submit]'), async () => {
         const r = await api(isNew ? '/products' : '/products/' + pid, { method: isNew ? 'POST' : 'PUT', body });
@@ -444,51 +446,44 @@
     loading();
     const p = await api('/products/' + pid);
     if (stale(id)) return;
-    const b = p.buy;
     const val = (v) => (v ? v : '');
     const head = `<div class="item" style="margin-bottom:14px">${thumb(p)}<div class="grow"><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.code)}</div></div><div class="right">${stockBadge(p)}</div></div>`;
     let fields = '';
     if (type === 'in') {
-      const cur = b.currency || 'CNY';
       fields = `
-        <label class="f"><span>Количество, шт *</span><input id="qty" inputmode="numeric" autofocus></label>
-        <div class="row">
-          <label class="f"><span>Валюта</span><select id="currency">${currencyOptions(cur)}</select></label>
-          <label class="f"><span>Цена за шт.</span><input id="price" inputmode="decimal" value="${val(b.price)}"></label>
-        </div>
-        <label class="f" id="ratebox"><span>Курс (1 <span id="curname">${esc(cur)}</span> = ? ${esc(base())})</span><input id="rate" inputmode="decimal" value="${val(rateFor(cur))}"></label>
-        <div class="row">
-          <label class="f"><span>Доставка</span><input id="shipping" inputmode="decimal"></label>
-          <label class="f"><span>Таможня</span><input id="customs" inputmode="decimal"></label>
-        </div>
-        <label class="f"><span>Прочие расходы</span><input id="other" inputmode="decimal"><small>Расходы — на всю партию, в ${esc(base())}.</small></label>
+        <label class="f"><span>Сколько пришло, шт *</span><input id="qty" inputmode="numeric" autofocus></label>
+        <label class="f"><span>Себестоимость за 1 шт., ${esc(base())}</span><input id="cost" inputmode="decimal" value="${val(p.cost)}"></label>
+        ${calcHtml()}
         <div class="calc" id="calc"></div>`;
     } else if (type === 'sale') {
       fields = `
-        <label class="f"><span>Количество, шт *</span><input id="qty" inputmode="numeric" value="1" autofocus><small>Доступно: ${fmt(p.stock, 0)} шт</small></label>
-        <label class="f"><span>Цена за шт., ${esc(base())}</span><input id="price" inputmode="decimal" value="${val(p.sale_price)}"></label>
+        <label class="f"><span>Сколько продано, шт *</span><input id="qty" inputmode="numeric" value="1" autofocus><small>Доступно: ${fmt(p.stock, 0)} шт</small></label>
+        <label class="f"><span>Цена за 1 шт., ${esc(base())}</span><input id="price" inputmode="decimal" value="${val(p.sale_price)}"></label>
         <div class="calc" id="calc"></div>`;
     } else if (type === 'writeoff') {
-      fields = `<label class="f"><span>Количество, шт *</span><input id="qty" inputmode="numeric" autofocus><small>Доступно: ${fmt(p.stock, 0)} шт</small></label>`;
+      fields = `<label class="f"><span>Сколько списать, шт *</span><input id="qty" inputmode="numeric" autofocus><small>Доступно: ${fmt(p.stock, 0)} шт</small></label>`;
     } else {
-      fields = `<label class="f"><span>Фактический остаток, шт *</span><input id="counted" inputmode="numeric" value="${p.stock}" autofocus><small>Сейчас в системе: ${fmt(p.stock, 0)} шт. Введите, сколько реально лежит на складе.</small></label>
+      fields = `<label class="f"><span>Сколько реально на складе, шт *</span><input id="counted" inputmode="numeric" value="${p.stock}" autofocus><small>В системе сейчас: ${fmt(p.stock, 0)} шт.</small></label>
         <div class="calc" id="calc"></div>`;
     }
     view().innerHTML = `${head}<form id="mf" novalidate>${fields}
-      <label class="f"><span>Дата</span><input id="date" type="date" value="${todayStr()}" max="${todayStr()}"></label>
-      <label class="f"><span>${type === 'writeoff' ? 'Причина' : 'Заметка'}</span><input id="note" maxlength="500" autocomplete="off"></label>
+      <details class="card" style="margin-bottom:14px" ${type === 'writeoff' ? 'open' : ''}>
+        <summary style="cursor:pointer;font-weight:600">Дата и заметка</summary>
+        <div style="margin-top:12px">
+          <label class="f"><span>Дата</span><input id="date" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+          <label class="f" style="margin-bottom:0"><span>${type === 'writeoff' ? 'Причина' : 'Заметка'}</span><input id="note" maxlength="500" autocomplete="off"></label>
+        </div>
+      </details>
       <button class="btn primary" type="submit">Записать</button></form>`;
 
     const upd = () => {
       const calc = $('#calc'); if (!calc) return;
       if (type === 'in') {
-        const cur = $('#currency').value;
-        $('#ratebox').hidden = cur === base(); $('#curname').textContent = cur;
-        const qty = numVal($('#qty'));
-        const unit = calcUnit({ price: numVal($('#price')), rate: cur === base() ? 1 : numVal($('#rate')), qty, shipping: numVal($('#shipping')), customs: numVal($('#customs')), other: numVal($('#other')) });
-        const newAvg = qty > 0 ? (Math.max(p.stock, 0) * p.cost + qty * unit) / (Math.max(p.stock, 0) + qty) : p.cost;
-        calc.innerHTML = `Себестоимость партии за 1 шт: <b>${money(unit)}</b>
-          <div class="muted">Новая средняя себестоимость товара: ${money(newAvg)}${p.cost ? ` (сейчас ${money(p.cost)})` : ''}</div>
+        const qty = numVal($('#qty')), unit = numVal($('#cost'));
+        const have = Math.max(p.stock, 0);
+        const newAvg = qty > 0 ? (have * p.cost + qty * unit) / (have + qty) : p.cost;
+        calc.innerHTML = `Сумма прихода: <b>${money(qty * unit)}</b>
+          <div class="muted">Новая средняя себестоимость: ${money(newAvg)}${p.cost ? ` (сейчас ${money(p.cost)})` : ''}</div>
           <div class="muted">Остаток после прихода: ${fmt(p.stock + qty, 0)} шт</div>`;
       } else if (type === 'sale') {
         const qty = numVal($('#qty')), price = numVal($('#price'));
@@ -498,9 +493,8 @@
         calc.innerHTML = d === 0 ? 'Остаток не изменится' : `Изменение: <b>${d > 0 ? '+' : ''}${fmt(d, 0)} шт</b>`;
       }
     };
-    $$('#mf input, #mf select').forEach((i) => { i.addEventListener('input', upd); i.addEventListener('change', upd); });
-    const cs = $('#currency');
-    if (cs) cs.addEventListener('change', () => { $('#rate').value = rateFor(cs.value) || ''; upd(); });
+    $$('#mf input').forEach((i) => { i.addEventListener('input', upd); i.addEventListener('change', upd); });
+    if (type === 'in') bindCalc({ qtyEl: $('#qty'), costEl: $('#cost'), noteEl: $('#note') });
     upd();
 
     $('#mf').addEventListener('submit', (e) => {
@@ -514,7 +508,9 @@
         if (!(body.qty > 0)) { toast('Укажите количество', true); return; }
       }
       if (type === 'in') {
-        Object.assign(body, { currency: $('#currency').value, price: numVal($('#price')), rate: numVal($('#rate')), shipping: numVal($('#shipping')), customs: numVal($('#customs')), other: numVal($('#other')) });
+        const cost = numVal($('#cost'));
+        if (!(cost > 0) && !confirm('Себестоимость не указана (0). Записать так? Прибыль по этому товару будет считаться неверно.')) return;
+        Object.assign(body, { currency: base(), price: cost, rate: 1 });
       }
       if (type === 'sale') body.unit_price = numVal($('#price'));
       run($('button[type=submit]'), async () => {
@@ -683,17 +679,13 @@
     const [s, users] = await Promise.all([api('/settings'), owner ? api('/users') : Promise.resolve([])]);
     if (stale(id)) return;
     state.settings = s;
-    const rows = s.currencies.map((c) => ({ ...c }));
     const ro = owner ? '' : 'disabled';
     view().innerHTML = `
       <div class="card muted" style="margin-bottom:10px">Вы вошли как <b style="color:var(--text)">${esc(state.user.name)}</b> (${owner ? 'владелец' : 'сотрудник'})</div>
-      <h2>Валюты и порог</h2>
+      <h2>Склад</h2>
       <div class="card">
-        <label class="f"><span>Валюта учёта (цены продажи и себестоимость)</span><input id="base" maxlength="10" value="${esc(s.base_currency)}" ${ro}></label>
-        <div id="cur"></div>
-        ${owner ? '<button class="btn small" id="addcur" type="button">+ Валюта</button>' : ''}
-        <label class="f" style="margin-top:14px"><span>Общий порог «мало», шт</span><input id="th" inputmode="numeric" value="${s.threshold}" ${ro}></label>
-        ${owner ? '<button class="btn primary" id="savecfg">Сохранить</button>' : '<p class="muted" style="font-size:13px;margin:0">Менять настройки может только владелец.</p>'}
+        <label class="f"><span>Общий порог «мало», шт</span><input id="th" inputmode="numeric" value="${s.threshold}" ${ro}><small>Когда остаток равен этому числу или меньше, товар отмечается как «мало».</small></label>
+        ${owner ? '<button class="btn primary" id="savecfg">Сохранить</button>' : '<p class="muted" style="font-size:13px;margin:0">Менять может только владелец.</p>'}
       </div>
       ${owner ? `<h2>Сотрудники</h2><div class="card"><div id="ulist"></div>
         <form id="uf" style="margin-top:12px"><div class="row"><label class="f"><span>Имя</span><input id="un" maxlength="40" required autocapitalize="none"></label>
@@ -704,27 +696,15 @@
       <form class="card" id="pw"><label class="f"><span>Старый пароль</span><input type="password" id="po" autocomplete="current-password" required></label>
         <label class="f"><span>Новый пароль (минимум 6 символов)</span><input type="password" id="pn" autocomplete="new-password" minlength="6" required></label>
         <button class="btn" type="submit">Сменить пароль</button></form>
-      ${owner ? '<h2>Импорт</h2><div class="card stack"><a class="btn" href="#/import">Добавить накладную поставщика</a></div>' : ''}
       <h2>Резервная копия</h2>
       <div class="card stack"><a class="btn" href="/api/export/products.csv" download>Скачать товары (CSV)</a>
         <a class="btn" href="/api/export/movements.csv" download>Скачать историю операций (CSV)</a></div>
       <div style="margin-top:24px"><button class="btn" id="logout">Выйти</button></div>`;
 
-    const drawCur = () => {
-      $('#cur').innerHTML = rows.map((c, i) => `<div class="row" style="align-items:flex-end">
-        <label class="f" style="flex:1"><span>Код валюты</span><input data-k="code" data-i="${i}" value="${esc(c.code)}" maxlength="10" ${ro}></label>
-        <label class="f" style="flex:2"><span>Курс к ${esc($('#base').value || s.base_currency)}</span><input data-k="rate" data-i="${i}" inputmode="decimal" value="${c.rate || ''}" placeholder="не задан" ${ro}></label>
-        ${owner ? `<button type="button" class="icon-btn" data-rm="${i}" style="flex:none;margin-bottom:14px" aria-label="Удалить">✕</button>` : ''}</div>`).join('');
-      $$('#cur input').forEach((inp) => inp.addEventListener('input', () => { const r = rows[Number(inp.dataset.i)]; r[inp.dataset.k] = inp.dataset.k === 'rate' ? numVal(inp) : inp.value; }));
-      $$('[data-rm]').forEach((b) => b.addEventListener('click', () => { rows.splice(Number(b.dataset.rm), 1); drawCur(); }));
-    };
-    drawCur();
-    const ac = $('#addcur'); if (ac) ac.addEventListener('click', () => { rows.push({ code: '', rate: 0 }); drawCur(); });
-    const bs = $('#base'); if (bs) bs.addEventListener('input', () => { $$('#cur .f span').forEach((sp) => { if (sp.textContent.startsWith('Курс к')) sp.textContent = 'Курс к ' + bs.value; }); });
     const sv = $('#savecfg');
     if (sv) sv.addEventListener('click', () => run(sv, async () => {
-      state.settings = await api('/settings', { method: 'PUT', body: { base_currency: $('#base').value, threshold: numVal($('#th')), currencies: rows } });
-      toast('Сохранено'); vSettings();
+      state.settings = await api('/settings', { method: 'PUT', body: { base_currency: s.base_currency, threshold: numVal($('#th')), currencies: s.currencies } });
+      toast('Сохранено');
     }));
 
     const drawUsers = (list) => {
@@ -758,17 +738,17 @@
   }
 
 
-  /* ---------- импорт накладной ---------- */
-  const ALIAS = {
-    name: ['название', 'товар', 'наименование', 'name'],
-    qty: ['количество', 'кол-во', 'колво', 'qty'],
-    price: ['цена', 'цена закупки', 'цена за шт', 'цена за шт.', 'price'],
-    sale_price: ['цена продажи', 'продажа', 'sale_price'],
-    category: ['категория', 'category'],
-    description: ['описание', 'description'],
-    code: ['код', 'артикул', 'code'],
-    supplier: ['поставщик', 'supplier'],
-  };
+  /* ---------- быстро добавить много товаров ---------- */
+  const ALIAS = [
+    ['name', ['название', 'товар', 'наименование', 'name']],
+    ['qty', ['количество', 'кол-во', 'колво', 'сколько', 'qty']],
+    ['sale_price', ['цена продажи', 'продажа', 'sale_price']],
+    ['price', ['себестоимость', 'цена', 'цена закупки', 'цена за шт', 'price']],
+    ['category', ['категория', 'category']],
+    ['description', ['описание', 'description']],
+    ['code', ['код', 'артикул', 'code']],
+    ['supplier', ['поставщик', 'supplier']],
+  ];
   function parseDelimited(text) {
     text = text.replace(/^﻿/, '').trim();
     if (!text) return [];
@@ -790,10 +770,13 @@
   function tableToItems(rows) {
     if (rows.length < 2) throw new Error('Нужна строка заголовков и хотя бы одна строка товаров');
     const head = rows[0].map((h) => h.trim().toLowerCase());
-    const idx = {};
-    for (const [k, names] of Object.entries(ALIAS)) { const i = head.findIndex((h) => names.includes(h)); if (i >= 0) idx[k] = i; }
+    const idx = {}, used = new Set();
+    for (const [k, names] of ALIAS) {
+      const i = head.findIndex((h, n) => !used.has(n) && names.some((nm) => h === nm || h.startsWith(nm + ' ') || h.startsWith(nm + ',')));
+      if (i >= 0) { idx[k] = i; used.add(i); }
+    }
     for (const k of ['name', 'qty', 'price']) {
-      if (idx[k] === undefined) throw new Error(`Нет столбца «${ALIAS[k][0]}». Первая строка должна быть заголовками.`);
+      if (idx[k] === undefined) throw new Error(`Нет столбца «${k === 'price' ? 'Себестоимость' : ALIAS.find((a) => a[0] === k)[1][0]}». Первая строка должна быть заголовками.`);
     }
     const toNum = (v) => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); return s === '' ? '' : Number(s); };
     return rows.slice(1).map((r) => {
@@ -803,163 +786,88 @@
     });
   }
 
-  async function vImport() {
-    setHead('Накладная', { back: '#/settings', tab: '' });
-    if (state.user.role !== 'owner') { view().innerHTML = '<div class="empty">Импорт доступен только владельцу.</div>'; return; }
-    loading();
-    const cats = await api('/categories');
-    const cur0 = state.settings.currencies[0] ? state.settings.currencies[0].code : base();
-    const lines = [{ name: '', qty: '', price: '', category: '', sale_price: '' }];
+  async function vQuick() {
+    setHead('Добавить товары', { back: '#/products', tab: 'products' });
+    if (state.user.role !== 'owner') { view().innerHTML = '<div class="empty">Это может делать только владелец. Сотрудник добавляет товары по одному: кнопка «+» на экране «Товары».</div>'; return; }
+    const blank = () => ({ name: '', qty: '', cost: '', sale_price: '' });
+    const lines = [blank()];
     const num = (v) => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); return s === '' ? 0 : Number(s); };
     view().innerHTML = `
-      <p class="muted" style="margin:0 4px 6px">Внесите товары из накладной поставщика. Они запишутся на склад приходом, а себестоимость посчитается сама.</p>
-      <form id="imf" novalidate>
-        <h2>О накладной</h2>
-        <div class="card">
-          <div class="row">
-            <label class="f"><span>Номер накладной</span><input id="invoice" maxlength="60" autocomplete="off" placeholder="не обязательно"></label>
-            <label class="f"><span>Дата покупки</span><input id="idate" type="date" value="${todayStr()}" max="${todayStr()}"></label>
-          </div>
-          <label class="f" style="margin-bottom:0"><span>Поставщик</span><input id="isup" maxlength="120" autocomplete="off" placeholder="не обязательно"></label>
-        </div>
-        <h2>Деньги</h2>
-        <div class="card">
-          <div class="row">
-            <label class="f"><span>В какой валюте закупка</span><select id="icur">${currencyOptions(cur0)}</select></label>
-            <label class="f" id="irbox"><span>Курс: сколько ${esc(base())} за 1 <span id="icn">${esc(cur0)}</span></span><input id="irate" inputmode="decimal" value="${rateFor(cur0) || ''}" placeholder="например 1811"></label>
-          </div>
-          <label class="f" style="margin-bottom:0"><span>Доставка и другие расходы на всю партию, ${esc(base())}</span>
-            <input id="iexp" inputmode="decimal" placeholder="0">
-            <small>Всё, что вы заплатили сверх цены товара. Если доставка была в долларах, умножьте на курс: например 198 × 12 000 = 2 376 000. Расходы приложение распределит по товарам само.</small></label>
-        </div>
-        <h2>Товары</h2>
-        <div id="ilines"></div>
-        <button type="button" class="btn" id="addline">+ Добавить товар</button>
-        <div class="calc" id="isum" style="margin-top:12px"></div>
+      <p class="muted" style="margin:0 4px 6px">Вносите товары, которые уже есть или только пришли. Для каждого: название, сколько штук и сколько стоит одна штука вам.</p>
+      <form id="qf" novalidate>
+        <label class="f" style="margin-top:12px"><span>Когда пришло</span><input id="qdate" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+        <div id="qlines"></div>
+        <button type="button" class="btn" id="qadd">+ Ещё товар</button>
+        <div class="calc" id="qsum" style="margin-top:12px"></div>
         <details class="card" style="margin-bottom:14px">
-          <summary style="cursor:pointer;font-weight:600">Или вставить готовую таблицу</summary>
+          <summary style="cursor:pointer;font-weight:600">Вставить готовую таблицу</summary>
           <div style="margin-top:12px">
-            <textarea id="itext" rows="6" spellcheck="false" placeholder="Название;Количество;Цена;Категория;Описание"></textarea>
-            <small class="muted">Первая строка: заголовки. Обязательные: Название, Количество, Цена. Можно вставить из Excel.</small>
-            <div class="row" style="margin-top:10px">
-              <label class="btn small" style="cursor:pointer">Выбрать файл<input type="file" id="ifile" accept=".csv,text/csv,text/plain" hidden></label>
-              <button type="button" class="btn small" id="fill">Разложить по строкам</button>
-            </div>
+            <textarea id="qtext" rows="6" spellcheck="false" placeholder="Название;Количество;Себестоимость;Цена продажи"></textarea>
+            <small class="muted">Первая строка: заголовки. Нужны: Название, Количество, Себестоимость (за 1 шт., в ${esc(base())}). Можно вставить из Excel.</small>
+            <button type="button" class="btn small" id="qfill" style="margin-top:10px">Разложить по строкам</button>
           </div>
         </details>
-        <datalist id="icats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-        <button class="btn primary" type="submit">Дальше: проверить</button>
-      </form>
-      <div id="ipreview"></div>`;
-
-    const curCode = () => $('#icur').value;
-    const updSum = () => {
-      const sumC = lines.reduce((s, l) => s + (num(l.qty) || 0) * (num(l.price) || 0), 0);
-      const rate = curCode() === base() ? 1 : num($('#irate').value);
-      const exp = num($('#iexp').value) || 0;
-      const goods = sumC * (rate || 0);
-      $('#isum').innerHTML = `Сумма товаров по накладной: <b>${fmt(sumC)} ${esc(curCode())}</b>
-        <div class="muted">Сверьте с итогом на бумаге.</div>` +
-        (rate > 0 ? `<div class="muted">В ${esc(base())}: товары ${money(goods)} + расходы ${money(exp)} = <b style="color:var(--text)">${money(goods + exp)}</b></div>` : '');
+        <button class="btn primary" type="submit">Записать на склад</button>
+      </form>`;
+    const total = () => {
+      const used = lines.filter((l) => String(l.name).trim());
+      const units = used.reduce((s, l) => s + (num(l.qty) || 0), 0);
+      const sum = used.reduce((s, l) => s + (num(l.qty) || 0) * (num(l.cost) || 0), 0);
+      $('#qsum').innerHTML = `Товаров: <b>${used.length}</b> · штук: <b>${fmt(units, 0)}</b><div class="muted">На сумму по себестоимости: ${money(sum)}</div>`;
     };
-    const drawLines = () => {
-      const cc = esc(curCode());
-      $('#ilines').innerHTML = lines.map((l, i) => `
+    const draw = () => {
+      $('#qlines').innerHTML = lines.map((l, i) => `
         <div class="card" style="margin-bottom:10px">
           <div style="display:flex;gap:6px;align-items:flex-start">
-            <label class="f" style="flex:1;margin-bottom:10px"><span>Товар ${i + 1}</span>
-              <input data-k="name" data-i="${i}" value="${esc(l.name)}" placeholder="Например: Полотенце 40×40" autocomplete="off"></label>
-            ${lines.length > 1 ? `<button type="button" class="icon-btn" data-rm="${i}" aria-label="Убрать товар" style="margin-top:20px;color:var(--muted)">✕</button>` : ''}
+            <label class="f" style="flex:1;margin-bottom:10px"><span>Товар ${i + 1}</span><input data-k="name" data-i="${i}" value="${esc(l.name)}" placeholder="Например: Полотенце 40×40" autocomplete="off"></label>
+            ${lines.length > 1 ? `<button type="button" class="icon-btn" data-rm="${i}" aria-label="Убрать" style="margin-top:20px;color:var(--muted)">✕</button>` : ''}
           </div>
           <div class="row">
             <label class="f"><span>Сколько, шт</span><input data-k="qty" data-i="${i}" inputmode="numeric" value="${esc(l.qty)}"></label>
-            <label class="f"><span>Цена за 1 шт, ${cc}</span><input data-k="price" data-i="${i}" inputmode="decimal" value="${esc(l.price)}"></label>
+            <label class="f"><span>Себестоимость 1 шт., ${esc(base())}</span><input data-k="cost" data-i="${i}" inputmode="decimal" value="${esc(l.cost)}"></label>
           </div>
-          <div class="row">
-            <label class="f" style="margin-bottom:0"><span>Категория</span><input data-k="category" data-i="${i}" list="icats" value="${esc(l.category)}" autocomplete="off" placeholder="не обязательно"></label>
-            <label class="f" style="margin-bottom:0"><span>Цена продажи, ${esc(base())}</span><input data-k="sale_price" data-i="${i}" inputmode="decimal" value="${esc(l.sale_price)}" placeholder="не обязательно"></label>
-          </div>
+          <label class="f" style="margin-bottom:0"><span>Цена продажи, ${esc(base())}</span><input data-k="sale_price" data-i="${i}" inputmode="decimal" value="${esc(l.sale_price)}" placeholder="не обязательно"></label>
         </div>`).join('');
-      updSum();
+      total();
     };
-    $('#ilines').addEventListener('input', (e) => {
-      const t = e.target; if (!t.dataset.k) return;
-      lines[Number(t.dataset.i)][t.dataset.k] = t.value; updSum();
-    });
-    $('#ilines').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-rm]'); if (!b) return;
-      lines.splice(Number(b.dataset.rm), 1); drawLines();
-    });
-    $('#addline').addEventListener('click', () => {
-      lines.push({ name: '', qty: '', price: '', category: '', sale_price: '' }); drawLines();
-      const all = $$('#ilines [data-k=name]'); all[all.length - 1].focus();
-    });
-    const syncCur = () => { $('#irbox').hidden = curCode() === base(); $('#icn').textContent = curCode(); };
-    $('#icur').addEventListener('change', () => { $('#irate').value = rateFor(curCode()) || ''; syncCur(); drawLines(); });
-    $('#irate').addEventListener('input', updSum);
-    $('#iexp').addEventListener('input', updSum);
-    $('#ifile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('#itext').value = await f.text(); });
-    $('#fill').addEventListener('click', () => {
+    $('#qlines').addEventListener('input', (e) => { const t = e.target; if (!t.dataset.k) return; lines[Number(t.dataset.i)][t.dataset.k] = t.value; total(); });
+    $('#qlines').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; lines.splice(Number(b.dataset.rm), 1); draw(); });
+    $('#qadd').addEventListener('click', () => { lines.push(blank()); draw(); const all = $$('#qlines [data-k=name]'); all[all.length - 1].focus(); });
+    $('#qfill').addEventListener('click', () => {
       try {
-        const items = tableToItems(parseDelimited($('#itext').value));
-        if (lines.some((l) => l.name || l.qty || l.price) && !confirm('Заменить товары в списке товарами из таблицы?')) return;
+        const items = tableToItems(parseDelimited($('#qtext').value));
+        if (lines.some((l) => l.name || l.qty || l.cost) && !confirm('Заменить товары в списке товарами из таблицы?')) return;
         lines.length = 0;
-        items.forEach((it) => lines.push({ ...it, qty: it.qty === '' ? '' : String(it.qty), price: it.price === '' ? '' : String(it.price), sale_price: it.sale_price ? String(it.sale_price) : '' }));
-        drawLines(); toast(`Строк в списке: ${lines.length}`);
-        $('#ilines').scrollIntoView({ behavior: 'smooth' });
+        items.forEach((it) => lines.push({ name: it.name, qty: it.qty === '' ? '' : String(it.qty), cost: it.price === '' ? '' : String(it.price),
+          sale_price: it.sale_price ? String(it.sale_price) : '', category: it.category, description: it.description, code: it.code, supplier: it.supplier }));
+        draw(); toast(`Строк в списке: ${lines.length}`);
+        $('#qlines').scrollIntoView({ behavior: 'smooth' });
       } catch (err) { toast(err.message, true); }
     });
-    syncCur(); drawLines();
+    draw();
 
-    const buildBody = () => {
-      const used = lines.filter((l) => String(l.name).trim() || String(l.qty).trim() || String(l.price).trim());
-      if (!used.length) throw new Error('Добавьте хотя бы один товар');
-      const cur = curCode();
-      const rate = cur === base() ? 1 : num($('#irate').value);
-      if (!(rate > 0)) throw new Error(`Укажите курс: сколько ${base()} за 1 ${cur}`);
-      const items = used.map((l, i) => {
-        if (!String(l.name).trim()) throw new Error(`Товар ${i + 1}: впишите название`);
-        const q = num(l.qty);
-        if (!(q > 0) || !Number.isInteger(q)) throw new Error(`«${l.name}»: укажите количество (целое число)`);
-        const p = num(l.price);
-        if (Number.isNaN(p) || p < 0) throw new Error(`«${l.name}»: цена указана неверно`);
-        const sp = num(l.sale_price);
-        if (Number.isNaN(sp) || sp < 0) throw new Error(`«${l.name}»: цена продажи указана неверно`);
-        return { name: l.name, qty: q, price: p, sale_price: sp, category: l.category || '', description: l.description || '', code: l.code || '', supplier: l.supplier || '' };
-      });
-      const exp = num($('#iexp').value);
-      if (Number.isNaN(exp) || exp < 0) throw new Error('Расходы указаны неверно');
-      const d = $('#idate').value;
-      return {
-        invoice: $('#invoice').value, supplier: $('#isup').value, currency: cur, rate, expenses: exp,
-        occurred_at: d && d !== todayStr() ? new Date(d + 'T12:00:00').toISOString() : undefined, items,
-      };
-    };
-    $('#imf').addEventListener('submit', (e) => {
+    $('#qf').addEventListener('submit', (e) => {
       e.preventDefault();
-      run($('#imf button[type=submit]'), async () => {
-        const body = buildBody();
-        const p = await api('/import', { method: 'POST', body: { ...body, dry_run: true } });
-        $('#ipreview').innerHTML = `
-          <h2>Проверьте перед записью</h2>
-          ${p.lines.map((l) => `<div class="card" style="margin-bottom:8px">
-            <div class="name" style="white-space:normal">${l.n}. ${esc(l.name)}</div>
-            <div class="sub" style="white-space:normal">${fmt(l.qty, 0)} шт × ${fmt(l.price)} ${esc(p.currency)}${l.share ? ` + доставка ${money(l.share)}` : ''}${l.existing ? ' · добавится к существующему товару' : ''}</div>
-            <div style="margin-top:4px">Себестоимость за 1 шт.: <b class="num">${money(l.unit_cost)}</b> <span class="muted">(всего ${money(l.total_cost)})</span></div></div>`).join('')}
-          <div class="calc">Итого себестоимость партии: <b>${money(p.total_cost)}</b>
-            <div class="muted">Курс ${fmt(p.rate, 4)}, расходы ${money(p.expenses)}</div></div>
-          <button class="btn primary" id="doimport">Записать на склад (${p.lines.length} поз.)</button>`;
-        $('#doimport').addEventListener('click', () => run($('#doimport'), async () => {
-          let r;
-          try { r = await api('/import', { method: 'POST', body }); }
-          catch (err) {
-            if (!/уже импортирована/.test(err.message) || !confirm(err.message + '\n\nЗаписать всё равно?')) throw err;
-            r = await api('/import', { method: 'POST', body: { ...body, force: true } });
-          }
-          toast(`Записано товаров: ${r.products}`);
-          location.hash = '#/products';
-        }));
-        $('#ipreview').scrollIntoView({ behavior: 'smooth' });
+      const used = lines.filter((l) => String(l.name).trim() || String(l.qty).trim() || String(l.cost).trim());
+      if (!used.length) { toast('Добавьте хотя бы один товар', true); return; }
+      let items;
+      try {
+        items = used.map((l, i) => {
+          if (!String(l.name).trim()) throw new Error(`Товар ${i + 1}: впишите название`);
+          const q = num(l.qty);
+          if (!(q > 0) || !Number.isInteger(q)) throw new Error(`«${l.name}»: укажите количество (целое число)`);
+          const c = num(l.cost), sp = num(l.sale_price);
+          if (Number.isNaN(c) || c < 0) throw new Error(`«${l.name}»: себестоимость указана неверно`);
+          if (Number.isNaN(sp) || sp < 0) throw new Error(`«${l.name}»: цена продажи указана неверно`);
+          return { name: l.name, qty: q, price: c, sale_price: sp, category: l.category || '', description: l.description || '', code: l.code || '', supplier: l.supplier || '' };
+        });
+      } catch (err) { toast(err.message, true); return; }
+      const d = $('#qdate').value;
+      const body = { currency: base(), rate: 1, expenses: 0, items, occurred_at: d && d !== todayStr() ? new Date(d + 'T12:00:00').toISOString() : undefined };
+      run($('#qf button[type=submit]'), async () => {
+        const r = await api('/import', { method: 'POST', body });
+        toast(`Записано товаров: ${r.products}`);
+        location.hash = '#/products';
       });
     });
   }
