@@ -217,3 +217,11 @@ tbody th { font-weight: 500; position: sticky; left: 0; background: var(--card);
 .auth-foot { display: flex; justify-content: center; margin-top: 14px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* Valyuta: ko'rsatish almashtirgichi va summa maydoni (so'm | $) */
+.head-r { display: flex; align-items: center; gap: 8px; } .cur-sw { flex: none; } .cur-sw button { min-width: 44px; padding: 0 10px; }
+.cur-wrap { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; flex: 1; min-width: 0; }
+.cur-wrap input:not([type=hidden]) { flex: 1 1 90px; min-width: 0; } .cur-wrap input[hidden] { display: none; }
+.cur-seg { flex: none; } .cur-seg button { min-width: 40px; padding: 0 8px; }
+.cur-eq { flex: 1 0 100%; text-align: right; color: var(--muted); font-size: 13px; } .cur-eq:empty { display: none; }
+.hint.warn { color: var(--orange); }

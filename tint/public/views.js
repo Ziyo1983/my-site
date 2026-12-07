@@ -3,7 +3,7 @@
 (function (T) {
   const { t, esc, icon } = T;
   const C = T.core;
-  const { S, api, fail, $, $$, setView, stale, rangeBar, qs, autoGroup, chartRow, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner } = C;
+  const { S, api, fail, $, $$, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner } = C;
   const actions = {}; const forms = {};
   T.actions = actions; T.forms = forms;
 
@@ -28,7 +28,7 @@
       stat({ icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
     ].join('');
     const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
-    setView(seq, `${pageHead(t('nav.home'), '', t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
+    setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
       <section class="stats">${cards}</section>
       <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
       <div class="grid2"><section class="card"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: t('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
@@ -40,7 +40,7 @@
     const [sum, jobs, ser] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`)]);
     const card = (title, x, hero) => `<article class="stat big ${hero ? 'hero green' : 'blue'}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></article>`;
     const rows = ser.series.map((r) => chartRow(r, 'day'));
-    setView(seq, `${pageHead(t('nav.home'), '', t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
+    setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
       <section class="stats two">${card(t('m.today'), sum.today, true)}${card(t('m.month'), sum.month, false)}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
       <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
@@ -61,7 +61,7 @@
   }
 
   async function vJobs(seq) {
-    const right = `<a class="btn tint sm" href="#/add">${icon('plus')} ${esc(t('add.short'))}</a>`;
+    const right = `<div class="head-r">${curSwitch()}<a class="btn tint sm" href="#/add">${icon('plus')} ${esc(t('add.short'))}</a></div>`;
     const masterSel = isOwner() ? `<select data-act="job-master" aria-label="${esc(t('f.master_id'))}"><option value="">${esc(t('all_masters'))}</option>${opts(S.meta.masters.map((m) => ({ id: m.id, name: m.full_name })), S.jobMaster)}</select>` : '';
     setView(seq, `${pageHead(t('nav.jobs'), right)}${rangeBar()}
       <div class="searchbar">${icon('search')}<input type="search" id="job-q" placeholder="${esc(t('search.ph'))}" value="${esc(S.jobQ)}" autocomplete="off">${masterSel}</div>
@@ -153,8 +153,8 @@
             <div class="win-fields" hidden><input name="win_${k}_w" inputmode="decimal" placeholder="${esc(t('win.ph_w'))}" aria-label="${esc(t('win.ph_w'))}"><i>×</i><input name="win_${k}_h" inputmode="decimal" placeholder="${esc(t('win.ph_h'))}" aria-label="${esc(t('win.ph_h'))}"><input name="win_${k}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
         </section>
         <div class="group">
-          ${frow(t('f.revenue'), `<input name="revenue" inputmode="numeric" data-money required placeholder="0">`)}
-          ${frow(t('f.other_expenses'), `<input name="other_expenses" inputmode="numeric" data-money placeholder="0">`)}
+          ${frow(t('f.revenue'), T.curField('revenue', { required: true }))}
+          ${frow(t('f.other_expenses'), T.curField('other_expenses'))}
           <label class="frow area"><span>${esc(t('f.note'))}</span><textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('add.note_ph'))}"></textarea></label>
         </div>
         <section class="card preview" id="preview" aria-live="polite"><p class="muted">${esc(t('add.preview_empty'))}</p></section>
@@ -164,8 +164,8 @@
 
   const jobPayload = (d) => ({
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '-', plate: d.plate || '',
-    tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.parseMoney(d.revenue),
-    other_expenses: Number.isNaN(T.parseMoney(d.other_expenses)) ? 0 : T.parseMoney(d.other_expenses), note: d.note || '',
+    tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
+    other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: WIN_KEYS.filter((k) => d['win_' + k] === 'on').map((k) => {
       const n = (x) => { const v = T.parseDec(x); return Number.isNaN(v) ? null : v; };
       return { key: k, w_cm: n(d[`win_${k}_w`]), h_cm: n(d[`win_${k}_h`]), vlt: n(d[`win_${k}_vlt`]) };

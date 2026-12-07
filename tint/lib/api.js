@@ -84,6 +84,7 @@ const m = (mm) => mm / 1000;
 function filmOwner(f) {
   return {
     id: f.id, name: f.name, kind: f.kind, width_mm: f.width_mm, roll_length_m: m(f.roll_length_mm), roll_price: f.roll_price,
+    roll_price_usd: f.roll_price_usd_cents === null || f.roll_price_usd_cents === undefined ? null : f.roll_price_usd_cents / 100,
     cost_per_m: Math.round(f.cost_per_m * 100) / 100, stock_m: m(f.stock_mm), rolls_equiv: Math.round((f.stock_mm / f.roll_length_mm) * 100) / 100,
     stock_value: Math.round((f.stock_mm / 1000) * f.cost_per_m), low_stock_m: m(f.low_stock_mm),
     low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0, active: !!f.active,
@@ -200,9 +201,9 @@ function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
 
 /* ---------- Excel matnlari ---------- */
 const XL = {
-  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', win: { windshield: 'Лобовое', front_left: 'Переднее левое', front_right: 'Переднее правое', rear_left: 'Заднее левое', rear_right: 'Заднее правое', rear_window: 'Заднее стекло', sunroof: 'Люк / крыша', other: 'Другое' }, windows: 'Окна', cm: 'см', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
-  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', win: { windshield: 'Old oyna', front_left: "Old chap", front_right: "Old o'ng", rear_left: 'Orqa chap', rear_right: "Orqa o'ng", rear_window: 'Orqa oyna', sunroof: 'Lyuk / tom', other: 'Boshqa' }, windows: 'Oynalar', cm: 'sm', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
-  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', win: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' }, windows: 'Windows', cm: 'cm', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
+  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', rate: 'Курс, сум за $1', totalUsd: 'Итого в $ (по текущему курсу)', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', win: { windshield: 'Лобовое', front_left: 'Переднее левое', front_right: 'Переднее правое', rear_left: 'Заднее левое', rear_right: 'Заднее правое', rear_window: 'Заднее стекло', sunroof: 'Люк / крыша', other: 'Другое' }, windows: 'Окна', cm: 'см', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
+  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', rate: "Kurs, 1 $ = so'm", totalUsd: 'Jami $ da (joriy kurs bo\'yicha)', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', win: { windshield: 'Old oyna', front_left: "Old chap", front_right: "Old o'ng", rear_left: 'Orqa chap', rear_right: "Orqa o'ng", rear_window: 'Orqa oyna', sunroof: 'Lyuk / tom', other: 'Boshqa' }, windows: 'Oynalar', cm: 'sm', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
+  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', rate: 'Rate, UZS per $1', totalUsd: 'Total in $ (at current rate)', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', win: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' }, windows: 'Windows', cm: 'cm', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
 };
 
 function exportXlsx(ctx) {
@@ -230,6 +231,9 @@ function reportFile(db, user, from, to, group = 'day') {
     sumRows.push([r.period, ...vals.map((v) => ({ v, s: 2 }))]);
   }
   sumRows.push([{ v: L.total, s: 5 }, ...tot.map((v) => ({ v, s: 4 }))]);
+  // Dollar: hisob so'mda; bu qator faqat ma'lumot uchun (joriy kurs bo'yicha)
+  const rate = usdRate(db);
+  sumRows.push([], [{ v: L.rate, s: 5 }, { v: rate, s: 3 }], [{ v: L.totalUsd, s: 5 }, '', ...tot.slice(1).map((v) => ({ v: Math.round((v / rate) * 100) / 100, s: 3 }))]);
 
   const jobs = db.prepare(`${JOB_SELECT} WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''} ORDER BY j.work_date, j.id LIMIT 50000`)
     .all(...(masterId ? [from, to, masterId] : [from, to]));
@@ -347,7 +351,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    today: today(db), currency: 'UZS', cars,
+    today: today(db), currency: 'UZS', ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -451,27 +455,45 @@ route('GET', '/api/export', exportXlsx);
 const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
 route('GET', '/api/films', { owner: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
 
-function filmInput(b) {
+/* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */
+const usdRate = (db) => Number(getSetting(db, 'usd_rate')) || 12100;
+const rateDto = (db) => ({ usd_rate: usdRate(db), usd_rate_at: getSetting(db, 'usd_rate_at') || '', usd_rate_src: getSetting(db, 'usd_rate_src') || 'default' });
+const parseRate = (v) => { const r = Math.round(num(v, 'usd_rate', { min: 1000, max: 100000 }) * 100) / 100; return r; };
+// Narx: yo'q bo'lsa so'mda (roll_price), $ berilsa — joriy kurs bo'yicha so'mga o'tkaziladi
+function priceFrom(b, rate, fallbackSom) {
+  const raw = b.roll_price_usd;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const cents = Math.round(num(raw, 'roll_price_usd', { min: 0, max: 1e7 }) * 100);
+    const som = Math.round((cents / 100) * rate);
+    if (som > F.MAX_MONEY) throw bad('roll_price_usd');
+    return { roll_price: som, usd_cents: cents };
+  }
+  return { roll_price: num(b.roll_price ?? fallbackSom, 'roll_price', { int: true, min: 0, max: F.MAX_MONEY }), usd_cents: null };
+}
+
+function filmInput(b, rate) {
+  const price = priceFrom(b, rate, undefined);
   return {
     name: text(b.name, 'name', { min: 1, max: 80 }), kind: text(b.kind, 'kind', { max: 40 }),
     width_mm: num(b.width_mm, 'width_mm', { int: true, min: 1, max: 5000 }),
     roll_length_mm: Math.round(num(b.roll_length_m, 'roll_length_m', { min: 0.1, max: 1000 }) * 1000),
-    roll_price: num(b.roll_price, 'roll_price', { int: true, min: 0, max: F.MAX_MONEY }),
+    roll_price: price.roll_price, usd_cents: price.usd_cents,
     low_stock_mm: Math.round(num(b.low_stock_m ?? 10, 'low_stock_m', { min: 0, max: 100000 }) * 1000),
   };
 }
 
 route('POST', '/api/films', { owner: true }, (ctx) => {
-  const f = filmInput(ctx.body);
+  const rate = usdRate(ctx.db);
+  const f = filmInput(ctx.body, rate);
   const rolls = num(ctx.body.rolls ?? 0, 'rolls', { int: true, min: 0, max: 100000 });
   const extraMm = Math.round(num(ctx.body.extra_m ?? 0, 'extra_m', { min: 0, max: 100000 }) * 1000);
   const stockMm = rolls * f.roll_length_mm + extraMm;
   const cpm = F.costPerMeter(f.roll_price, f.roll_length_mm);
   const id = tx(ctx.db, () => {
-    const fid = Number(ctx.db.prepare('INSERT INTO films(name,kind,width_mm,roll_length_mm,roll_price,cost_per_m,stock_mm,low_stock_mm,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, cpm, stockMm, f.low_stock_mm, now()).lastInsertRowid);
-    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'initial', ?, ?, ?, '', ?, ?)")
-      .run(fid, stockMm, rolls, Math.round((stockMm * f.roll_price) / f.roll_length_mm), ctx.user.id, now());
+    const fid = Number(ctx.db.prepare('INSERT INTO films(name,kind,width_mm,roll_length_mm,roll_price,roll_price_usd_cents,cost_per_m,stock_mm,low_stock_mm,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, f.usd_cents, cpm, stockMm, f.low_stock_mm, now()).lastInsertRowid);
+    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at,usd_cents,rate) VALUES(?, 'initial', ?, ?, ?, '', ?, ?, ?, ?)")
+      .run(fid, stockMm, rolls, Math.round((stockMm * f.roll_price) / f.roll_length_mm), ctx.user.id, now(), f.usd_cents, f.usd_cents === null ? null : rate);
     audit(ctx, 'film_create', 'film', fid, { ...f, rolls, extra_m: extraMm / 1000 });
     return fid;
   });
@@ -481,13 +503,17 @@ route('POST', '/api/films', { owner: true }, (ctx) => {
 route('PATCH', '/api/films/:id', { owner: true }, (ctx) => {
   const old = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(Number(ctx.params.id));
   if (!old) throw new HttpError(404, 'not_found');
-  const f = filmInput({ ...{ name: old.name, kind: old.kind, width_mm: old.width_mm, roll_length_m: old.roll_length_mm / 1000, roll_price: old.roll_price, low_stock_m: old.low_stock_mm / 1000 }, ...ctx.body });
+  const rate = usdRate(ctx.db);
+  const f = filmInput({ ...{ name: old.name, kind: old.kind, width_mm: old.width_mm, roll_length_m: old.roll_length_mm / 1000, roll_price: old.roll_price, low_stock_m: old.low_stock_mm / 1000 }, ...ctx.body }, rate);
+  // $ qiymati o'zgarmagan bo'lsa (faqat boshqa maydon tahrirlangan) — kurs o'zgargani uchun tannarxni qayta hisoblamaymiz
+  if (f.usd_cents !== null && f.usd_cents === old.roll_price_usd_cents) f.roll_price = old.roll_price;
+  const usdKeep = f.usd_cents !== null ? f.usd_cents : (f.roll_price === old.roll_price ? old.roll_price_usd_cents : null);
   const active = ctx.body.active === undefined ? old.active : (ctx.body.active ? 1 : 0);
   // Narx yoki uzunlik o'zgarsa — 1 m tannarxi yangidan hisoblanadi (faqat kelgusi ishlarga ta'sir qiladi)
   const priceChanged = f.roll_price !== old.roll_price || f.roll_length_mm !== old.roll_length_mm;
   const cpm = priceChanged ? F.costPerMeter(f.roll_price, f.roll_length_mm) : old.cost_per_m;
-  ctx.db.prepare('UPDATE films SET name=?,kind=?,width_mm=?,roll_length_mm=?,roll_price=?,cost_per_m=?,low_stock_mm=?,active=? WHERE id=?')
-    .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, cpm, f.low_stock_mm, active, old.id);
+  ctx.db.prepare('UPDATE films SET name=?,kind=?,width_mm=?,roll_length_mm=?,roll_price=?,roll_price_usd_cents=?,cost_per_m=?,low_stock_mm=?,active=? WHERE id=?')
+    .run(f.name, f.kind, f.width_mm, f.roll_length_mm, f.roll_price, usdKeep, cpm, f.low_stock_mm, active, old.id);
   audit(ctx, 'film_update', 'film', old.id, { before: { name: old.name, roll_price: old.roll_price, roll_length_m: old.roll_length_mm / 1000, cost_per_m: old.cost_per_m, active: old.active }, after: { ...f, cost_per_m: cpm, active } });
   return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(old.id)) };
 });
@@ -497,17 +523,18 @@ route('POST', '/api/films/:id/purchase', { owner: true }, (ctx) => {
   if (!film) throw new HttpError(404, 'not_found');
   const rolls = num(ctx.body.rolls ?? 0, 'rolls', { int: true, min: 0, max: 100000 });
   const extraMm = Math.round(num(ctx.body.extra_m ?? 0, 'extra_m', { min: 0, max: 100000 }) * 1000);
-  const price = num(ctx.body.roll_price ?? film.roll_price, 'roll_price', { int: true, min: 0, max: F.MAX_MONEY });
+  const rate = usdRate(ctx.db);
+  const pr = priceFrom(ctx.body, rate, film.roll_price); const price = pr.roll_price;
   const addedMm = rolls * film.roll_length_mm + extraMm;
   if (addedMm <= 0) throw bad('rolls');
   const value = (addedMm * price) / film.roll_length_mm;
   tx(ctx.db, () => {
     const cur = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id);
     const cpm = F.weightedCostPerMeter(cur.stock_mm, cur.cost_per_m, addedMm, value);
-    ctx.db.prepare('UPDATE films SET stock_mm = stock_mm + ?, cost_per_m=?, roll_price=? WHERE id=?').run(addedMm, cpm, price, film.id);
-    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'purchase', ?, ?, ?, '', ?, ?)")
-      .run(film.id, addedMm, rolls, Math.round(value), ctx.user.id, now());
-    audit(ctx, 'film_purchase', 'film', film.id, { rolls, extra_m: extraMm / 1000, roll_price: price, added_m: addedMm / 1000, new_cost_per_m: cpm });
+    ctx.db.prepare('UPDATE films SET stock_mm = stock_mm + ?, cost_per_m=?, roll_price=?, roll_price_usd_cents=? WHERE id=?').run(addedMm, cpm, price, pr.usd_cents, film.id);
+    ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at,usd_cents,rate) VALUES(?, 'purchase', ?, ?, ?, '', ?, ?, ?, ?)")
+      .run(film.id, addedMm, rolls, Math.round(value), ctx.user.id, now(), pr.usd_cents, pr.usd_cents === null ? null : rate);
+    audit(ctx, 'film_purchase', 'film', film.id, { rolls, extra_m: extraMm / 1000, roll_price: price, roll_price_usd: pr.usd_cents === null ? null : pr.usd_cents / 100, rate: pr.usd_cents === null ? null : rate, added_m: addedMm / 1000, new_cost_per_m: cpm });
   });
   return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)) };
 });
@@ -591,7 +618,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000,
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -607,7 +634,29 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const mm = Math.round(num(ctx.body.low_stock_m, 'low_stock_m', { min: 0, max: 100000 }) * 1000);
     setSetting(ctx.db, 'low_stock_mm', mm); ch.low_stock_m = { from: before.low_stock_m, to: mm / 1000 };
   }
+  if (ctx.body.usd_rate !== undefined) {
+    const r = parseRate(ctx.body.usd_rate);
+    if (r !== usdRate(ctx.db)) ch.usd_rate = { from: usdRate(ctx.db), to: r, src: 'manual' };
+    setSetting(ctx.db, 'usd_rate', r); setSetting(ctx.db, 'usd_rate_at', now()); setSetting(ctx.db, 'usd_rate_src', 'manual');
+  }
   audit(ctx, 'settings_update', 'settings', null, ch);
+  return settingsDto(ctx.db);
+});
+
+// Markaziy bank kursini serverning o'zi oladi (tashqi manzil — faqat egasi tugmani bosganda)
+const CBU_URL = () => process.env.CBU_URL || 'https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/';
+route('POST', '/api/settings/rate/fetch', { owner: true }, async (ctx) => {
+  let rate;
+  try {
+    const res = await fetch(CBU_URL(), { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const data = await res.json();
+    const row = Array.isArray(data) ? data.find((x) => x.Ccy === 'USD') || data[0] : data;
+    rate = parseRate(String(row.Rate).replace(',', '.'));
+  } catch { throw new HttpError(502, 'rate_fetch_failed'); }
+  const from = usdRate(ctx.db);
+  setSetting(ctx.db, 'usd_rate', rate); setSetting(ctx.db, 'usd_rate_at', now()); setSetting(ctx.db, 'usd_rate_src', 'cbu');
+  audit(ctx, 'settings_update', 'settings', null, { usd_rate: { from, to: rate, src: 'cbu' } });
   return settingsDto(ctx.db);
 });
 

@@ -2,7 +2,7 @@
 // Ekranlar (2-qism): ombor, hisobotlar, ustalar, sozlamalar, jurnal, profil + umumiy hodisalar.
 (function (T) {
   const { t, esc, icon } = T;
-  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, autoGroup, pageHead, kv, opts, fd, frow, sw, busy, isOwner } = C;
+  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, autoGroup, curSwitch, pageHead, kv, opts, fd, frow, sw, busy, isOwner } = C;
   const { actions, forms } = T;
   const closeBtn = (k = 'close') => `<button class="btn plain" data-act="sheet-close" type="button">${esc(t(k))}</button>`;
   const sheetHead = (title, k) => `<div class="sheet-head"><h2>${esc(title)}</h2>${closeBtn(k || 'cancel')}</div>`;
@@ -20,10 +20,13 @@
         <div class="bar"><i class="${tone}" style="width:${pct.toFixed(1)}%"></i></div></div>
         <div class="row-r"><b>${esc(T.meters(f.stock_m))}</b><small>${esc(t('film.rolls', { n: T.num(f.rolls_equiv, 1) }))}</small></div></button>`;
     };
-    setView(seq, `${pageHead(t('nav.stock'), `<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button>`)}
+    setView(seq, `${pageHead(t('nav.stock'), `<div class="head-r">${curSwitch()}<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button></div>`)}
       <section class="stats three">${[['stock', t('s.stock'), T.meters(tot), ''], ['stock', t('film.rolls_total'), T.num(rolls, 1), ''], ['coins', t('film.value'), T.money(val), '']].map(([i, l, v]) => `<article class="stat gray"><p class="stat-l">${esc(l)}</p><p class="stat-v">${esc(v)}</p></article>`).join('')}</section>
       ${films.length ? `<div class="list">${films.map(row).join('')}</div>` : `<div class="empty">${icon('stock')}<p>${esc(t('film.none'))}</p></div>`}`);
   }
+
+  // Plyonka narxi: $ da kiritilgan bo'lsa $ yuboriladi (server joriy kurs bo'yicha so'mga o'tkazadi va asl $ ni saqlaydi)
+  const priceBody = (d) => { const p = T.readMoney(d, 'roll_price'); return p.usd !== null ? { roll_price_usd: p.usd } : { roll_price: p.som }; };
 
   const filmForm = (f) => {
     const n = !f;
@@ -32,7 +35,7 @@
       ${frow(t('f.kind'), `<input name="kind" list="kinds" maxlength="40" value="${esc(f?.kind || '')}"><datalist id="kinds"><option value="Carbon"><option value="Ceramic"><option value="Nano-ceramic"><option value="Atermal"><option value="Dyed"><option value="Metallized"></datalist>`)}
       ${frow(t('f.width_cm'), `<input name="width_cm" inputmode="decimal" required value="${f ? f.width_mm / 10 : '152'}">`)}
       ${frow(t('f.roll_length_m'), `<input name="roll_length_m" inputmode="decimal" required value="${f ? f.roll_length_m : '30'}">`)}
-      ${frow(t('f.roll_price'), `<input name="roll_price" inputmode="numeric" data-money required value="${f ? T.fmtInput(f.roll_price) : ''}">`)}</div>
+      ${frow(t('f.roll_price'), T.curField('roll_price', { som: f ? f.roll_price : '', usd: f ? f.roll_price_usd : null, startUsd: !f || f.roll_price_usd !== null, required: true }))}</div>
       <p class="hint" id="film-calc"></p>
       <div class="group">${n ? frow(t('f.rolls'), `<input name="rolls" inputmode="numeric" value="0">`) + frow(t('f.extra_m'), `<input name="extra_m" inputmode="decimal" value="0">`) : ''}
       ${frow(t('f.low_stock_m'), `<input name="low_stock_m" inputmode="decimal" value="${f ? f.low_stock_m : (S.meta.default_low_stock_m ?? 10)}">`, t('film.low_hint'))}
@@ -42,11 +45,11 @@
   };
   function filmCalc(form) {
     const el = $('#film-calc', form); if (!el) return;
-    const d = fd(form); const p = T.parseMoney(d.roll_price), l = T.parseDec(d.roll_length_m), w = T.parseDec(d.width_cm);
+    const d = fd(form); const p = T.readMoney(d, 'roll_price').som, l = T.parseDec(d.roll_length_m), w = T.parseDec(d.width_cm);
     el.textContent = p >= 0 && l > 0 ? t('film.calc', { m: T.money(Math.round(p / l)), s: w > 0 ? T.money(Math.round(p / (l * (w / 100)))) : '—' }) : '';
   }
   document.addEventListener('input', (e) => { const f = e.target.closest('form[data-form="film"]'); if (f) filmCalc(f); });
-  actions['film-new'] = () => { const s = T.sheet(sheetHead(t('film.add')) + filmForm(null)); filmCalc($('form', s)); };
+  actions['film-new'] = () => { const s = T.sheet(sheetHead(t('film.add')) + filmForm(null)); filmCalc($('form', s)); $$('.cur-wrap', s).forEach(T.curFieldEq); };
 
   actions.film = async (el) => {
     const f = films.find((x) => x.id === +el.dataset.id); if (!f) return;
@@ -60,13 +63,14 @@
       $('#film-hist', s).innerHTML = h.length ? h.map((r) => `<div class="row static"><div class="row-main"><b>${esc(label(r))}</b><div class="row-sub">${esc(T.dateTime(r.created_at))}${r.who ? ' · ' + esc(r.who) : ''}</div></div><div class="row-r"><b class="${T.cls(r.delta_m)}">${r.delta_m > 0 ? '+' : ''}${esc(T.meters(r.delta_m))}</b></div></div>`).join('') : `<div class="empty small">${esc(t('empty.data'))}</div>`;
     } catch (e) { fail(e); }
   };
-  actions['film-edit'] = (el) => { const f = films.find((x) => x.id === +el.dataset.id); T.closeSheet(); const s = T.sheet(sheetHead(t('film.edit')) + filmForm(f)); filmCalc($('form', s)); };
+  actions['film-edit'] = (el) => { const f = films.find((x) => x.id === +el.dataset.id); T.closeSheet(); const s = T.sheet(sheetHead(t('film.edit')) + filmForm(f)); filmCalc($('form', s)); $$('.cur-wrap', s).forEach(T.curFieldEq); };
   actions['film-purchase'] = (el) => {
     const f = films.find((x) => x.id === +el.dataset.id); T.closeSheet();
-    T.sheet(sheetHead(t('film.purchase')) + `<form data-form="purchase" class="stack"><input type="hidden" name="id" value="${f.id}"><div class="group">
+    const ps = T.sheet(sheetHead(t('film.purchase')) + `<form data-form="purchase" class="stack"><input type="hidden" name="id" value="${f.id}"><div class="group">
       ${frow(t('f.rolls'), `<input name="rolls" inputmode="numeric" value="1" data-autofocus>`)}${frow(t('f.extra_m'), `<input name="extra_m" inputmode="decimal" value="0">`)}
-      ${frow(t('f.purchase_price'), `<input name="roll_price" inputmode="numeric" data-money value="${T.fmtInput(f.roll_price)}" required>`)}</div><p class="hint">${esc(t('film.purchase_hint'))}</p>
+      ${frow(t('f.purchase_price'), T.curField('roll_price', { som: f.roll_price, usd: f.roll_price_usd, startUsd: f.roll_price_usd !== null, required: true }))}</div><p class="hint">${esc(t('film.purchase_hint'))}</p>
       <button class="btn primary big" type="submit">${esc(t('film.purchase_do'))}</button></form>`);
+    $$('.cur-wrap', ps).forEach(T.curFieldEq);
   };
   actions['film-adjust'] = (el) => {
     const f = films.find((x) => x.id === +el.dataset.id); T.closeSheet();
@@ -78,7 +82,7 @@
   const filmDone = async (msg) => { await C.loadMeta(); T.closeSheet(); T.toast(msg); C.route(); };
   forms.film = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
-    const body = { name: d.name, kind: d.kind, width_mm: Math.round(T.parseDec(d.width_cm) * 10), roll_length_m: T.parseDec(d.roll_length_m), roll_price: T.parseMoney(d.roll_price), low_stock_m: T.parseDec(d.low_stock_m) };
+    const body = { name: d.name, kind: d.kind, width_mm: Math.round(T.parseDec(d.width_cm) * 10), roll_length_m: T.parseDec(d.roll_length_m), low_stock_m: T.parseDec(d.low_stock_m), ...priceBody(d) };
     try {
       if (d.id) { body.active = !!f.active.checked; await api('PATCH', `/films/${d.id}`, body); } else { body.rolls = Number(d.rolls || 0); body.extra_m = T.parseDec(d.extra_m || 0); await api('POST', '/films', body); }
       await filmDone(t('saved'));
@@ -86,7 +90,7 @@
   });
   forms.purchase = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
-    try { await api('POST', `/films/${d.id}/purchase`, { rolls: Number(d.rolls || 0), extra_m: T.parseDec(d.extra_m || 0), roll_price: T.parseMoney(d.roll_price) }); await filmDone(t('saved')); } catch (e) { fail(e); }
+    try { await api('POST', `/films/${d.id}/purchase`, { rolls: Number(d.rolls || 0), extra_m: T.parseDec(d.extra_m || 0), ...priceBody(d) }); await filmDone(t('saved')); } catch (e) { fail(e); }
   });
   forms.adjust = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
@@ -105,7 +109,7 @@
     const label = (p) => (g === 'month' ? T.month(p) : g === 'week' ? `${T.date(p)} – ${T.date(T.addDays(p, 6))}` : T.date(p));
     const cell = (k, v) => `<td class="${k === 'cars' ? '' : 'n '}${['net_profit', 'owner_share', 'master_share'].includes(k) ? T.cls(v) : ''}">${esc(k === 'cars' ? T.num(v) : T.money(v))}</td>`;
     const rows = r.series.filter((x) => x.cars !== 0 || x.revenue !== 0);
-    setView(seq, `${pageHead(t('nav.reports'), `<button class="btn tint sm" data-act="export">${icon('download')} ${esc(t('export'))}</button>`)}${rangeBar()}
+    setView(seq, `${pageHead(t('nav.reports'), `<div class="head-r">${curSwitch()}<button class="btn tint sm" data-act="export">${icon('download')} ${esc(t('export'))}</button></div>`)}${rangeBar()}
       <div class="seg" role="group">${['day', 'week', 'month'].map((x) => `<button data-act="group" data-v="${x}" class="${g === x ? 'on' : ''}">${esc(t('g.' + x))}</button>`).join('')}</div>
       <section class="card flush">${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('f.period'))}</th>${cols.map((k) => `<th class="${k === 'cars' ? '' : 'n'}">${esc(head(k))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((x) => `<tr><th>${esc(label(x.period))}</th>${cols.map((k) => cell(k, x[k])).join('')}</tr>`).join('')}</tbody>
@@ -161,10 +165,21 @@
 
   /* =================== SOZLAMALAR =================== */
   let settings = null;
+  const rateNote = (s) => (s.usd_rate_src === 'default' ? t('cur.src_default') : t(s.usd_rate_src === 'cbu' ? 'cur.src_cbu' : 'cur.src_manual', { d: T.date(String(s.usd_rate_at).slice(0, 10)) }));
+  forms.rate = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { usd_rate: T.parseDec(fd(f).usd_rate) }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
+  actions['rate-fetch'] = (el) => busy(el, async () => {
+    try { const r = await api('POST', '/settings/rate/fetch'); await C.loadMeta(); T.toast(t('cur.updated', { r: T.num(r.usd_rate, 2) })); C.route(); } catch (e) { fail(e); }
+  });
   async function vSettings(seq) {
     const [st, tg] = await Promise.all([api('GET', '/settings'), api('GET', '/telegram')]);
     settings = st; const s = settings;
     setView(seq, `${pageHead(t('nav.settings'))}
+      <form data-form="rate" class="card stack"><h2>${esc(t('cur.title'))}</h2><p class="hint">${esc(t('cur.hint'))}</p>
+        <div class="group">${frow(t('cur.rate'), `<input name="usd_rate" inputmode="decimal" value="${s.usd_rate}">`)}</div>
+        <p class="hint${s.usd_rate_src === 'default' ? ' warn' : ''}">${esc(rateNote(s))}</p>
+        <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
       <form data-form="split" class="card stack"><h2>${esc(t('set.split'))}</h2><p class="hint">${esc(t('set.split_hint'))}</p>
         <div class="split"><div class="split-bar"><i id="sp-owner" style="width:${s.owner_percent}%"></i></div><div class="split-lab"><span>${esc(t('s.owner'))} <b id="sp-o">${esc(T.num(s.owner_percent, 2))}%</b></span><span>${esc(t('s.master'))} <b id="sp-m">${esc(T.num(s.master_percent, 2))}%</b></span></div></div>
         <input type="range" name="range" min="0" max="100" step="1" value="${Math.round(s.master_percent)}" aria-label="${esc(t('f.master_percent'))}">
@@ -262,6 +277,9 @@
     try { const r = await api('POST', '/setup', { ...d, lang: T.lang }); await C.enter(r.user); } catch (e) { $('#auth-err').textContent = C.errMsg(e); }
   });
 
+  actions.cur = (el) => { T.setCur(el.dataset.v); C.route(); };
+  actions['cur-field'] = (el) => { const w = el.closest('.cur-wrap'); if (w) T.curFieldSwitch(w, el.dataset.v); };
+  document.addEventListener('input', (e) => { const w = e.target.closest?.('.cur-wrap'); if (w) T.curFieldEq(w); });
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
     const fn = actions[el.dataset.act]; if (fn) fn(el, e);

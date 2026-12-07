@@ -68,7 +68,7 @@
     if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
     renderShell(); route();
   }
-  const loadMeta = async () => { S.meta = await api('GET', '/meta'); };
+  const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; };
 
   /* ================= Kirish ekranlari ================= */
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
@@ -165,6 +165,8 @@
   });
 
   /* ================= Umumiy qismlar ================= */
+  // Ko'rsatish valyutasi: so'm | $ (hisob so'mda qoladi, faqat ko'rinish o'zgaradi)
+  const curSwitch = () => `<div class="seg small cur-sw" role="group" aria-label="${esc(t('cur.show'))}"><button data-act="cur" data-v="uzs" class="${T.cur === 'uzs' ? 'on' : ''}">${esc(t('cur'))}</button><button data-act="cur" data-v="usd" class="${T.cur === 'usd' ? 'on' : ''}">$</button></div>`;
   const pageHead = (title, right = '', eyebrow = '') => `<header class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1></div>${right}</header>`;
   const kv = (label, value, cls = '') => `<div class="kv ${cls}"><span>${label}</span><b>${value}</b></div>`;
   const stat = (o) => `<article class="stat ${o.tone || ''}"><div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}</article>`;
@@ -177,6 +179,6 @@
   async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
 
   // ====== quyidagi bo'limlar views.js ichida: ======
-  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell };
+  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell };
   T.boot = boot;
 })(window.TINT);

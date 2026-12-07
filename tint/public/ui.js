@@ -15,8 +15,52 @@ window.TINT = window.TINT || {};
   };
 
   /* ---------- Formatlash ---------- */
-  T.num = (n, d = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: d, minimumFractionDigits: 0 }).format(Math.abs(n) < 1e-9 ? 0 : n);
-  T.money = (n) => `${T.num(n)}\u00a0${T.t('cur')}`; // nbsp: valyuta raqamdan ajralib qolmasin
+  const numLoc = () => (T.lang === 'uz' ? 'ru-RU' : loc()); // o'zbekcha raqamlar: probel bilan guruhlash (1 815 000), vergul bilan kasr
+  T.num = (n, d = 0) => new Intl.NumberFormat(numLoc(), { maximumFractionDigits: d, minimumFractionDigits: 0 }).format(Math.abs(n) < 1e-9 ? 0 : n);
+  T.moneyUzs = (n) => `${T.num(n)}\u00a0${T.t('cur')}`; // nbsp: valyuta raqamdan ajralib qolmasin
+
+  /* ---------- Dollar: hisob so'mda, ko'rsatish va kiritish — ikkala valyutada ---------- */
+  T.rate = 12100; // serverdan (meta.usd_rate) yangilanadi
+  try { T.cur = localStorage.getItem('tint_cur') === 'usd' ? 'usd' : 'uzs'; } catch { T.cur = 'uzs'; }
+  T.setCur = (c) => { T.cur = c === 'usd' ? 'usd' : 'uzs'; try { localStorage.setItem('tint_cur', T.cur); } catch { /* private rejim */ } };
+  T.usd = (som) => { const v = som / T.rate; return new Intl.NumberFormat(numLoc(), { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: Math.abs(v) < 1000 ? 2 : 0, maximumFractionDigits: Math.abs(v) < 1000 ? 2 : 0 }).format(Math.abs(v) < 0.005 ? 0 : v).replace(/ /g, '\u00a0'); };
+  T.money = (n) => (T.cur === 'usd' ? T.usd(n) : T.moneyUzs(n));
+  T.compactMoney = (n) => (T.cur === 'usd' ? '$' + T.compact(n / T.rate) : T.compact(n));
+  // Boshqa valyutadagi qiymat (kiritish maydoni ostida "≈ ..." uchun)
+  T.eqText = (cur, d) => {
+    if (cur === 'usd') { const v = T.parseDec(d.usd); return Number.isNaN(v) ? '' : '≈ ' + T.moneyUzs(Math.round(v * T.rate)); }
+    const v = T.parseMoney(d.som); return Number.isNaN(v) ? '' : '≈ ' + T.usd(v);
+  };
+  /* Summa maydoni: [so'm | $] tugmasi bilan. Qiymat serverga so'mda (yoki $ da — plyonka narxi) ketadi. */
+  T.curField = (name, { som = '', usd = null, startUsd = false, required = false, placeholder = '0' } = {}) => {
+    const u = !!startUsd;
+    return `<span class="cur-wrap" data-cur="${u ? 'usd' : 'uzs'}">
+      <span class="seg small cur-seg"><button type="button" data-act="cur-field" data-v="uzs" class="${u ? '' : 'on'}">${esc(T.t('cur'))}</button><button type="button" data-act="cur-field" data-v="usd" class="${u ? 'on' : ''}">$</button></span>
+      <input name="${name}" inputmode="numeric" data-money data-cur-in="uzs" placeholder="${placeholder}" value="${som === '' || som === null ? '' : T.fmtInput(som)}" ${u ? 'hidden' : required ? 'required' : ''} ${required ? 'data-req="1"' : ''}>
+      <input name="${name}_usd" inputmode="decimal" data-cur-in="usd" placeholder="0.00" value="${u && usd !== null ? usd : ''}" ${u ? (required ? 'required' : '') : 'hidden'} ${required ? 'data-req="1"' : ''}>
+      <input type="hidden" name="${name}_cur" value="${u ? 'usd' : 'uzs'}">
+      <small class="cur-eq"></small></span>`;
+  };
+  // fd() natijasidan: { som: so'mdagi butun son yoki NaN, usd: $ yoki null }
+  T.readMoney = (d, name) => {
+    if (d[name + '_cur'] === 'usd') { const v = T.parseDec(d[name + '_usd']); return { som: Number.isNaN(v) ? NaN : Math.round(v * T.rate), usd: Number.isNaN(v) ? null : v }; }
+    return { som: T.parseMoney(d[name]), usd: null };
+  };
+  T.curFieldSwitch = (wrap, to) => {
+    const from = wrap.dataset.cur; if (from === to) return;
+    const som = wrap.querySelector('[data-cur-in=uzs]'), usd = wrap.querySelector('[data-cur-in=usd]'), hid = wrap.querySelector('input[type=hidden]');
+    if (to === 'usd') { const v = T.parseMoney(som.value); usd.value = Number.isNaN(v) ? '' : String(Math.round((v / T.rate) * 100) / 100); }
+    else { const v = T.parseDec(usd.value); som.value = Number.isNaN(v) ? '' : T.fmtInput(Math.round(v * T.rate)); }
+    wrap.dataset.cur = to; hid.value = to;
+    som.hidden = to === 'usd'; usd.hidden = to !== 'usd';
+    const req = som.dataset.req === '1'; som.required = req && to !== 'usd'; usd.required = req && to === 'usd';
+    wrap.querySelectorAll('.cur-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === to));
+    T.curFieldEq(wrap); (to === 'usd' ? usd : som).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  T.curFieldEq = (wrap) => {
+    const cur = wrap.dataset.cur; const som = wrap.querySelector('[data-cur-in=uzs]'), usd = wrap.querySelector('[data-cur-in=usd]');
+    wrap.querySelector('.cur-eq').textContent = T.eqText(cur, { som: som.value, usd: usd.value });
+  };
   T.meters = (n) => `${T.num(n, 2)}\u00a0${T.t('u.m')}`;
   T.compact = (n) => new Intl.NumberFormat(loc(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
   const utc = (s) => new Date(s + 'T00:00:00Z');
@@ -105,7 +149,7 @@ window.TINT = window.TINT || {};
     const y = (v) => Tp + (H - Tp - B) * (1 - (v - min) / (max - min));
     const iw = W - L - R, gw = iw / rows.length, bw = Math.max(2, Math.min(26, (gw * 0.72) / series.length));
     let g = '';
-    for (let v = min; v <= max + 1e-9; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid${v === 0 ? ' zero' : ''}"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${esc(T.compact(v))}</text>`;
+    for (let v = min; v <= max + 1e-9; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid${v === 0 ? ' zero' : ''}"/><text x="${L - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${esc(T.compactMoney(v))}</text>`;
     const every = Math.ceil(rows.length / 7);
     rows.forEach((r, i) => {
       const cx = L + gw * i + gw / 2;
@@ -134,7 +178,7 @@ window.TINT = window.TINT || {};
     const R = 52, C = 2 * Math.PI * R; let off = 0;
     const arcs = parts.map((p) => { const len = (p.value / total) * C; const a = `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${p.color}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 70 70)"/>`; off += len; return a; }).join('');
     const legend = parts.map((p) => `<li><i style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${esc(T.money(p.value))}</b><small>${Math.round((p.value / total) * 100)}%</small></li>`).join('');
-    return `<div class="donut"><svg viewBox="0 0 140 140" role="img"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--fill)" stroke-width="18"/>${arcs}<text x="70" y="66" text-anchor="middle" class="d-top">${esc(centerLabel)}</text><text x="70" y="84" text-anchor="middle" class="d-val">${esc(T.compact(total))}</text></svg><ul>${legend}</ul></div>`;
+    return `<div class="donut"><svg viewBox="0 0 140 140" role="img"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--fill)" stroke-width="18"/>${arcs}<text x="70" y="66" text-anchor="middle" class="d-top">${esc(centerLabel)}</text><text x="70" y="84" text-anchor="middle" class="d-val">${esc(T.compactMoney(total))}</text></svg><ul>${legend}</ul></div>`;
   };
 
   T.hbars = (items) => {
