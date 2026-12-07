@@ -1020,6 +1020,77 @@ route('POST', '/api/ai/invoice', async (c) => {
   try { return await readInvoice({ cfg, image: buf }); } catch (e) { throw aiHttpError(e); }
 }, { owner: true, raw: true });
 
+// --- Подсказки на главном экране (полоска со сменой текста) ---
+// Из ваших данных (остатки, продажи), общие советы и рыночные идеи. Продавцу: только остатки, свои продажи и советы по продаже.
+const { SELLER_TIPS, OWNER_TIPS, MARKET_IDEAS } = require('./tips');
+
+function getCustomTips() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'tips_custom'").get();
+  return row ? JSON.parse(row.value) : [];
+}
+
+function buildTips(user) {
+  const owner = isOwner(user);
+  const settings = getSettings(), cur = settings.base_currency;
+  const products = db.prepare(`${PRODUCT_SQL} WHERE p.deleted = 0 ORDER BY p.name COLLATE NOCASE`).all().map((p) => shapeProduct(p, settings));
+  const touched = new Set(db.prepare('SELECT DISTINCT product_id FROM movements').all().map((r) => r.product_id));
+  const list = (arr, withStock) => {
+    const shown = arr.slice(0, 3).map((p) => (withStock ? `${p.name} (${p.stock} шт)` : p.name)).join(', ');
+    return shown + (arr.length > 3 ? ` и ещё ${arr.length - 3}` : '');
+  };
+  const data = [];
+  const out = products.filter((p) => p.out && touched.has(p.id));
+  const low = products.filter((p) => p.low).sort((a, b) => a.stock - b.stock);
+  if (out.length) data.push({ kind: 'data', text: `❗ Нет в наличии: ${list(out, false)}.${owner ? ' Нужен новый заказ.' : ' Сообщите владельцу.'}` });
+  if (low.length) data.push({ kind: 'data', text: `⚠️ Заканчивается: ${list(low, true)}.${owner ? ' Пора заказывать.' : ' Сообщите владельцу.'}` });
+
+  const sinceDay = dayStartIso(0), since7 = new Date(Date.now() - 7 * 86400000).toISOString(), since30 = new Date(Date.now() - 30 * 86400000).toISOString();
+  const sales30 = db.prepare(`${MOVE_SQL} WHERE m.type = 'sale' AND m.occurred_at >= ? ORDER BY m.occurred_at DESC`).all(since30)
+    .filter((m) => owner || m.user_id === user.id);
+  const today = sales30.filter((m) => m.occurred_at >= sinceDay);
+  if (today.length) {
+    const units = today.reduce((sum, m) => sum - m.qty, 0), rev = today.reduce((sum, m) => sum - m.qty * m.unit_price, 0);
+    data.push({ kind: 'data', text: `${owner ? 'Сегодня продано' : 'Сегодня вы продали'} ${units} шт на ${money0(rev)} ${cur}.` });
+  }
+  if (owner) {
+    const profitBy = new Map();
+    for (const m of sales30) profitBy.set(m.product_name, (profitBy.get(m.product_name) || 0) - m.qty * (m.unit_price - m.unit_cost));
+    const best = [...profitBy.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (best && best[1] > 0) data.push({ kind: 'data', text: `Лучший по прибыли за 30 дней: ${best[0]} (+${money0(best[1])} ${cur}).` });
+    const below = sales30.find((m) => m.occurred_at >= since7 && m.unit_price < m.unit_cost - 0.5);
+    if (below) data.push({ kind: 'data', text: `⚠️ Продано ниже себестоимости за неделю: ${below.product_name} по ${money0(below.unit_price)} (себестоимость ${money0(below.unit_cost)} ${cur}). Проверьте цену.` });
+    const soldRecently = new Set(sales30.map((m) => m.product_id));
+    const hasOldReceipt = new Set(db.prepare("SELECT DISTINCT product_id FROM movements WHERE type = 'in' AND occurred_at < ?").all(since30).map((r) => r.product_id));
+    const stale = products.filter((p) => p.stock > 0 && hasOldReceipt.has(p.id) && !soldRecently.has(p.id));
+    if (stale.length) data.push({ kind: 'data', text: `Не продаются 30 дней: ${list(stale, false)}. В остатках ${money0(stale.reduce((sum, p) => sum + p.stock * p.cost, 0))} ${cur}.` });
+    const noPrice = products.filter((p) => p.stock > 0 && !(p.sale_price > 0));
+    if (noPrice.length) data.push({ kind: 'data', text: `У ${noPrice.length} ${noPrice.length === 1 ? 'товара' : 'товаров'} не указана цена продажи: ${list(noPrice, false)}.` });
+    const lowMargin = products.filter((p) => p.stock > 0 && p.sale_price > 0 && p.cost > 0 && (p.sale_price - p.cost) / p.sale_price < 0.2);
+    if (lowMargin.length) {
+      const p = lowMargin[0];
+      data.push({ kind: 'data', text: `Низкая маржа (меньше 20%): ${p.name} (${Math.round(((p.sale_price - p.cost) / p.sale_price) * 100)}%)${lowMargin.length > 1 ? ` и ещё ${lowMargin.length - 1}` : ''}.` });
+    }
+  }
+
+  const rot = (arr) => { const d = Math.floor(Date.now() / 86400000) % arr.length; return [...arr.slice(d), ...arr.slice(0, d)]; };
+  if (!owner) return [...data, ...rot(SELLER_TIPS).map((text) => ({ kind: 'tip', text }))];
+  const custom = getCustomTips().map((text) => ({ kind: 'custom', text }));
+  const lanes = [rot(OWNER_TIPS).map((text) => ({ kind: 'tip', text })), rot(MARKET_IDEAS).map((text) => ({ kind: 'idea', text })), rot(SELLER_TIPS).map((text) => ({ kind: 'tip', text }))];
+  const mixed = [];
+  for (let i = 0; mixed.length < 14 && lanes.some((l) => i < l.length); i++) for (const l of lanes) if (i < l.length && mixed.length < 14) mixed.push(l[i]);
+  return [...data, ...custom, ...mixed];
+}
+
+route('GET', '/api/tips', (c) => buildTips(c.user));
+route('GET', '/api/tips/custom', () => getCustomTips(), { owner: true });
+route('PUT', '/api/tips/custom', (c) => {
+  const arr = Array.isArray(c.body.tips) ? c.body.tips : [];
+  if (arr.length > 20) throw new HttpError(400, 'Не больше 20 своих подсказок');
+  const clean = arr.map((t) => str(t, 200, { name: 'Подсказка' })).filter(Boolean);
+  db.prepare("INSERT INTO settings(key, value) VALUES('tips_custom', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(clean));
+  return clean;
+}, { owner: true });
+
 // --- настройки ---
 route('GET', '/api/settings', () => getSettings());
 route('PUT', '/api/settings', (c) => saveSettings(c.body), { owner: true });

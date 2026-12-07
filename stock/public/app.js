@@ -180,6 +180,44 @@
   window.addEventListener('pagehide', () => { if (!locked) setActive(); });
   setInterval(() => { if (!document.hidden && !locked && state.user) setActive(); }, 20000);
 
+  /* ---------- полоска подсказок на главном экране ---------- */
+  const tipsOn = () => lsGet('tips') !== '0';
+  const TIP_KIND = { data: 'Из ваших данных', tip: 'Совет', idea: 'Идея', custom: 'Ваша заметка' };
+  let tickTimer = null;
+  function stopTicker() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
+  async function startTicker() {
+    stopTicker();
+    if (!$('#ticker') || !tipsOn()) return;
+    let tips;
+    try { tips = await api('/tips'); } catch { return; }
+    const el = $('#ticker');
+    if (!el || !tips.length) return;
+    el.hidden = false;
+    const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); // без анимации: меняется только по нажатию
+    const ms = Number(lsGet('tickMs')) || 7000;
+    const body = el.querySelector('.tk-body');
+    let i = 0;
+    const apply = () => {
+      const t = tips[i];
+      el.dataset.kind = t.kind;
+      el.querySelector('.tk-kind').textContent = TIP_KIND[t.kind] || 'Совет';
+      el.querySelector('.tk-text').textContent = t.text;
+      el.querySelector('.tk-count').textContent = `${i + 1}/${tips.length}`;
+      body.classList.remove('out');
+    };
+    const show = (n, animate) => {
+      i = (n + tips.length) % tips.length;
+      if (animate && !reduce) { body.classList.add('out'); setTimeout(() => { if ($('#ticker') === el) apply(); }, 350); } else apply();
+    };
+    const restart = () => {
+      stopTicker();
+      if (!reduce && tips.length > 1) tickTimer = setInterval(() => { if (!document.hidden && $('#ticker') === el) show(i + 1, true); else if ($('#ticker') !== el) stopTicker(); }, ms);
+    };
+    el.addEventListener('click', () => { show(i + 1, true); restart(); });
+    show(0, false);
+    restart();
+  }
+
   /* ---------- вход ---------- */
   function renderAuth(setup) {
     stopScan();
@@ -213,6 +251,7 @@
   /* ---------- роутер ---------- */
   async function route() {
     stopScan();
+    stopTicker();
     if (!state.user) return;
     const h = (location.hash || '#/').slice(1);
     const [pathPart, qs] = h.split('?');
@@ -249,6 +288,7 @@
     const mv = await api('/movements?limit=5');
     if (stale(id)) return;
     view().innerHTML = `
+      <div class="ticker" id="ticker" hidden aria-live="off"><div class="tk-body"><div class="tk-kind"></div><div class="tk-text"></div></div><div class="tk-count"></div></div>
       <div class="metric-hero" id="hero"><div class="mh-label">Продано</div><div class="mh-value">…</div></div>
       <div class="seg" id="seg"><button data-p="today">Сегодня</button><button data-p="week">Неделя</button><button data-p="month">Месяц</button></div>
       <h2>Заканчивается</h2><div id="low"></div>
@@ -265,6 +305,7 @@
     };
     $$('#seg button').forEach((b) => b.addEventListener('click', () => { period = b.dataset.p; state.period = period; mark(); load(); }));
     mark();
+    startTicker();
     await load();
   }
   const periodQuery = (p) => {
@@ -280,6 +321,7 @@
     const mv = await api('/movements?limit=5');
     if (stale(id)) return;
     view().innerHTML = `
+      <div class="ticker" id="ticker" hidden aria-live="off"><div class="tk-body"><div class="tk-kind"></div><div class="tk-text"></div></div><div class="tk-count"></div></div>
       <div class="metric-hero" id="hero"><div class="mh-label">Стоимость остатков</div><div class="mh-value">…</div></div>
       <div class="seg" id="seg">
         <button data-p="today">Сегодня</button><button data-p="week">Неделя</button><button data-p="month">Месяц</button>
@@ -314,6 +356,7 @@
     };
     $$('#seg button').forEach((b) => b.addEventListener('click', () => { period = b.dataset.p; state.period = period; mark(); load(); }));
     mark();
+    startTicker();
     await load();
   }
 
@@ -816,6 +859,8 @@
         <button class="btn" type="submit" style="margin-top:8px">Добавить продавца</button></form></div>` : ''}
       ${owner ? '<h2>Уведомления в Telegram</h2><div class="card" id="tgcard"></div>' : ''}
       ${owner ? '<h2>ИИ-помощник</h2><div class="card" id="aicard"></div>' : ''}
+      <h2>Подсказки на главном</h2>
+      <div class="card" id="tipscard"></div>
       <h2>Face ID</h2>
       <div class="card" id="fidcard"></div>
       <h2>Мой пароль</h2>
@@ -944,6 +989,20 @@
       });
     };
     drawAi();
+
+    const drawTipsCard = async () => {
+      const box = $('#tipscard'); if (!box) return;
+      let custom = [];
+      if (owner) { try { custom = await api('/tips/custom'); } catch { /* не страшно */ } }
+      box.innerHTML = `<label class="check"><input type="checkbox" id="tips_on" ${tipsOn() ? 'checked' : ''}> Показывать подсказки на главном экране</label>
+        <p class="muted" style="font-size:12px;margin:2px 0 ${owner ? 12 : 0}px">Короткие советы, идеи и сигналы из ваших данных. Это общие советы, а не финансовая консультация.</p>
+        ${owner ? `<label class="f"><span>Свои подсказки (по одной в строке)</span><textarea id="tips_custom" rows="4" maxlength="4000" placeholder="Например: позвонить поставщику в пятницу">${esc(custom.join('\n'))}</textarea></label>
+          <button class="btn small" id="tips_save" type="button">Сохранить свои подсказки</button>` : ''}`;
+      $('#tips_on').addEventListener('change', (e) => { lsSet('tips', e.target.checked ? '1' : '0'); toast('Сохранено'); });
+      const sv = $('#tips_save');
+      if (sv) sv.addEventListener('click', () => run(sv, async () => { await api('/tips/custom', { method: 'PUT', body: { tips: $('#tips_custom').value.split('\n') } }); toast('Сохранено'); }));
+    };
+    drawTipsCard();
 
     const drawUsers = (list) => {
       $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'продавец'}</div></div>
