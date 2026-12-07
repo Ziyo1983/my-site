@@ -84,5 +84,16 @@ const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fail++;
   { const oc = cookie; cookie = ''; await call('POST', '/api/login', { name: 'ali', password: 'ali12345' });
     r = await call('POST', '/api/import', { ...imp, invoice: 'T-4' }); ok(r.status === 403, 'staff cannot import'); cookie = oc; }
 
+  // --- Face ID (ключи доступа) ---
+  r = await call('POST', '/api/passkey/register/options', {}); ok(r.status === 200 && r.data.challenge && r.data.rp.id === 'localhost', 'passkey register options (rp id = host)');
+  r = await call('GET', '/api/passkey'); ok(r.status === 200 && r.data.length === 0, 'no passkeys yet');
+  r = await call('POST', '/api/passkey/register/verify', { id: 'x', response: { clientDataJSON: 'e30', attestationObject: 'AA' } }); ok(r.status === 400, 'garbage registration rejected');
+  { const oc = cookie; cookie = '';
+    r = await call('POST', '/api/passkey/login/options', {}); ok(r.status === 200 && r.data.challenge && r.data.rpId === 'localhost', 'passkey login options without login');
+    r = await call('POST', '/api/passkey/login/verify', { id: 'unknown', response: {} }); ok(r.status === 401, 'unknown passkey rejected');
+    r = await call('POST', '/api/passkey/register/options', {}); ok(r.status === 401, 'register options need login');
+    r = await call('GET', '/api/passkey'); ok(r.status === 401, 'passkey list needs login');
+    cookie = oc; }
+
   srv.kill(); console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); srv.kill(); process.exit(1); });

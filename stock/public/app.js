@@ -54,7 +54,7 @@
     let r;
     try { r = await fetch('/api' + path, opt); } catch { throw new Error('Нет связи с сервером'); }
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && path !== '/login' && path !== '/me' && path !== '/setup') {
+    if (r.status === 401 && path !== '/login' && path !== '/me' && path !== '/setup' && !path.startsWith('/passkey/login')) {
       state.user = null; renderAuth(false); throw new Error('Войдите заново');
     }
     if (!r.ok) throw new Error(j.error || `Ошибка ${r.status}`);
@@ -99,6 +99,79 @@
   const view = () => $('#view');
   const loading = () => { view().innerHTML = '<div class="spin">Загрузка…</div>'; };
 
+  /* ---------- Face ID (ключи доступа, WebAuthn) ---------- */
+  const b64 = {
+    enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+    dec: (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - (s.length % 4)) % 4); return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); },
+  };
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* не страшно */ } };
+  const faceSupported = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  const faceEnabled = () => faceSupported() && lsGet('faceid') === '1'; // Face ID включён на этом устройстве
+  const lockPref = () => lsGet('faceidLock') !== '0';               // блокировать при открытии (по умолчанию да)
+  const deviceLabel = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Устройство');
+  const FACE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9 16c1.7 1.3 4.3 1.3 6 0"/></svg>';
+  const faceError = (e) => {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return 'Face ID отменён или не подтверждён';
+    if (e && e.name === 'InvalidStateError') return 'Face ID уже включён на этом устройстве';
+    return (e && e.message) || 'Не удалось выполнить Face ID';
+  };
+
+  async function faceLogin() {
+    const o = await api('/passkey/login/options', { method: 'POST', body: {} });
+    const cred = await navigator.credentials.get({ publicKey: { challenge: b64.dec(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: 60000 } });
+    await api('/passkey/login/verify', { method: 'POST', body: { id: cred.id, response: {
+      clientDataJSON: b64.enc(cred.response.clientDataJSON), authenticatorData: b64.enc(cred.response.authenticatorData), signature: b64.enc(cred.response.signature) } } });
+    lsSet('faceid', '1');
+  }
+  async function faceRegister() {
+    const o = await api('/passkey/register/options', { method: 'POST', body: {} });
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: b64.dec(o.challenge), rp: o.rp,
+      user: { id: b64.dec(o.user.id), name: o.user.name, displayName: o.user.displayName },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+      attestation: 'none', timeout: 60000,
+      excludeCredentials: o.excludeCredentials.map((x) => ({ type: 'public-key', id: b64.dec(x.id) })),
+    } });
+    await api('/passkey/register/verify', { method: 'POST', body: { id: cred.id, label: deviceLabel(), response: {
+      clientDataJSON: b64.enc(cred.response.clientDataJSON), attestationObject: b64.enc(cred.response.attestationObject) } } });
+    lsSet('faceid', '1');
+  }
+
+  // Блокировка при открытии: закрывает экран, пока не подтвердят Face ID
+  let locked = false, hiddenAt = 0;
+  const shouldLock = () => !!state.user && faceEnabled() && lockPref();
+  function showLock() {
+    if (locked) return;
+    locked = true;
+    const el = document.createElement('div');
+    el.id = 'lock'; el.className = 'lock';
+    el.innerHTML = `<div class="lock-card"><div class="lock-ic">${FACE_ICON}</div><h1>Склад заблокирован</h1>
+      <p>Подтвердите Face ID, чтобы продолжить.</p>
+      <button class="btn primary" id="unlock" type="button">Разблокировать</button>
+      <button class="btn small" id="lockout" type="button" style="margin-top:12px">Войти по паролю</button></div>`;
+    document.body.appendChild(el);
+    const unlock = async (silent) => {
+      try {
+        await faceLogin();
+        const me = await api('/me');
+        el.remove(); locked = false;
+        if (me.user && (!state.user || me.user.id !== state.user.id)) { state.user = me.user; buildShell(); route(); }
+      } catch (e) { if (!silent) toast(faceError(e), true); }
+    };
+    $('#unlock', el).addEventListener('click', () => unlock(false));
+    $('#lockout', el).addEventListener('click', async () => {
+      try { await api('/logout', { method: 'POST' }); } catch { /* всё равно выходим */ }
+      el.remove(); locked = false; state.user = null; renderAuth(false);
+    });
+    unlock(true); // сразу пробуем показать Face ID; если браузер не разрешил без нажатия, останется кнопка
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 60000 && shouldLock()) showLock();
+  });
+
   /* ---------- вход ---------- */
   function renderAuth(setup) {
     stopScan();
@@ -107,12 +180,18 @@
       <main><div class="center-card">
         <h1>Склад</h1>
         <p>${setup ? 'Первый запуск. Создайте аккаунт владельца: он сможет добавлять сотрудников.' : 'Войдите, чтобы продолжить.'}</p>
+        ${!setup && faceEnabled() ? `<button class="btn primary" id="faceBtn" type="button" style="margin-bottom:10px">${FACE_ICON} Войти по Face ID</button><p class="muted" style="text-align:center;margin:0 0 14px">или по паролю</p>` : ''}
         <form id="auth" autocomplete="on">
           <label class="f"><span>Имя</span><input name="name" autocomplete="username" required maxlength="40" autocapitalize="none"></label>
           <label class="f"><span>Пароль${setup ? ' (минимум 6 символов)' : ''}</span><input name="password" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="6"></label>
           <button class="btn primary" type="submit">${setup ? 'Создать и войти' : 'Войти'}</button>
         </form>
       </div></main>`;
+    const fb = $('#faceBtn');
+    if (fb) fb.addEventListener('click', () => run(fb, async () => {
+      try { await faceLogin(); } catch (e) { throw new Error(faceError(e)); }
+      await boot();
+    }));
     $('#auth').addEventListener('submit', (e) => {
       e.preventDefault();
       const f = e.target;
@@ -696,6 +775,8 @@
         <label class="f"><span>Пароль</span><input id="up" type="text" minlength="6" required autocomplete="off"></label></div>
         <label class="check"><input type="checkbox" id="ur"> владелец (полный доступ)</label>
         <button class="btn" type="submit" style="margin-top:8px">Добавить сотрудника</button></form></div>` : ''}
+      <h2>Face ID</h2>
+      <div class="card" id="fidcard"></div>
       <h2>Мой пароль</h2>
       <form class="card" id="pw"><label class="f"><span>Старый пароль</span><input type="password" id="po" autocomplete="current-password" required></label>
         <label class="f"><span>Новый пароль (минимум 6 символов)</span><input type="password" id="pn" autocomplete="new-password" minlength="6" required></label>
@@ -710,6 +791,28 @@
       state.settings = await api('/settings', { method: 'PUT', body: { base_currency: s.base_currency, threshold: numVal($('#th')), currencies: s.currencies } });
       toast('Сохранено');
     }));
+
+    const drawFace = async () => {
+      const box = $('#fidcard'); if (!box) return;
+      if (!faceSupported()) { box.innerHTML = '<span class="muted">Этот браузер не поддерживает вход по Face ID.</span>'; return; }
+      let keys = [];
+      try { keys = await api('/passkey'); } catch (e) { toast(e.message, true); }
+      box.innerHTML = `
+        ${keys.length ? keys.map((k) => `<div class="mv" style="margin-bottom:8px"><div class="grow"><div class="name">${esc(k.label)}</div><div class="sub">добавлено ${esc(new Date(k.created_at).toLocaleDateString('ru-RU'))}</div></div>
+          <button class="btn small danger" data-delkey="${esc(k.id)}">Убрать</button></div>`).join('') : '<p class="muted" style="margin:0 0 12px">Вход по Face ID не включён. Включите его, и вместо пароля достаточно взглянуть на телефон.</p>'}
+        <button class="btn primary" id="faceon" type="button">${FACE_ICON} ${keys.length ? 'Добавить это устройство' : 'Включить Face ID на этом устройстве'}</button>
+        ${faceEnabled() ? `<label class="check" style="margin-top:12px"><input type="checkbox" id="lockpref" ${lockPref() ? 'checked' : ''}> Просить Face ID при открытии приложения</label>` : ''}`;
+      $('#faceon').addEventListener('click', () => run($('#faceon'), async () => {
+        try { await faceRegister(); } catch (e) { throw new Error(faceError(e)); }
+        toast('Face ID включён'); drawFace();
+      }));
+      const lp = $('#lockpref'); if (lp) lp.addEventListener('change', () => lsSet('faceidLock', lp.checked ? '1' : '0'));
+      $$('[data-delkey]', box).forEach((b) => b.addEventListener('click', () => {
+        if (!confirm('Убрать этот ключ? Вход по Face ID с него перестанет работать.')) return;
+        run(b, async () => { await api('/passkey/' + b.dataset.delkey, { method: 'DELETE' }); if (keys.length <= 1) lsSet('faceid', null); toast('Убрано'); drawFace(); });
+      }));
+    };
+    drawFace();
 
     const drawUsers = (list) => {
       $('#ulist').innerHTML = list.map((u) => `<div class="mv" style="margin-top:8px"><div class="grow"><div class="name">${esc(u.name)}</div><div class="sub">${u.role === 'owner' ? 'владелец' : 'сотрудник'}</div></div>
@@ -877,7 +980,7 @@
   }
 
   /* ---------- запуск ---------- */
-  async function boot() {
+  async function boot(first = false) {
     try {
       const me = await api('/me');
       if (me.setup_needed) return renderAuth(true);
@@ -886,6 +989,7 @@
       state.settings = await api('/settings');
       buildShell();
       route();
+      if (first && shouldLock()) showLock();
     } catch (e) {
       app.className = 'noshell';
       app.innerHTML = `<main><div class="empty">${esc(e.message)}<br><br><button class="btn" data-reload>Повторить</button></div></main>`;
@@ -896,5 +1000,5 @@
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  boot();
+  boot(true);
 })();

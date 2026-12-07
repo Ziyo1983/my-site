@@ -514,6 +514,180 @@ route('DELETE', '/api/users/(\\d+)', (c) => {
   return { ok: true };
 }, { owner: true });
 
+// --- Face ID / Touch ID: ключи доступа (WebAuthn, passkeys) ---
+// Приватный ключ остаётся в iPhone, на сервере хранится только публичный. Проверка без внешних библиотек.
+db.exec(`CREATE TABLE IF NOT EXISTS passkeys(
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key TEXT NOT NULL,
+  alg INTEGER NOT NULL,
+  rp_id TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_used_at TEXT
+);`);
+
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest();
+const fromB64u = (v) => Buffer.from(String(v == null ? '' : v), 'base64url');
+const toB64u = (buf) => Buffer.from(buf).toString('base64url');
+
+// Минимальный разбор CBOR (нужен для ответа устройства при регистрации)
+function cborDecode(buf, start = 0, depth = 0) {
+  if (depth > 8 || start >= buf.length) throw new Error('cbor');
+  let pos = start;
+  const first = buf[pos++];
+  const major = first >> 5, info = first & 31;
+  const readLen = () => {
+    if (info < 24) return info;
+    if (info === 24) { const v = buf[pos]; pos += 1; return v; }
+    if (info === 25) { const v = buf.readUInt16BE(pos); pos += 2; return v; }
+    if (info === 26) { const v = buf.readUInt32BE(pos); pos += 4; return v; }
+    throw new Error('cbor');
+  };
+  if (major === 0) return [readLen(), pos];
+  if (major === 1) return [-1 - readLen(), pos];
+  if (major === 2 || major === 3) {
+    const n = readLen();
+    if (pos + n > buf.length) throw new Error('cbor');
+    const part = buf.subarray(pos, pos + n);
+    return [major === 2 ? part : part.toString('utf8'), pos + n];
+  }
+  if (major === 4) {
+    const n = readLen(); const arr = [];
+    if (n > 1000) throw new Error('cbor');
+    for (let i = 0; i < n; i++) { const [v, p] = cborDecode(buf, pos, depth + 1); arr.push(v); pos = p; }
+    return [arr, pos];
+  }
+  if (major === 5) {
+    const n = readLen(); const map = new Map();
+    if (n > 1000) throw new Error('cbor');
+    for (let i = 0; i < n; i++) {
+      const [k, p1] = cborDecode(buf, pos, depth + 1);
+      const [v, p2] = cborDecode(buf, p1, depth + 1);
+      map.set(k, v); pos = p2;
+    }
+    return [map, pos];
+  }
+  if (major === 7 && info >= 20 && info <= 22) return [info === 20 ? false : info === 21 ? true : null, pos];
+  throw new Error('cbor');
+}
+
+function parseAuthData(ad) {
+  if (ad.length < 37) throw new HttpError(400, 'Неверные данные устройства');
+  const out = { rpIdHash: ad.subarray(0, 32), flags: ad[32], signCount: ad.readUInt32BE(33) };
+  if (out.flags & 0x40) { // есть данные нового ключа
+    if (ad.length < 55) throw new HttpError(400, 'Неверные данные устройства');
+    const idLen = ad.readUInt16BE(53);
+    if (idLen === 0 || idLen > 1023 || ad.length < 55 + idLen) throw new HttpError(400, 'Неверные данные устройства');
+    out.credId = ad.subarray(55, 55 + idLen);
+    try { out.cose = cborDecode(ad, 55 + idLen)[0]; } catch { throw new HttpError(400, 'Неверный ключ'); }
+  }
+  return out;
+}
+
+function coseToJwk(cose) {
+  if (!(cose instanceof Map)) throw new HttpError(400, 'Неверный ключ');
+  const kty = cose.get(1), alg = cose.get(3);
+  if (kty === 2 && alg === -7 && cose.get(-1) === 1) {
+    return { alg, jwk: { kty: 'EC', crv: 'P-256', x: toB64u(cose.get(-2)), y: toB64u(cose.get(-3)) } };
+  }
+  if (kty === 3 && alg === -257) return { alg, jwk: { kty: 'RSA', n: toB64u(cose.get(-1)), e: toB64u(cose.get(-2)) } };
+  throw new HttpError(400, 'Этот тип ключа не поддерживается');
+}
+
+function rpIdFromReq(req) {
+  if (process.env.RP_ID) return process.env.RP_ID;
+  const host = String((TRUST_PROXY && req.headers['x-forwarded-host']) || req.headers.host || '').split(',')[0].trim();
+  return host.replace(/:\d+$/, '').toLowerCase();
+}
+
+function checkClientData(b64, type, rpId) {
+  const cdBuf = fromB64u(b64);
+  let cd, url;
+  try { cd = JSON.parse(cdBuf.toString('utf8')); url = new URL(cd.origin); } catch { throw new HttpError(400, 'Неверные данные устройства'); }
+  if (cd.type !== type || cd.crossOrigin === true) throw new HttpError(400, 'Неверные данные устройства');
+  if (url.hostname !== rpId || (url.protocol !== 'https:' && url.hostname !== 'localhost')) throw new HttpError(400, 'Неверный адрес сайта');
+  return { cd, cdBuf };
+}
+
+const challenges = new Map();
+function newChallenge(kind, userId) {
+  const now = Date.now();
+  for (const [k, v] of challenges) if (v.exp < now) challenges.delete(k);
+  if (challenges.size > 5000) throw new HttpError(429, 'Слишком много запросов');
+  const c = crypto.randomBytes(32).toString('base64url');
+  challenges.set(c, { kind, userId, exp: now + 5 * 60000 });
+  return c;
+}
+function takeChallenge(c, kind, userId) {
+  const v = challenges.get(c);
+  challenges.delete(c); // одноразовый
+  if (!v || v.kind !== kind || v.exp < Date.now() || (userId !== undefined && v.userId !== userId)) {
+    throw new HttpError(400, 'Запрос устарел, попробуйте ещё раз');
+  }
+}
+
+route('POST', '/api/passkey/register/options', (c) => {
+  const existing = db.prepare('SELECT id FROM passkeys WHERE user_id = ?').all(c.user.id).map((r) => ({ id: r.id }));
+  return {
+    challenge: newChallenge('reg', c.user.id),
+    rp: { name: 'Склад', id: rpIdFromReq(c.req) },
+    user: { id: toB64u(Buffer.from('user-' + c.user.id)), name: c.user.name, displayName: c.user.name },
+    excludeCredentials: existing,
+  };
+});
+route('POST', '/api/passkey/register/verify', (c) => {
+  const rpId = rpIdFromReq(c.req);
+  const resp = c.body.response || {};
+  const { cd } = checkClientData(resp.clientDataJSON, 'webauthn.create', rpId);
+  takeChallenge(cd.challenge, 'reg', c.user.id);
+  let ad;
+  try { ad = cborDecode(fromB64u(resp.attestationObject))[0].get('authData'); } catch { throw new HttpError(400, 'Неверные данные устройства'); }
+  if (!Buffer.isBuffer(ad)) throw new HttpError(400, 'Неверные данные устройства');
+  const p = parseAuthData(ad);
+  if (!p.rpIdHash.equals(sha256(rpId))) throw new HttpError(400, 'Ключ создан для другого сайта');
+  if (!(p.flags & 0x01) || !(p.flags & 0x04) || !p.credId) throw new HttpError(400, 'Нужно подтверждение Face ID');
+  const { alg, jwk } = coseToJwk(p.cose);
+  const id = toB64u(p.credId);
+  if (c.body.id && String(c.body.id) !== id) throw new HttpError(400, 'Неверные данные устройства');
+  if (db.prepare('SELECT 1 FROM passkeys WHERE id = ?').get(id)) throw new HttpError(409, 'Этот ключ уже добавлен');
+  db.prepare('INSERT INTO passkeys(id, user_id, public_key, alg, rp_id, label, created_at) VALUES(?,?,?,?,?,?,?)')
+    .run(id, c.user.id, JSON.stringify(jwk), alg, rpId, str(c.body.label, 40) || 'Устройство', nowIso());
+  return { ok: true };
+});
+route('POST', '/api/passkey/login/options', (c) => ({
+  challenge: newChallenge('auth'), rpId: rpIdFromReq(c.req),
+}), { auth: false });
+route('POST', '/api/passkey/login/verify', (c) => {
+  const ip = clientIp(c.req);
+  checkLoginRate(ip);
+  const fail = (status, msg) => { noteLoginFail(ip); throw new HttpError(status, msg); };
+  const resp = c.body.response || {};
+  const pk = db.prepare('SELECT * FROM passkeys WHERE id = ?').get(String(c.body.id || ''));
+  if (!pk) fail(401, 'Ключ не найден. Войдите по паролю.');
+  const { cd, cdBuf } = checkClientData(resp.clientDataJSON, 'webauthn.get', pk.rp_id);
+  takeChallenge(cd.challenge, 'auth');
+  const ad = fromB64u(resp.authenticatorData);
+  const p = parseAuthData(ad);
+  if (!p.rpIdHash.equals(sha256(pk.rp_id)) || !(p.flags & 0x01) || !(p.flags & 0x04)) fail(401, 'Face ID не подтверждён');
+  const key = crypto.createPublicKey({ key: JSON.parse(pk.public_key), format: 'jwk' });
+  const data = Buffer.concat([ad, sha256(cdBuf)]);
+  const sig = fromB64u(resp.signature);
+  let good = false;
+  try { good = pk.alg === -7 ? crypto.verify('sha256', data, { key, dsaEncoding: 'der' }, sig) : crypto.verify('sha256', data, key, sig); } catch { good = false; }
+  if (!good) fail(401, 'Подпись не подошла. Войдите по паролю.');
+  fails.delete(ip);
+  db.prepare('UPDATE passkeys SET last_used_at = ? WHERE id = ?').run(nowIso(), pk.id);
+  startSession(c.res, c.req, pk.user_id);
+  return { ok: true };
+}, { auth: false });
+route('GET', '/api/passkey', (c) =>
+  db.prepare('SELECT id, label, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at').all(c.user.id));
+route('DELETE', '/api/passkey/([A-Za-z0-9_-]+)', (c) => {
+  db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?').run(c.m[1], c.user.id);
+  return { ok: true };
+});
+
 // --- настройки ---
 route('GET', '/api/settings', () => getSettings());
 route('PUT', '/api/settings', (c) => saveSettings(c.body), { owner: true });

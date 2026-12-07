@@ -236,6 +236,14 @@ details[open] > summary::before { transform: rotate(90deg); }
 .muted { color: var(--muted); }
 .spin { text-align: center; padding: 40px; color: var(--muted); }
 
+/* блокировка при открытии */
+.lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+.lock-card { width: 100%; max-width: 340px; text-align: center; }
+.lock-card h1 { font-size: 24px; margin: 8px 0 6px; }
+.lock-card p { color: var(--muted); margin: 0 0 22px; }
+.lock-ic { width: 84px; height: 84px; margin: 0 auto 12px; color: var(--accent); }
+.lock-ic svg { width: 100%; height: 100%; }
+
 /* печать этикетки */
 #print-label { display: none; }
 @media print {
