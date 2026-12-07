@@ -132,7 +132,9 @@ WantedBy=timers.target
 UNIT
 
 # Caddy: mavjud sozlamalarni (boshqa saytlar, masalan ombor) O'CHIRMAYMIZ. O'zimizning blokni alohida faylga yozamiz.
+umask 022                                # Caddy (alohida foydalanuvchi) fayllarni o'qiy olishi kerak
 mkdir -p /etc/caddy/conf.d
+chmod 755 /etc/caddy/conf.d
 [ -f /etc/caddy/Caddyfile ] || touch /etc/caddy/Caddyfile
 if ! grep -qE '^\s*import\s+/etc/caddy/conf\.d/' /etc/caddy/Caddyfile; then
   cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak-tint-$(date +%s)"
@@ -145,6 +147,7 @@ $DOMAIN {
 	header Strict-Transport-Security "max-age=31536000"
 }
 CADDY
+chmod 644 /etc/caddy/conf.d/tint.caddy
 if ! caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
   echo "Xato: Caddy sozlamasi o'tmadi. Tekshiring: caddy validate --config /etc/caddy/Caddyfile"
   rm -f /etc/caddy/conf.d/tint.caddy
