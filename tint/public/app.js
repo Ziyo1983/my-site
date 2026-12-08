@@ -76,7 +76,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo" src="icon.svg" alt="" width="72" height="72"><h1>${esc(t('app.name'))}</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo" src="icon.svg" alt="" width="72" height="72"><h1>${esc(t('app.name'))}</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.08-join</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {

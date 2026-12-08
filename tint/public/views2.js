@@ -242,6 +242,8 @@
   const joinStop = () => { clearTimeout(joinTimer); joinTimer = null; S.joinRender = null; };
   const pwLink = () => `<button type="button" class="btn plain" data-act="join-password">${esc(t('join.password'))}</button>`;
   const joinFail = (key) => { joinStop(); C.store.set(POLL_KEY, ''); C.authScreen(`<p class="form-err">${esc(t(key))}</p>${pwLink()}`); S.joinRender = () => joinFail(key); };
+  const joinErr = (e) => { joinStop(); C.authScreen(`<p class="form-err">${esc(C.errMsg(e))}</p><button type="button" class="btn primary big" data-act="join-retry">${esc(t('offline.retry'))}</button>${pwLink()}`); };
+  actions['join-retry'] = () => { const tk = joinToken(); if (tk) joinStart(tk); else C.showLogin(); };
   function joinWait(poll) {
     S.joinRender = () => joinWait(poll);
     C.authScreen(`<h2 class="join-h">${esc(t('join.wait_title'))}</h2><div class="loading"><i></i></div><p class="hint">${esc(t('join.wait_text'))}</p><button type="button" class="btn plain" data-act="join-cancel">${esc(t('join.cancel'))}</button>`);
@@ -258,7 +260,7 @@
   async function joinStart(token) {
     joinStop();
     let name;
-    try { name = (await api('GET', `/join/${encodeURIComponent(token)}`)).full_name; } catch (e) { return joinFail('join.bad'); }
+    try { name = (await api('GET', `/join/${encodeURIComponent(token)}`)).full_name; } catch (e) { return e.status === 404 ? joinFail('join.bad') : joinErr(e); }
     const draw = () => { S.joinRender = draw; C.authScreen(`<h2 class="join-h">${esc(t('join.hello', { name }))}</h2><p class="hint">${esc(t('join.text'))}</p><p class="form-err" id="auth-err" role="alert"></p>
       <button type="button" class="btn primary big" data-act="join-request" data-token="${esc(token)}">${esc(t('join.request'))}</button>${pwLink()}`); };
     draw();
