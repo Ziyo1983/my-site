@@ -1072,10 +1072,12 @@ function buildTips(user) {
     }
   }
 
-  const rot = (arr) => { const d = Math.floor(Date.now() / 86400000) % arr.length; return [...arr.slice(d), ...arr.slice(0, d)]; };
-  if (!owner) return [...data, ...rot(SELLER_TIPS).map((text) => ({ kind: 'tip', text }))];
+  // каждый день своя порция: сдвиг на столько, сколько подсказок показывается из этого списка за день
+  const day = Math.floor(Date.now() / 86400000);
+  const rot = (arr, step) => { const d = (day * step) % arr.length; return [...arr.slice(d), ...arr.slice(0, d)]; };
+  if (!owner) return [...data, ...rot(SELLER_TIPS, 8).slice(0, 8).map((text) => ({ kind: 'tip', text }))];
   const custom = getCustomTips().map((text) => ({ kind: 'custom', text }));
-  const lanes = [rot(OWNER_TIPS).map((text) => ({ kind: 'tip', text })), rot(MARKET_IDEAS).map((text) => ({ kind: 'idea', text })), rot(SELLER_TIPS).map((text) => ({ kind: 'tip', text }))];
+  const lanes = [rot(OWNER_TIPS, 6).map((text) => ({ kind: 'tip', text })), rot(MARKET_IDEAS, 2).map((text) => ({ kind: 'idea', text })), rot(SELLER_TIPS, 4).map((text) => ({ kind: 'tip', text }))];
   const mixed = [];
   for (let i = 0; mixed.length < 14 && lanes.some((l) => i < l.length); i++) for (const l of lanes) if (i < l.length && mixed.length < 14) mixed.push(l[i]);
   return [...data, ...custom, ...mixed];

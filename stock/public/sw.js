@@ -3,7 +3,7 @@
 // не дожидаясь сервера. Данные (API) и фото всегда берутся с сервера.
 // Схема «сразу из кэша + обновление в фоне»: этот запуск быстрый, свежая версия подхватывается
 // в фоне и появится при следующем открытии.
-const CACHE = 'stock-shell-v3';
+const CACHE = 'stock-shell-v4';
 const SHELL = ['./', 'app.css', 'app.js', 'vendor/jsQR.js', 'vendor/qrcode.js', 'icons/icon.svg', 'icons/logo.png', 'icons/logo-96.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
