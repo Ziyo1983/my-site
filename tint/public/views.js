@@ -206,6 +206,7 @@
     const minDate = own ? '' : ` min="${T.addDays(m.today, -7)}"`;
     setView(seq, `${pageHead(t('add.title'))}
       <form data-form="job" class="stack" autocomplete="off" novalidate>
+        <div class="group">${frow(t('f.revenue'), T.curField('revenue', { required: true }))}</div>
         <div class="group">
           ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })))}</select>`) : ''}
           ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" data-autofocus>`)}
@@ -216,12 +217,11 @@
           ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
         </div>
         <div class="group">
-          ${frow(t('f.size'), `<input name="size_expr" inputmode="text" autocapitalize="off" autocomplete="off" placeholder="1,5х2">`)}
+          <label class="frow area"><span>${esc(t('f.size'))}</span><textarea name="size_expr" rows="2" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="1,25х0,90&#10;0,90х0,50"></textarea></label>
           ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`)}
         </div>
         <p class="hint in0" id="size-info" aria-live="polite"></p>
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
-        <div class="group">${frow(t('f.revenue'), T.curField('revenue', { required: true }))}</div>
         <details class="more"><summary>${esc(t('add.more'))}</summary>
           <div class="group">
             ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
@@ -274,11 +274,11 @@
   /* ---- O'lchamdan plyonka sarfini avtomatik hisoblash ----
      sarf = yuza (kv.m) × (1 + zahira%) / plyonka eni (m). kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi.
      Usta sarfni qo'lda yozsa — avtomatik to'xtaydi; maydon bo'shatilsa yana yoqiladi. */
-  // "1,5х2" yoki "1,5х2 + 0,5х1" (m yoki sm) → jami kv.m; noto'g'ri bo'lsa bad=true
+  // Har qatorda bitta o'lcham (yoki + bilan): "1,25х0,90" (m yoki sm) → jami kv.m; noto'g'ri bo'lsa bad=true
   function sizeArea(f) {
     const raw = (f.elements.size_expr?.value || '').trim(); if (!raw) return { area: 0, bad: false };
     let area = 0;
-    for (const part of raw.split('+')) { const sz = parseSize(part); if (!sz) return { area: 0, bad: true }; area += (sz[0] * sz[1]) / 10000; }
+    for (const part of raw.split(/[+;\n]+/).map((x) => x.trim()).filter(Boolean)) { const sz = parseSize(part); if (!sz) return { area: 0, bad: true }; area += (sz[0] * sz[1]) / 10000; }
     return { area, bad: false };
   }
   function autoFilm(f) {
@@ -302,7 +302,7 @@
     if (n === 'film_m') { // qo'lda yozildi: bo'sh bo'lsa avtomatik yana yoqiladi
       const typed = e.target.value.trim() !== ''; e.target.dataset.manual = typed ? '1' : ''; delete e.target.dataset.auto;
       const note = $('#film-auto', f); if (note) note.hidden = true; if (!typed) autoFilm(f);
-    } else if (n === 'size_expr') autoFilm(f);
+    } else if (n === 'size_expr') { e.target.style.height = 'auto'; e.target.style.height = Math.max(e.target.scrollHeight, 64) + 'px'; autoFilm(f); }
   });
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
