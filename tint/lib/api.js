@@ -684,9 +684,117 @@ route('GET', '/api/films/:id/history', { owner: true }, (ctx) => {
 const masterRow = (u, def) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, active: !!u.active,
   master_percent: u.master_bp === null ? null : bpToPct(u.master_bp), effective_percent: bpToPct(u.master_bp ?? def), created_at: u.created_at });
 
+// ----- Parolsiz kirish: taklif havolasi + egasining tasdig'i -----
+const INVITE_HOURS = 24; const REQUEST_HOURS = 48; const DEVICE_DAYS = 180;
+const pendingDevices = (db) => db.prepare(`SELECT d.id, d.user_id, d.label, d.created_at, u.full_name FROM devices d JOIN users u ON u.id = d.user_id
+  WHERE d.status='pending' AND d.expires_at > ? AND u.active=1 AND u.deleted_at IS NULL ORDER BY d.id`).all(Date.now());
+// Foydalanuvchining barcha sessiyalari yopiladi va telefonlari "o'chirilgan" deb belgilanadi
+function killUser(db, id) {
+  A.destroyUserSessions(db, id);
+  db.prepare("UPDATE devices SET status='revoked', decided_at=? WHERE user_id=? AND status IN ('approved','pending')").run(now(), id);
+}
+function makeInvite(db, userId) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  db.prepare('INSERT INTO invites(user_id,token_hash,created_at,expires_at) VALUES(?,?,?,?)').run(userId, A.sha256(token), now(), Date.now() + INVITE_HOURS * 36e5);
+  return { token, expires_in_h: INVITE_HOURS };
+}
+function openInvite(ctx, token) {
+  const key = `join|${ctx.ip}`; const lock = ctx.limiter.blocked(key);
+  if (lock > 0) throw new HttpError(429, 'too_many_attempts', { retry_after: lock });
+  const inv = ctx.db.prepare(`SELECT i.*, u.full_name FROM invites i JOIN users u ON u.id=i.user_id
+    WHERE i.token_hash=? AND i.used_at IS NULL AND i.expires_at > ? AND u.active=1 AND u.deleted_at IS NULL`).get(A.sha256(String(token || '').slice(0, 100)), Date.now());
+  if (!inv) { ctx.limiter.fail(key); throw new HttpError(404, 'invite_invalid'); }
+  return inv;
+}
+
+route('GET', '/api/join/:token', { public: true }, (ctx) => ({ full_name: openInvite(ctx, ctx.params.token).full_name }));
+
+route('POST', '/api/join/:token/request', { public: true }, (ctx) => {
+  const inv = openInvite(ctx, ctx.params.token);
+  const label = String(ctx.body.label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const poll = crypto.randomBytes(32).toString('base64url');
+  tx(ctx.db, () => {
+    ctx.db.prepare('UPDATE invites SET used_at=? WHERE id=?').run(now(), inv.id); // havola bir martalik
+    ctx.db.prepare('INSERT INTO devices(user_id,poll_hash,label,created_at,expires_at) VALUES(?,?,?,?,?)').run(inv.user_id, A.sha256(poll), label, now(), Date.now() + REQUEST_HOURS * 36e5);
+  });
+  const u = ctx.db.prepare('SELECT username FROM users WHERE id=?').get(inv.user_id);
+  audit(ctx, 'device_request', 'user', inv.user_id, { username: u.username, label });
+  try { TG.enqueueDeviceRequest(ctx.db, inv.full_name, label); ctx.kick?.(); } catch { /* xabar ketmasa ham so'rov saqlanadi */ }
+  return { poll };
+});
+
+// Usta telefoni har bir necha soniyada so'raydi: tasdiqlansa — sessiya shu yerda, bir marta beriladi
+route('POST', '/api/join/poll', { public: true }, (ctx) => {
+  const d = ctx.db.prepare('SELECT * FROM devices WHERE poll_hash=?').get(A.sha256(String(ctx.body.poll || '').slice(0, 100)));
+  if (!d) throw new HttpError(404, 'invite_invalid');
+  if (d.status === 'rejected') return { status: 'rejected' };
+  if (d.status === 'revoked') return { status: 'revoked' };
+  if (d.status === 'pending') return d.expires_at > Date.now() ? { status: 'pending' } : { status: 'expired' };
+  if (d.claimed) return { status: 'expired' };
+  const u = ctx.db.prepare('SELECT * FROM users WHERE id=? AND active=1 AND deleted_at IS NULL').get(d.user_id);
+  if (!u) return { status: 'revoked' };
+  const token = tx(ctx.db, () => {
+    const claim = ctx.db.prepare('UPDATE devices SET claimed=1 WHERE id=? AND claimed=0').run(d.id);
+    if (!Number(claim.changes)) return null;
+    const tk = A.createSession(ctx.db, u.id, DEVICE_DAYS);
+    ctx.db.prepare('UPDATE devices SET session_hash=? WHERE id=?').run(A.sha256(tk), d.id);
+    return tk;
+  });
+  if (!token) return { status: 'expired' };
+  ctx.user = u; audit(ctx, 'login', 'user', u.id, { device: d.label });
+  return { status: 'approved', user: userDto(u), setCookie: token, cookieDays: DEVICE_DAYS };
+});
+
+route('GET', '/api/pending', { owner: true }, (ctx) => ({ count: pendingDevices(ctx.db).length }));
+
+const deviceDecision = (ctx, status) => {
+  const d = ctx.db.prepare('SELECT * FROM devices WHERE id=?').get(Number(ctx.params.id));
+  if (!d || d.status !== 'pending' || d.expires_at <= Date.now()) throw new HttpError(404, 'not_found');
+  ctx.db.prepare('UPDATE devices SET status=?, decided_at=? WHERE id=?').run(status, now(), d.id);
+  audit(ctx, status === 'approved' ? 'device_approve' : 'device_reject', 'user', d.user_id, { label: d.label });
+  return { ok: true };
+};
+route('POST', '/api/devices/:id/approve', { owner: true }, (ctx) => deviceDecision(ctx, 'approved'));
+route('POST', '/api/devices/:id/reject', { owner: true }, (ctx) => deviceDecision(ctx, 'rejected'));
+route('POST', '/api/devices/:id/revoke', { owner: true }, (ctx) => {
+  const d = ctx.db.prepare("SELECT * FROM devices WHERE id=? AND status='approved'").get(Number(ctx.params.id));
+  if (!d) throw new HttpError(404, 'not_found');
+  tx(ctx.db, () => {
+    if (d.session_hash) ctx.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(d.session_hash);
+    ctx.db.prepare("UPDATE devices SET status='revoked', decided_at=? WHERE id=?").run(now(), d.id);
+    audit(ctx, 'device_revoke', 'user', d.user_id, { label: d.label });
+  });
+  return { ok: true };
+});
+
+// Taklif bilan yangi usta (faqat ism) yoki mavjud ustaga yangi havola (yangi telefon)
+route('POST', '/api/users/invite', { owner: true }, (ctx) => {
+  const b = ctx.body;
+  const full_name = text(b.full_name, 'full_name', { min: 1, max: 80 });
+  const bp = b.master_percent === undefined || b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
+  if (b.master_percent !== undefined && b.master_percent !== null && b.master_percent !== '' && bp === null) throw bad('master_percent');
+  let username; do { username = 'usta-' + crypto.randomBytes(3).toString('hex'); } while (ctx.db.prepare('SELECT 1 FROM users WHERE username=?').get(username));
+  const out = tx(ctx.db, () => {
+    const id = Number(ctx.db.prepare("INSERT INTO users(username,full_name,role,pass_hash,master_bp,lang,created_at) VALUES(?,?,'master',?,?,?,?)")
+      .run(username, full_name, A.hashPassword(crypto.randomBytes(24).toString('base64url')), bp, ctx.user.lang, now()).lastInsertRowid); // parol tasodifiy — kirish faqat havola orqali
+    return { id, invite: makeInvite(ctx.db, id) };
+  });
+  audit(ctx, 'user_create', 'user', out.id, { username, full_name, master_percent: bp === null ? null : bpToPct(bp), invite: true });
+  return { user: masterRow(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(out.id), Number(getSetting(ctx.db, 'master_bp'))), invite: out.invite };
+});
+route('POST', '/api/users/:id/invite', { owner: true }, (ctx) => {
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND active=1 AND deleted_at IS NULL").get(Number(ctx.params.id));
+  if (!u) throw new HttpError(404, 'not_found');
+  audit(ctx, 'invite_create', 'user', u.id, {});
+  return { invite: makeInvite(ctx.db, u.id) };
+});
+
 route('GET', '/api/users', { owner: true }, (ctx) => {
   const def = Number(getSetting(ctx.db, 'master_bp'));
-  return { users: ctx.db.prepare("SELECT * FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all().map((u) => masterRow(u, def)) };
+  const devs = ctx.db.prepare("SELECT id,user_id,label,status,created_at,decided_at FROM devices WHERE status='approved' ORDER BY id DESC").all();
+  const users = ctx.db.prepare("SELECT * FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all()
+    .map((u) => ({ ...masterRow(u, def), devices: devs.filter((d) => d.user_id === u.id).map(({ user_id, ...d }) => d) }));
+  return { users, pending: pendingDevices(ctx.db) };
 });
 
 route('POST', '/api/users', { owner: true }, (ctx) => {
@@ -721,7 +829,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
   }
   if (sets.length) {
     ctx.db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...args, u.id);
-    if (killSessions) A.destroyUserSessions(ctx.db, u.id);
+    if (killSessions) killUser(ctx.db, u.id);
     audit(ctx, 'user_update', 'user', u.id, ch);
   }
   return { user: masterRow(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(u.id), Number(getSetting(ctx.db, 'master_bp'))) };
@@ -882,9 +990,9 @@ route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
   if (!u) throw new HttpError(404, 'not_found');
   const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) c').get({ i: u.id }).c > 0;
   tx(ctx.db, () => {
-    A.destroyUserSessions(ctx.db, u.id);
+    killUser(ctx.db, u.id);
     if (used) ctx.db.prepare('UPDATE users SET active=0, deleted_at=?, username=? WHERE id=?').run(now(), `${u.username}~${u.id}`, u.id);
-    else ctx.db.prepare('DELETE FROM users WHERE id=?').run(u.id);
+    else { ctx.db.prepare('DELETE FROM invites WHERE user_id=?').run(u.id); ctx.db.prepare('DELETE FROM devices WHERE user_id=?').run(u.id); ctx.db.prepare('DELETE FROM users WHERE id=?').run(u.id); }
     audit(ctx, 'user_delete', 'user', u.id, { username: u.username, full_name: u.full_name, hidden_only: used });
   });
   return { ok: true, removed: !used };

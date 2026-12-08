@@ -55,6 +55,7 @@
       const st = await api('GET', '/status');
       if (st.setup_needed) { S.setupCode = !!st.setup_code_required; return showSetup(); }
       if (st.user) return enter(st.user);
+      if (T.joinBoot && await T.joinBoot()) return;
       showLogin();
     } catch (e) { showOffline(); }
   }
@@ -67,6 +68,7 @@
     S.range = presetRange('month');
     if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
     renderShell(); route();
+    if (user.role === 'owner') pollPending();
   }
   const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; T.unit = S.meta.film_unit === 'm2' ? 'm2' : 'm'; const w = Number(S.meta.film_waste_pct); T.waste = Number.isFinite(w) ? w : 0; };
 
@@ -96,6 +98,18 @@
   function showOffline() {
     app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo" src="icon.svg" alt="" width="72" height="72"><h1>${esc(t('offline.title'))}</h1><p class="muted">${esc(t('offline.text'))}</p><button class="btn primary big" data-act="reload">${esc(t('offline.retry'))}</button></div></div>`;
   }
+
+  /* ================= Tasdiqlash kutayotgan ustalar (egasi uchun belgi) ================= */
+  const setPending = (n) => { S.pending = n; $$('[data-nav=more],[data-nav=masters]').forEach((a) => a.classList.toggle('badge-dot', n > 0)); };
+  async function pollPending() {
+    if (!S.user || S.user.role !== 'owner' || document.hidden) return;
+    try {
+      const { count } = await api('GET', '/pending'); const grew = count > (S.pending || 0); setPending(count);
+      if (grew && location.hash === '#/masters' && !$('.sheet-wrap')) route(); // ro'yxat yangilanadi
+    } catch { /* keyingi safar */ }
+  }
+  setInterval(pollPending, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPending(); });
 
   /* ================= Qobiq (sidebar / tabbar) ================= */
   const NAV = {
@@ -179,6 +193,6 @@
   async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
 
   // ====== quyidagi bo'limlar views.js ichida: ======
-  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell };
+  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending };
   T.boot = boot;
 })(window.TINT);

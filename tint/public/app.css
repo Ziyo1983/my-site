@@ -244,3 +244,10 @@ details.more[open] > .group, details.more[open] > .card { margin-top: 8px; }
 
 .import-text { width: 100%; min-height: 190px; padding: 12px; border-radius: 12px; background: var(--fill); border: 0; outline: 0; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; resize: vertical; }
 
+/* Parolsiz kirish: so'rovlar kartasi, usta kutish ekrani, bildirishnoma nuqtasi */
+.req h3 { font-size: 15px; margin-bottom: 4px; } .req-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; } .req-row + .req-row { border-top: .5px solid var(--sep); }
+.req-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.req .req-row { flex-wrap: wrap; } .req .req-row .row-main { flex: 1 1 100%; } .req .req-btns { width: 100%; } .req .req-btns .btn { flex: 1; }
+.join-h { font-size: 20px; font-weight: 700; }
+.badge-dot { position: relative; } .badge-dot::after { content: ''; position: absolute; top: 6px; right: calc(50% - 20px); width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--card); }
+.nav-item.badge-dot::after { top: 50%; right: 14px; transform: translateY(-50%); }

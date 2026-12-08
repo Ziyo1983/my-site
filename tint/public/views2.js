@@ -156,25 +156,43 @@
   }
 
   /* =================== USTALAR =================== */
-  let users = [];
+  let users = []; let pending = [];
+  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 1 ? t('time.now') : m < 60 ? t('time.min', { n: m }) : m < 1440 ? t('time.hour', { n: Math.round(m / 60) }) : T.date(iso.slice(0, 10)); };
+  const reqCards = () => (pending.length ? `<section class="card req"><h3>${esc(t('master.requests'))}</h3>${pending.map((p) => `<div class="req-row"><div class="row-main"><b>${esc(p.full_name)}</b> <small>${esc(t('master.wants_in'))}</small><div class="row-sub">${esc([p.label, ago(p.created_at)].filter(Boolean).join(' · '))}</div></div>
+    <div class="req-btns"><button class="btn primary sm" data-act="dev-approve" data-id="${p.id}">${esc(t('master.approve'))}</button><button class="btn plain sm" data-act="dev-reject" data-id="${p.id}">${esc(t('master.reject'))}</button></div></div>`).join('')}</section>` : '');
   async function vMasters(seq) {
-    users = (await api('GET', '/users')).users;
+    const r = await api('GET', '/users'); users = r.users; pending = r.pending; C.setPending?.(pending.length);
     setView(seq, `${pageHead(t('nav.masters'), `<button class="btn tint sm" data-act="user-new">${icon('plus')} ${esc(t('master.add'))}</button>`)}
+      ${reqCards()}
       ${users.length ? `<div class="list">${users.map((u) => `<div class="swipe"><button type="button" class="swipe-del" data-act="user-del-ask" data-id="${u.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button><button class="row${u.active ? '' : ' off'}" data-act="user" data-id="${u.id}"><span class="avatar">${esc(T.initials(u.full_name))}</span><div class="row-main"><b>${esc(u.full_name)}</b>${u.active ? '' : `<span class="badge gray">${esc(t('b.disabled'))}</span>`}<div class="row-sub">@${esc(u.username)}</div></div><div class="row-r"><b>${esc(T.num(u.effective_percent, 2))}%</b><small>${esc(t(u.master_percent === null ? 'master.default' : 'master.personal'))}</small></div></button></div>`).join('')}</div>` : `<div class="empty">${icon('users')}<p>${esc(t('master.none'))}</p></div>`}
       <p class="hint">${esc(t('master.hint'))}</p>`);
   }
-  actions['user-new'] = () => T.sheet(sheetHead(t('master.add')) + `<form data-form="user-new" class="stack" autocomplete="off"><div class="group">
-    ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" data-autofocus>`)}${frow(t('f.username'), `<input name="username" required minlength="3" maxlength="32" autocapitalize="none" pattern="[A-Za-z0-9._\\-]+">`)}
-    ${frow(t('f.password'), `<input name="password" type="text" required minlength="8" autocomplete="new-password" autocapitalize="none">`)}${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}</div>
-    <button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
-  actions.user = (el) => {
-    const u = users.find((x) => x.id === +el.dataset.id);
-    T.sheet(sheetHead(u.full_name) + `<form data-form="user-edit" class="stack" autocomplete="off"><input type="hidden" name="id" value="${u.id}"><div class="group">
-      ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" value="${esc(u.full_name)}">`)}${kv(t('f.username'), '@' + esc(u.username))}
-      ${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" value="${u.master_percent ?? ''}" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}
-      ${frow(t('f.active'), sw('active', u.active))}${frow(t('f.new_password'), `<input name="password" type="text" minlength="8" autocomplete="new-password" autocapitalize="none" placeholder="${esc(t('master.pw_keep'))}">`)}</div>
-      <p class="hint">${esc(t('master.pw_hint'))}</p><button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
+  const decide = (kind) => (el) => busy(el, async () => {
+    try { await api('POST', `/devices/${el.dataset.id}/${kind}`, {}); T.toast(t(kind === 'approve' ? 'master.approved_ok' : 'master.rejected_ok')); C.route(); } catch (e) { fail(e); C.route(); }
+  });
+  actions['dev-approve'] = decide('approve'); actions['dev-reject'] = decide('reject');
+  actions['dev-revoke'] = (el) => busy(el, async () => {
+    try { await api('POST', `/devices/${el.dataset.id}/revoke`, {}); T.closeSheet(); T.toast(t('master.dev_revoked_ok')); C.route(); } catch (e) { fail(e); }
+  });
+  // Havola oynasi: nusxalash / yuborish
+  const linkSheet = (name, token) => {
+    const url = `${location.origin}/#/join/${token}`;
+    T.sheet(sheetHead(t('master.invite_title'), 'close') + `<div class="stack"><p class="hint"><b>${esc(name)}</b>. ${esc(t('master.invite_text'))}</p>
+      <div class="group"><label class="frow"><span>URL</span><input id="invite-url" readonly value="${esc(url)}"></label></div>
+      <button class="btn primary big" data-act="invite-copy">${esc(t('master.copy'))}</button>
+      ${navigator.share ? `<button class="btn tint big" data-act="invite-share">${esc(t('master.share'))}</button>` : ''}</div>`);
   };
+  actions['invite-copy'] = async () => {
+    const inp = $('#invite-url'); if (!inp) return;
+    try { await navigator.clipboard.writeText(inp.value); } catch { inp.focus(); inp.select(); document.execCommand?.('copy'); }
+    T.toast(t('master.copied'));
+  };
+  actions['invite-share'] = () => { const inp = $('#invite-url'); if (inp) navigator.share({ url: inp.value }).catch(() => {}); };
+  actions['user-new'] = () => T.sheet(sheetHead(t('master.add')) + `<form data-form="user-new" class="stack" autocomplete="off"><div class="group">
+    ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" data-autofocus>`)}${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}</div>
+    <details class="more"><summary>${esc(t('master.pwd_opt'))}</summary><div class="group">
+    ${frow(t('f.username'), `<input name="username" maxlength="32" autocapitalize="none" pattern="[A-Za-z0-9._\\-]*">`)}${frow(t('f.password'), `<input name="password" type="text" minlength="8" autocomplete="new-password" autocapitalize="none">`, t('master.pwd_opt_hint'))}</div></details>
+    <button class="btn primary big" type="submit">${esc(t('master.create'))}</button></form>`);
   actions['user-del-ask'] = (el) => {
     const u = users.find((x) => x.id === +el.dataset.id); T.closeSheet();
     T.sheet(sheetHead(u.full_name) + `<form data-form="user-del" class="stack"><input type="hidden" name="id" value="${u.id}"><p class="hint warn">${esc(t('master.delete_hint'))}</p>
@@ -184,15 +202,82 @@
     const d = fd(f);
     try { await api('POST', `/users/${d.id}/delete`, {}); await C.loadMeta(); T.closeSheet(); T.toast(t('master.deleted_ok')); C.route(); } catch (e) { fail(e); }
   });
+  actions.user = (el) => {
+    const u = users.find((x) => x.id === +el.dataset.id);
+    T.sheet(sheetHead(u.full_name) + `<form data-form="user-edit" class="stack" autocomplete="off"><input type="hidden" name="id" value="${u.id}"><div class="group">
+      ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" value="${esc(u.full_name)}">`)}
+      ${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" value="${u.master_percent ?? ''}" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}
+      ${frow(t('f.active'), sw('active', u.active))}</div>
+      <section class="card"><h3>${esc(t('master.devices'))}</h3>${u.devices.length ? u.devices.map((d) => `<div class="req-row"><div class="row-main"><b>${esc(d.label || '—')}</b><div class="row-sub">${esc(T.date((d.decided_at || d.created_at).slice(0, 10)))}</div></div><button type="button" class="btn plain sm" data-act="dev-revoke" data-id="${d.id}">${esc(t('master.dev_revoke'))}</button></div>`).join('') : `<p class="hint">${esc(t('master.dev_none'))}</p>`}
+      ${u.active ? `<button type="button" class="btn tint" data-act="user-link" data-id="${u.id}">${esc(t('master.new_link'))}</button>` : ''}</section>
+      <details class="more"><summary>${esc(t('master.pwd_opt'))}</summary><div class="group">${kv(t('f.username'), '@' + esc(u.username))}${frow(t('f.new_password'), `<input name="password" type="text" minlength="8" autocomplete="new-password" autocapitalize="none" placeholder="${esc(t('master.pw_keep'))}">`)}</div><p class="hint">${esc(t('master.pw_hint'))}</p></details>
+      <button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
+  };
+  actions['user-link'] = (el) => busy(el, async () => {
+    const u = users.find((x) => x.id === +el.dataset.id);
+    try { const r = await api('POST', `/users/${u.id}/invite`, {}); T.closeSheet(); linkSheet(u.full_name, r.invite.token); } catch (e) { fail(e); }
+  });
   forms['user-new'] = (f) => busy($('button[type=submit]', f), async () => {
-    const d = fd(f);
-    try { await api('POST', '/users', { full_name: d.full_name, username: d.username, password: d.password, master_percent: d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent) }); await filmDone(t('saved')); } catch (e) { fail(e); }
+    const d = fd(f); const pct = d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent);
+    try {
+      if (d.username.trim() || d.password) { await api('POST', '/users', { full_name: d.full_name, username: d.username, password: d.password, master_percent: pct }); await filmDone(t('saved')); return; }
+      const r = await api('POST', '/users/invite', { full_name: d.full_name, master_percent: pct });
+      T.closeSheet(); linkSheet(r.user.full_name, r.invite.token); C.route();
+    } catch (e) { fail(e); }
   });
   forms['user-edit'] = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f); const body = { full_name: d.full_name, active: !!f.active.checked, master_percent: d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent) };
     if (d.password) body.password = d.password;
     try { await api('PATCH', `/users/${d.id}`, body); await filmDone(t('saved')); } catch (e) { fail(e); }
   });
+
+  /* =================== HAVOLA ORQALI KIRISH (usta telefoni) =================== */
+  const POLL_KEY = 'tint_join_poll'; let joinTimer = null;
+  const deviceLabel = () => {
+    const u = navigator.userAgent;
+    const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Macintosh/.test(u) ? 'Mac' : '';
+    const br = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : /Firefox/.test(u) ? 'Firefox' : '';
+    return [os, br].filter(Boolean).join(' · ');
+  };
+  const joinStop = () => { clearTimeout(joinTimer); joinTimer = null; S.joinRender = null; };
+  const pwLink = () => `<button type="button" class="btn plain" data-act="join-password">${esc(t('join.password'))}</button>`;
+  const joinFail = (key) => { joinStop(); C.store.set(POLL_KEY, ''); C.authScreen(`<p class="form-err">${esc(t(key))}</p>${pwLink()}`); S.joinRender = () => joinFail(key); };
+  function joinWait(poll) {
+    S.joinRender = () => joinWait(poll);
+    C.authScreen(`<h2 class="join-h">${esc(t('join.wait_title'))}</h2><div class="loading"><i></i></div><p class="hint">${esc(t('join.wait_text'))}</p><button type="button" class="btn plain" data-act="join-cancel">${esc(t('join.cancel'))}</button>`);
+    const tick = async () => {
+      try {
+        const r = await api('POST', '/join/poll', { poll });
+        if (r.status === 'approved') { joinStop(); C.store.set(POLL_KEY, ''); history.replaceState(null, '', '#/home'); return C.enter(r.user); }
+        if (r.status === 'pending') { joinTimer = setTimeout(tick, 3000); return; }
+        joinFail('join.' + (r.status === 'rejected' ? 'rejected' : r.status === 'revoked' ? 'revoked' : 'expired'));
+      } catch (e) { if (e.status === 404) return joinFail('join.expired'); joinTimer = setTimeout(tick, 5000); }
+    };
+    clearTimeout(joinTimer); joinTimer = setTimeout(tick, 1500);
+  }
+  async function joinStart(token) {
+    joinStop();
+    let name;
+    try { name = (await api('GET', `/join/${encodeURIComponent(token)}`)).full_name; } catch (e) { return joinFail('join.bad'); }
+    const draw = () => { S.joinRender = draw; C.authScreen(`<h2 class="join-h">${esc(t('join.hello', { name }))}</h2><p class="hint">${esc(t('join.text'))}</p><p class="form-err" id="auth-err" role="alert"></p>
+      <button type="button" class="btn primary big" data-act="join-request" data-token="${esc(token)}">${esc(t('join.request'))}</button>${pwLink()}`); };
+    draw();
+  }
+  actions['join-request'] = (el) => busy(el, async () => {
+    try {
+      const r = await api('POST', `/join/${encodeURIComponent(el.dataset.token)}/request`, { label: deviceLabel() });
+      C.store.set(POLL_KEY, r.poll); history.replaceState(null, '', location.pathname); joinWait(r.poll);
+    } catch (e) { if (e.code === 'invite_invalid') joinFail('join.bad'); else $('#auth-err').textContent = C.errMsg(e); }
+  });
+  actions['join-password'] = () => { joinStop(); C.store.set(POLL_KEY, ''); history.replaceState(null, '', location.pathname); C.showLogin(); };
+  actions['join-cancel'] = actions['join-password'];
+  const joinToken = () => (/^#\/join\/([\w-]{10,100})$/.exec(location.hash) || [])[1];
+  T.joinBoot = async () => {
+    const tk = joinToken(); if (tk) { await joinStart(tk); return true; }
+    const poll = C.store.get(POLL_KEY); if (poll) { joinWait(poll); return true; }
+    return false;
+  };
+  window.addEventListener('hashchange', () => { const tk = joinToken(); if (tk && !S.user) joinStart(tk); });
 
   /* =================== SOZLAMALAR =================== */
   let settings = null;
@@ -305,7 +390,7 @@
     'reload-view': () => C.route(),
     'chart-pick': (el) => T.chartPick(el),
     range: (el) => { S.range = C.presetRange(el.dataset.v); C.route(); },
-    lang: (el) => { S.langTouched = true; C.setLang(el.dataset.v); if (S.user) { C.renderShell(); C.route(); } else if (!$('[data-form=setup]')) C.showLogin(); else C.showSetup(); },
+    lang: (el) => { S.langTouched = true; C.setLang(el.dataset.v); if (S.user) { C.renderShell(); C.route(); } else if (S.joinRender) S.joinRender(); else if (!$('[data-form=setup]')) C.showLogin(); else C.showSetup(); },
     theme: (el) => { S.theme = el.dataset.v; C.store.set('theme', S.theme); C.applyTheme(); C.route(); },
     install: async () => { const e = S.installEvt; if (!e) return; e.prompt(); await e.userChoice; S.installEvt = null; C.route(); },
     logout: async () => { try { await api('POST', '/logout'); } catch { /* chiqish baribir */ } S.user = null; S.meta = null; location.hash = ''; C.showLogin(); },

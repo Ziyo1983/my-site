@@ -74,9 +74,9 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
       return send(res, out.raw.status, out.raw.body, { 'Content-Type': out.raw.type, 'Content-Disposition': `attachment; filename="${out.raw.filename}"`, 'Cache-Control': 'no-store' });
     }
     const headers = {};
-    if (out?.setCookie) headers['Set-Cookie'] = cookieBase.replace('%V', out.setCookie) + `; Max-Age=${A.SESSION_DAYS * 86400}`;
+    if (out?.setCookie) headers['Set-Cookie'] = cookieBase.replace('%V', out.setCookie) + `; Max-Age=${(out.cookieDays || A.SESSION_DAYS) * 86400}`;
     if (out?.clearCookie) headers['Set-Cookie'] = cookieBase.replace('%V', '') + '; Max-Age=0';
-    const { setCookie, clearCookie, ...payload } = out || {};
+    const { setCookie, clearCookie, cookieDays, ...payload } = out || {};
     sendJson(res, 200, payload, headers);
   }
 

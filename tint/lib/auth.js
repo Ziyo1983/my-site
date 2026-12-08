@@ -26,12 +26,12 @@ const DUMMY_HASH = hashPassword('dummy-password-for-timing');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function createSession(db, userId) {
+function createSession(db, userId, days = SESSION_DAYS) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
   db.prepare('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)')
-    .run(sha256(token), userId, now, now + SESSION_DAYS * 864e5);
+    .run(sha256(token), userId, now, now + days * 864e5);
   return token;
 }
 
@@ -68,4 +68,4 @@ function validatePassword(pw) {
   return typeof pw === 'string' && pw.length >= 8 && pw.length <= 200;
 }
 
-module.exports = { hashPassword, verifyPassword, DUMMY_HASH, createSession, findSessionUser, destroySession, destroyUserSessions, createLimiter, validatePassword, SESSION_DAYS };
+module.exports = { sha256, hashPassword, verifyPassword, DUMMY_HASH, createSession, findSessionUser, destroySession, destroyUserSessions, createLimiter, validatePassword, SESSION_DAYS };

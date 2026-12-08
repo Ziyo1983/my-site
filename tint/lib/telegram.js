@@ -119,6 +119,19 @@ function enqueueDeleted(db, j) {
   return true;
 }
 
+// Usta yangi telefondan kirmoqchi — egasiga xabar (tasdiqlash ilovada)
+const DEV_MSG = {
+  ru: (n, l) => `🔔 ${n} хочет войти${l ? ` (${l})` : ''}.\nОткройте приложение: Ещё → Мастера → «Одобрить».`,
+  uz: (n, l) => `🔔 ${n} kirmoqchi${l ? ` (${l})` : ''}.\nIlovani oching: Yana → Ustalar → «Ruxsat berish».`,
+  en: (n, l) => `🔔 ${n} wants to sign in${l ? ` (${l})` : ''}.\nOpen the app: More → Masters → “Approve”.`,
+};
+function enqueueDeviceRequest(db, name, label) {
+  const c = config(db);
+  if (!ready(c)) return false;
+  enqueue(db, 'text', { text: (DEV_MSG[ownerLang(db)] || DEV_MSG.ru)(name, label).slice(0, 1000) });
+  return true;
+}
+
 const sendText = (c, text) => tgCall(c.token, 'sendMessage', { chat_id: c.chat, text, disable_web_page_preview: true });
 function sendDocument(c, filename, body, caption) {
   const form = new FormData();
@@ -193,4 +206,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
+module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG, jobText };

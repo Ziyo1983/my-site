@@ -171,10 +171,34 @@ CREATE TRIGGER jobextras_no_delete BEFORE DELETE ON job_extra_films BEGIN SELECT
 // v7: ustani "o'chirish" — tarixi bor ustani bazadan olib tashlab bo'lmaydi, shuning uchun ro'yxatdan yashiriladi
 const SCHEMA_V7 = `ALTER TABLE users ADD COLUMN deleted_at TEXT;`;
 
+// v8: parolsiz kirish — ustaga havola (taklif), uning telefoni egasi tasdiqlagach kiradi
+const SCHEMA_V8 = `
+CREATE TABLE invites (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    TEXT
+);
+CREATE TABLE devices (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  poll_hash    TEXT NOT NULL UNIQUE,
+  label        TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','revoked')),
+  session_hash TEXT,
+  claimed      INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL,
+  decided_at   TEXT,
+  expires_at   INTEGER NOT NULL
+);
+CREATE INDEX devices_user ON devices(user_id);`;
+
 function migrate(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
-  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6], [7, SCHEMA_V7]]) {
+  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6], [7, SCHEMA_V7], [8, SCHEMA_V8]]) {
     if (v >= ver) continue;
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
