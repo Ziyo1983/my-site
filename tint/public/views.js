@@ -150,6 +150,7 @@
           ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
           ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
         </div>
+        <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
         <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
           ${WIN_KEYS.map((k) => `<div class="win" data-win="${k}"><label class="win-head"><input type="checkbox" class="check" name="win_${k}"><span>${esc(t('win.' + k))}</span></label>
             <div class="win-fields" hidden><input name="win_${k}_w" inputmode="decimal" placeholder="${esc(t('win.ph_w'))}" aria-label="${esc(t('win.ph_w'))}"><i>×</i><input name="win_${k}_h" inputmode="decimal" placeholder="${esc(t('win.ph_h'))}" aria-label="${esc(t('win.ph_h'))}"><input name="win_${k}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
@@ -199,6 +200,36 @@
     clearTimeout(pvTimer); pvTimer = setTimeout(() => runPreview(f), 250);
   });
   document.addEventListener('change', (e) => { const f = e.target.closest('form[data-form="job"]'); if (f) runPreview(f); });
+
+  // Oyna o'lchamlaridan plyonka sarfini o'zi hisoblaydi: sarf = jami yuza (kv.m) / plyonka eni (m).
+  // kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi. Usta qo'lda yozsa — avtomatik to'xtaydi.
+  function autoFilm(f) {
+    const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
+    let area = 0;
+    for (const k of WIN_KEYS) {
+      if (!f.elements['win_' + k]?.checked) continue;
+      const w = T.parseDec(f.elements[`win_${k}_w`].value), h = T.parseDec(f.elements[`win_${k}_h`].value);
+      if (w > 0 && h > 0) area += (w * h) / 10000;
+    }
+    const film = S.meta.films.find((x) => x.id === Number(f.elements.film_id.value));
+    const note = $('#film-auto', f);
+    if (area > 0 && film?.width_mm > 0) {
+      out.value = String(Math.max(0.01, Math.round((area / (film.width_mm / 1000)) * 100) / 100));
+      out.dataset.auto = '1'; if (note) note.hidden = false;
+    } else if (out.dataset.auto === '1') { out.value = ''; delete out.dataset.auto; if (note) note.hidden = true; }
+    runPreview(f);
+  }
+  document.addEventListener('input', (e) => {
+    const f = e.target.closest('form[data-form="job"]'); if (!f) return;
+    if (e.target.name === 'film_m') { // qo'lda yozildi: bo'sh bo'lsa avtomatik yana yoqiladi
+      const typed = e.target.value.trim() !== ''; e.target.dataset.manual = typed ? '1' : ''; delete e.target.dataset.auto;
+      const note = $('#film-auto', f); if (note) note.hidden = true; if (!typed) autoFilm(f);
+    } else if (/^win_.+_[wh]$/.test(e.target.name || '')) autoFilm(f);
+  });
+  document.addEventListener('change', (e) => {
+    const f = e.target.closest('form[data-form="job"]'); if (!f) return;
+    if (e.target.matches('.win .check') || e.target.name === 'film_id') autoFilm(f);
+  });
 
   // Oyna belgilansa — o'lcham maydonlari ochiladi
   document.addEventListener('change', (e) => {
