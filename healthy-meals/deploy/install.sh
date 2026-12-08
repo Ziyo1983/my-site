@@ -14,6 +14,15 @@ SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$SRC_DIR/app/main.py" ] || { echo "Запускайте из папки healthy-meals."; exit 1; }
 case "$DOMAIN" in *[!A-Za-z0-9.-]*|"") echo "Домен выглядит неверно: $DOMAIN"; exit 1;; esac
 
+# Если на этом сервере уже работает другой сайт на портах 80/443, не ломаем его
+BUSY=$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/ {print $0}' | grep -v '"caddy"' || true)
+if [ -n "$BUSY" ] && ! systemctl is-active --quiet healthy-meals; then
+  echo "На портах 80/443 уже работает другая программа (не Caddy):"
+  echo "$BUSY"
+  echo "Чтобы не сломать её, установка остановлена. Используйте отдельный сервер или напишите, как настроить рядом."
+  exit 1
+fi
+
 echo "== 1/6 Системные пакеты"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -83,12 +92,21 @@ fi
 
 echo "== 5/6 Служба, https и резервные копии"
 cp "$APP_DIR/deploy/healthy-meals.service" /etc/systemd/system/healthy-meals.service
-cat > /etc/caddy/Caddyfile <<CADDY
+# Caddy: наш сайт лежит в отдельном файле, общий Caddyfile не перезаписываем (на сервере могут быть другие сайты)
+mkdir -p /etc/caddy/sites
+cat > /etc/caddy/sites/healthy-meals.caddy <<CADDY
 $DOMAIN {
 	encode gzip
 	reverse_proxy 127.0.0.1:8000
 }
 CADDY
+if [ ! -f /etc/caddy/Caddyfile ] || grep -q 'root \* /usr/share/caddy' /etc/caddy/Caddyfile; then
+  echo 'import /etc/caddy/sites/*.caddy' > /etc/caddy/Caddyfile          # чистая установка Caddy: стандартная заглушка не нужна
+elif ! grep -q 'import /etc/caddy/sites/' /etc/caddy/Caddyfile; then
+  cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak-$(date +%Y%m%d%H%M)"
+  printf '\nimport /etc/caddy/sites/*.caddy\n' >> /etc/caddy/Caddyfile      # у вас уже есть сайты: просто подключаем наш
+fi
+caddy validate --config /etc/caddy/Caddyfile >/dev/null || { echo "Caddy не принял настройки. Исходный файл сохранён рядом с суффиксом .bak-*"; exit 1; }
 cat > /etc/cron.d/healthy-meals <<CRON
 # Ежедневная копия базы данных в $APP_DIR/data/backups (хранятся 14 дней)
 30 3 * * * meals $APP_DIR/.venv/bin/python $APP_DIR/deploy/backup.py >> $APP_DIR/data/backup.log 2>&1
