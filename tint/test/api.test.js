@@ -92,7 +92,7 @@ test('usta egasining moliyaviy ma\'lumotlarini ko\'rmaydi (javoblarda kalitlar y
   };
   for (const [name, p] of Object.entries(payloads)) for (const k of FORBIDDEN) assert.equal(hasKey(p, k), false, `${name}: "${k}" ustaga ko'rinib qolgan`);
   // Ustaga plyonka narxi ham ko'rinmaydi
-  assert.deepEqual(Object.keys(payloads.meta.films[0]).sort(), ['empty', 'id', 'kind', 'low', 'name', 'stock_m', 'width_mm']);
+  assert.deepEqual(Object.keys(payloads.meta.films[0]).sort(), ['empty', 'id', 'kind', 'low', 'name', 'no_price', 'stock_m', 'width_mm']);
 });
 
 test('usta egasi sahifalariga kira olmaydi (403)', async () => {

@@ -149,10 +149,13 @@ ALTER TABLE film_movements ADD COLUMN usd_cents INTEGER;
 ALTER TABLE film_movements ADD COLUMN rate REAL;
 INSERT OR IGNORE INTO settings(key,value) VALUES ('usd_rate','12100'), ('usd_rate_at',''), ('usd_rate_src','default');`;
 
+// v5: plyonka hisobi birligi (m yoki kv.m) — faqat yozuv; raqamlar o'zgarmaydi
+const SCHEMA_V5 = `INSERT OR IGNORE INTO settings(key,value) VALUES ('film_unit','m');`;
+
 function migrate(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
-  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4]]) {
+  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5]]) {
     if (v >= ver) continue;
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }

@@ -12,6 +12,7 @@ const TG = require('./telegram');
 class HttpError extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
+const { parseFilmList } = require('./import');
 const bad = (field) => new HttpError(400, 'invalid_field', { field });
 
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
@@ -87,11 +88,11 @@ function filmOwner(f) {
     roll_price_usd: f.roll_price_usd_cents === null || f.roll_price_usd_cents === undefined ? null : f.roll_price_usd_cents / 100,
     cost_per_m: Math.round(f.cost_per_m * 100) / 100, stock_m: m(f.stock_mm), rolls_equiv: Math.round((f.stock_mm / f.roll_length_mm) * 100) / 100,
     stock_value: Math.round((f.stock_mm / 1000) * f.cost_per_m), low_stock_m: m(f.low_stock_mm),
-    low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0, active: !!f.active,
+    low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0, no_price: f.cost_per_m === 0, active: !!f.active,
   };
 }
 // Ustaga narx/tannarx ko'rsatilmaydi — faqat tanlash uchun kerakli narsalar
-const filmMaster = (f) => ({ id: f.id, name: f.name, kind: f.kind, width_mm: f.width_mm, stock_m: m(f.stock_mm), low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0 });
+const filmMaster = (f) => ({ id: f.id, name: f.name, kind: f.kind, width_mm: f.width_mm, stock_m: m(f.stock_mm), low: f.stock_mm <= f.low_stock_mm, empty: f.stock_mm === 0, no_price: f.cost_per_m === 0 });
 
 function jobOwner(j) {
   return {
@@ -131,6 +132,8 @@ function prepareJob(ctx, b) {
   const film = db.prepare('SELECT * FROM films WHERE id=?').get(num(b.film_id, 'film_id', { int: true, min: 1 }));
   if (!film) throw bad('film_id');
   if (!film.active) throw new HttpError(400, 'inactive_item', { field: 'film_id' });
+  // Narxi kiritilmagan plyonka bilan ish yozilsa, tannarx 0 bo'lib qolib ketadi (ish o'zgarmas) — shuning uchun rad etamiz
+  if (film.cost_per_m === 0) throw new HttpError(409, 'film_no_price');
   const tint = db.prepare('SELECT * FROM tint_types WHERE id=?').get(num(b.tint_type_id, 'tint_type_id', { int: true, min: 1 }));
   if (!tint) throw bad('tint_type_id');
   if (!tint.active) throw new HttpError(400, 'inactive_item', { field: 'tint_type_id' });
@@ -217,7 +220,8 @@ function exportXlsx(ctx) {
 
 // Hisobot fayli (Excel): foydalanuvchi huquqiga qarab (usta — faqat o'zi). Telegram ham shundan foydalanadi.
 function reportFile(db, user, from, to, group = 'day') {
-  const L = XL[user.lang] || XL.ru;
+  const L = { ...(XL[user.lang] || XL.ru) };
+  if (filmUnit(db) === 'm2') L.m = { ru: 'кв.м', uz: 'kv.m', en: 'sq m' }[user.lang] || 'кв.м';
   const owner = user.role === 'owner';
   const masterId = owner ? null : user.id;
   const H = (arr) => arr.map((v) => ({ v, s: 1 }));
@@ -351,7 +355,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    today: today(db), currency: 'UZS', ...rateDto(db), cars,
+    today: today(db), currency: 'UZS', film_unit: filmUnit(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -456,6 +460,7 @@ const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
 route('GET', '/api/films', { owner: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
 
 /* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */
+const filmUnit = (db) => (getSetting(db, 'film_unit') === 'm2' ? 'm2' : 'm');
 const usdRate = (db) => Number(getSetting(db, 'usd_rate')) || 12100;
 const rateDto = (db) => ({ usd_rate: usdRate(db), usd_rate_at: getSetting(db, 'usd_rate_at') || '', usd_rate_src: getSetting(db, 'usd_rate_src') || 'default' });
 const parseRate = (v) => { const r = Math.round(num(v, 'usd_rate', { min: 1000, max: 100000 }) * 100) / 100; return r; };
@@ -481,6 +486,36 @@ function filmInput(b, rate) {
     low_stock_mm: Math.round(num(b.low_stock_m ?? 10, 'low_stock_m', { min: 0, max: 100000 }) * 1000),
   };
 }
+
+// Ro'yxatni matndan qo'shish (narxsiz: narxni egasi keyin kiritadi). dry_run=true — faqat ko'rsatadi.
+route('POST', '/api/films/import', { owner: true }, (ctx) => {
+  const { items, rejected } = parseFilmList(ctx.body.text);
+  if (!items.length) throw bad('list');
+  const have = new Set(ctx.db.prepare('SELECT lower(name) n FROM films').all().map((r) => r.n));
+  const toAdd = []; const skipped = [...rejected.map((n) => ({ name: n, why: 'invalid' }))];
+  for (const it of items) {
+    const key = it.name.toLowerCase();
+    if (have.has(key)) { skipped.push({ name: it.name, why: 'exists' }); continue; }
+    have.add(key); toAdd.push(it);
+  }
+  const area = toAdd.filter((i) => i.unit === 'm2').length;
+  const unit = toAdd.length && area * 2 > toAdd.length ? 'm2' : filmUnit(ctx.db);
+  if (ctx.body.dry_run) return { items: toAdd, skipped, film_unit: unit };
+  const lowMm = Number(getSetting(ctx.db, 'low_stock_mm'));
+  tx(ctx.db, () => {
+    for (const it of toAdd) {
+      const lenMm = Math.round(it.total * 1000); const stockMm = Math.round(it.stock * 1000);
+      const width = it.unit === 'm2' ? 1000 : 1520; // kv.m da "eni" shartli 1 m: 1 m uzunlik = 1 kv.m, shu sababli narx 1 kv.m uchun to'g'ri chiqadi
+      const fid = Number(ctx.db.prepare('INSERT INTO films(name,kind,width_mm,roll_length_mm,roll_price,roll_price_usd_cents,cost_per_m,stock_mm,low_stock_mm,created_at) VALUES(?,?,?,?,0,NULL,0,?,?,?)')
+        .run(it.name, '', width, lenMm, stockMm, lowMm, now()).lastInsertRowid);
+      ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'initial', ?, NULL, 0, ?, ?, ?)")
+        .run(fid, stockMm, `import: total ${it.total}, used before ${it.used}`, ctx.user.id, now());
+    }
+    if (unit !== filmUnit(ctx.db)) setSetting(ctx.db, 'film_unit', unit);
+    audit(ctx, 'film_import', 'film', null, { added: toAdd.map((i) => i.name), skipped: skipped.length, film_unit: unit });
+  });
+  return { added: toAdd.length, skipped, film_unit: unit };
+});
 
 route('POST', '/api/films', { owner: true }, (ctx) => {
   const rate = usdRate(ctx.db);
@@ -618,7 +653,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -633,6 +668,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
   if (ctx.body.low_stock_m !== undefined) {
     const mm = Math.round(num(ctx.body.low_stock_m, 'low_stock_m', { min: 0, max: 100000 }) * 1000);
     setSetting(ctx.db, 'low_stock_mm', mm); ch.low_stock_m = { from: before.low_stock_m, to: mm / 1000 };
+  }
+  if (ctx.body.film_unit !== undefined) {
+    if (ctx.body.film_unit !== 'm' && ctx.body.film_unit !== 'm2') throw bad('film_unit');
+    if (ctx.body.film_unit !== filmUnit(ctx.db)) ch.film_unit = { from: filmUnit(ctx.db), to: ctx.body.film_unit };
+    setSetting(ctx.db, 'film_unit', ctx.body.film_unit);
   }
   if (ctx.body.usd_rate !== undefined) {
     const r = parseRate(ctx.body.usd_rate);

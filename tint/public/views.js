@@ -131,8 +131,10 @@
     const m = S.meta; const own = isOwner();
     const films = m.films;
     if (!films.length || !m.tint_types.length) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t(films.length ? 'add.no_tint' : 'add.no_film'))}</p></div>`);
+    if (films.every((f) => f.no_price)) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t('err.film_no_price'))}</p></div>`);
     const lastFilm = +C.store.get('lastFilm'), lastTint = +C.store.get('lastTint');
-    const defFilm = films.find((f) => f.id === lastFilm && !f.empty) || films.find((f) => !f.empty) || films[0];
+    const usable = (f) => !f.empty && !f.no_price;
+    const defFilm = films.find((f) => f.id === lastFilm && usable(f)) || films.find(usable) || films.find((f) => !f.no_price) || films[0];
     const minDate = own ? '' : ` min="${T.addDays(m.today, -7)}"`;
     setView(seq, `${pageHead(t('add.title'))}
       <form data-form="job" class="stack" autocomplete="off" novalidate>
@@ -145,7 +147,7 @@
         </div>
         <div class="group">
           ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
-          ${frow(t('f.film_id'), `<select name="film_id">${opts(films, defFilm.id, (f) => `${f.name} — ${T.meters(f.stock_m)}${f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</select>`)}
+          ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
           ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
         </div>
         <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>

@@ -225,3 +225,5 @@ tbody th { font-weight: 500; position: sticky; left: 0; background: var(--card);
 .cur-seg { flex: none; } .cur-seg button { min-width: 40px; padding: 0 8px; }
 .cur-eq { flex: 1 0 100%; text-align: right; color: var(--muted); font-size: 13px; } .cur-eq:empty { display: none; }
 .hint.warn { color: var(--orange); }
+
+.import-text { width: 100%; min-height: 190px; padding: 12px; border-radius: 12px; background: var(--fill); border: 0; outline: 0; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; resize: vertical; }

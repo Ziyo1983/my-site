@@ -76,6 +76,9 @@ const MSG = {
 const money = (n, L) => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}`;
 const ownerLang = (db) => db.prepare("SELECT lang FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1").get()?.lang || 'ru';
 
+const SQM = { ru: 'кв.м', uz: 'kv.m', en: 'sq m' };
+const filmUnitLabel = (db, lang, L) => (getSetting(db, 'film_unit') === 'm2' ? SQM[lang] || SQM.ru : L.m);
+
 function jobText(db, jobId, event) {
   const j = db.prepare(`SELECT j.*, u.full_name AS master_name, f.name AS film_name FROM jobs j JOIN users u ON u.id=j.master_id JOIN films f ON f.id=j.film_id WHERE j.id=?`).get(jobId);
   if (!j) return null;
@@ -85,7 +88,7 @@ function jobText(db, jobId, event) {
     `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.tint}: ${j.tint_name}`];
   let wins = []; try { wins = JSON.parse(j.windows || '[]'); } catch { /* bo'sh */ }
   if (wins.length) lines.push(`${L.windows}: ` + wins.map((w) => `${W[w.key] || w.key}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; '));
-  lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm) / 1000} ${L.m}`, '',
+  lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm) / 1000} ${filmUnitLabel(db, lang, L)}`, '',
     `${L.revenue}: ${money(j.revenue, L)}`, `${L.filmCost}: ${money(j.film_cost, L)}`);
   if (j.other_expenses) lines.push(`${L.other}: ${money(j.other_expenses, L)}`);
   lines.push(`${L.net}: ${money(j.net_profit, L)}`, `${L.mShare} (${j.master_bp / 100}%): ${money(j.master_share, L)}`, `${L.oShare}: ${money(j.owner_share, L)}`);

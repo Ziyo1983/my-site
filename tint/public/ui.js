@@ -8,8 +8,11 @@ window.TINT = window.TINT || {};
   const LOC = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB' };
   const loc = () => LOC[T.lang] || 'ru-RU';
 
+  T.unit = 'm'; // 'm' | 'm2' (serverdagi film_unit)
   T.t = (key, p) => {
-    let s = (window.I18N[T.lang] && window.I18N[T.lang][key]) ?? window.I18N.ru[key] ?? key;
+    const D = window.I18N[T.lang] || {};
+    if (T.unit === 'm2' && (D[key + '.sqm'] ?? window.I18N.ru[key + '.sqm']) !== undefined) key += '.sqm';
+    let s = D[key] ?? window.I18N.ru[key] ?? key;
     if (p) s = s.replace(/\{(\w+)\}/g, (_, n) => (p[n] ?? ''));
     return s;
   };

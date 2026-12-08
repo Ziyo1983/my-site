@@ -68,7 +68,7 @@
     if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
     renderShell(); route();
   }
-  const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; };
+  const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; T.unit = S.meta.film_unit === 'm2' ? 'm2' : 'm'; };
 
   /* ================= Kirish ekranlari ================= */
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;

@@ -15,12 +15,13 @@
     const row = (f) => {
       const pct = Math.min(100, (f.stock_m / (f.roll_length_m * 3)) * 100);
       const tone = f.empty ? 'red' : f.low ? 'orange' : 'green';
-      return `<button class="row film${f.active ? '' : ' off'}" data-act="film" data-id="${f.id}"><div class="row-main"><b>${esc(f.name)}</b>${f.kind ? `<span class="badge gray">${esc(f.kind)}</span>` : ''}${f.empty ? `<span class="badge red">${esc(t('b.empty'))}</span>` : f.low ? `<span class="badge orange">${esc(t('b.low'))}</span>` : ''}${f.active ? '' : `<span class="badge gray">${esc(t('b.archived'))}</span>`}</div>
+      return `<button class="row film${f.active ? '' : ' off'}" data-act="film" data-id="${f.id}"><div class="row-main"><b>${esc(f.name)}</b>${f.kind ? `<span class="badge gray">${esc(f.kind)}</span>` : ''}${f.no_price ? `<span class="badge red">${esc(t('film.no_price'))}</span>` : ''}${f.empty ? `<span class="badge red">${esc(t('b.empty'))}</span>` : f.low ? `<span class="badge orange">${esc(t('b.low'))}</span>` : ''}${f.active ? '' : `<span class="badge gray">${esc(t('b.archived'))}</span>`}</div>
         <div class="row-sub">${esc(t('film.sub', { w: T.num(f.width_mm / 10, 1), l: T.num(f.roll_length_m, 1), c: T.money(f.cost_per_m) }))}</div>
         <div class="bar"><i class="${tone}" style="width:${pct.toFixed(1)}%"></i></div></div>
         <div class="row-r"><b>${esc(T.meters(f.stock_m))}</b><small>${esc(t('film.rolls', { n: T.num(f.rolls_equiv, 1) }))}</small></div></button>`;
     };
     setView(seq, `${pageHead(t('nav.stock'), `<div class="head-r">${curSwitch()}<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button></div>`)}
+      <div class="btn-row"><button class="btn tint" data-act="film-import">${esc(t('film.import'))}</button></div>
       <section class="stats three">${[['stock', t('s.stock'), T.meters(tot), ''], ['stock', t('film.rolls_total'), T.num(rolls, 1), ''], ['coins', t('film.value'), T.money(val), '']].map(([i, l, v]) => `<article class="stat gray"><p class="stat-l">${esc(l)}</p><p class="stat-v">${esc(v)}</p></article>`).join('')}</section>
       ${films.length ? `<div class="list">${films.map(row).join('')}</div>` : `<div class="empty">${icon('stock')}<p>${esc(t('film.none'))}</p></div>`}`);
   }
@@ -33,7 +34,7 @@
     return `<form data-form="film" class="stack" autocomplete="off"><input type="hidden" name="id" value="${f ? f.id : ''}">
       <div class="group">${frow(t('f.name'), `<input name="name" required maxlength="80" value="${esc(f?.name || '')}" placeholder="Carbon 35%" data-autofocus>`)}
       ${frow(t('f.kind'), `<input name="kind" list="kinds" maxlength="40" value="${esc(f?.kind || '')}"><datalist id="kinds"><option value="Carbon"><option value="Ceramic"><option value="Nano-ceramic"><option value="Atermal"><option value="Dyed"><option value="Metallized"></datalist>`)}
-      ${frow(t('f.width_cm'), `<input name="width_cm" inputmode="decimal" required value="${f ? f.width_mm / 10 : '152'}">`)}
+      ${T.unit === 'm2' ? `<input type="hidden" name="width_cm" value="${f ? f.width_mm / 10 : '100'}">` : frow(t('f.width_cm'), `<input name="width_cm" inputmode="decimal" required value="${f ? f.width_mm / 10 : '152'}">`)}
       ${frow(t('f.roll_length_m'), `<input name="roll_length_m" inputmode="decimal" required value="${f ? f.roll_length_m : '30'}">`)}
       ${frow(t('f.roll_price'), T.curField('roll_price', { som: f ? f.roll_price : '', usd: f ? f.roll_price_usd : null, startUsd: !f || f.roll_price_usd !== null, required: true }))}</div>
       <p class="hint" id="film-calc"></p>
@@ -49,6 +50,27 @@
     el.textContent = p >= 0 && l > 0 ? t('film.calc', { m: T.money(Math.round(p / l)), s: w > 0 ? T.money(Math.round(p / (l * (w / 100)))) : '—' }) : '';
   }
   document.addEventListener('input', (e) => { const f = e.target.closest('form[data-form="film"]'); if (f) filmCalc(f); });
+  /* --- Ro'yxat bilan qo'shish: avval ko'rib chiqish, keyin qo'shish --- */
+  actions['film-import'] = () => {
+    T.sheet(sheetHead(t('film.import')) + `<form data-form="film-import" class="stack" autocomplete="off"><p class="hint in0">${esc(t('film.import_hint'))}</p>
+      <textarea name="text" class="import-text" rows="10" spellcheck="false" required></textarea><div id="imp-out"></div>
+      <button class="btn primary big" type="submit">${esc(t('film.import_check'))}</button></form>`);
+  };
+  document.addEventListener('input', (e) => {
+    const f = e.target.closest?.('form[data-form="film-import"]'); if (!f || e.target.name !== 'text') return;
+    delete f.dataset.checked; $('#imp-out', f).innerHTML = ''; $('button[type=submit]', f).textContent = t('film.import_check'); $('button[type=submit]', f).disabled = false;
+  });
+  forms['film-import'] = (f) => busy($('button[type=submit]', f), async () => {
+    const text = fd(f).text; const btn = $('button[type=submit]', f);
+    try {
+      if (f.dataset.checked === text) { const r = await api('POST', '/films/import', { text }); await filmDone(t('film.import_done', { n: r.added })); return; }
+      const r = await api('POST', '/films/import', { text, dry_run: true });
+      const unit = (u) => t(u === 'm2' ? 'unit.m2' : 'unit.m');
+      $('#imp-out', f).innerHTML = `<p class="hint in0"><b>${esc(t('film.import_preview', { n: r.items.length }))}</b>${r.skipped.length ? ' · ' + esc(t('film.import_skipped', { n: r.skipped.length })) : ''}</p>
+        <div class="list">${r.items.map((i) => `<div class="row static"><div class="row-main"><b>${esc(i.name)}</b></div><div class="row-r"><b>${esc(T.num(i.stock, 2))} ${esc(unit(i.unit))}</b><small>/ ${esc(T.num(i.total, 2))}</small></div></div>`).join('')}</div>`;
+      f.dataset.checked = text; btn.textContent = t('film.import_do', { n: r.items.length }); btn.disabled = r.items.length === 0;
+    } catch (e) { fail(e); }
+  });
   actions['film-new'] = () => { const s = T.sheet(sheetHead(t('film.add')) + filmForm(null)); filmCalc($('form', s)); $$('.cur-wrap', s).forEach(T.curFieldEq); };
 
   actions.film = async (el) => {
@@ -166,6 +188,9 @@
   /* =================== SOZLAMALAR =================== */
   let settings = null;
   const rateNote = (s) => (s.usd_rate_src === 'default' ? t('cur.src_default') : t(s.usd_rate_src === 'cbu' ? 'cur.src_cbu' : 'cur.src_manual', { d: T.date(String(s.usd_rate_at).slice(0, 10)) }));
+  forms.unit = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.rate = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { usd_rate: T.parseDec(fd(f).usd_rate) }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
@@ -180,6 +205,9 @@
         <div class="group">${frow(t('cur.rate'), `<input name="usd_rate" inputmode="decimal" value="${s.usd_rate}">`)}</div>
         <p class="hint${s.usd_rate_src === 'default' ? ' warn' : ''}">${esc(rateNote(s))}</p>
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
+      <form data-form="unit" class="card stack"><h2>${esc(t('set.unit'))}</h2><p class="hint">${esc(t('set.unit_hint'))}</p>
+        <div class="group">${frow(t('f.film_unit'), `<select name="film_unit"><option value="m"${s.film_unit === 'm' ? ' selected' : ''}>${esc(t('unit.m'))}</option><option value="m2"${s.film_unit === 'm2' ? ' selected' : ''}>${esc(t('unit.m2'))}</option></select>`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="split" class="card stack"><h2>${esc(t('set.split'))}</h2><p class="hint">${esc(t('set.split_hint'))}</p>
         <div class="split"><div class="split-bar"><i id="sp-owner" style="width:${s.owner_percent}%"></i></div><div class="split-lab"><span>${esc(t('s.owner'))} <b id="sp-o">${esc(T.num(s.owner_percent, 2))}%</b></span><span>${esc(t('s.master'))} <b id="sp-m">${esc(T.num(s.master_percent, 2))}%</b></span></div></div>
         <input type="range" name="range" min="0" max="100" step="1" value="${Math.round(s.master_percent)}" aria-label="${esc(t('f.master_percent'))}">
