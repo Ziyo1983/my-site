@@ -167,15 +167,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; font-size: 15px; } .kv + .kv { border-top: .5px solid var(--sep); }
 .kv > span { color: var(--muted); } .kv b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; } .kv small { color: var(--muted); font-weight: 400; }
 .card.windows { padding-bottom: 6px; } .card.windows h3 { font-size: 15px; margin-bottom: 2px; } .card.windows .hint { padding: 0; margin-bottom: 6px; }
-.win { border-top: .5px solid var(--sep); } .win:first-of-type { border-top: 0; }
-.win-head { display: flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; font-weight: 500; }
 .check { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--muted); display: grid; place-items: center; flex: none; margin: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 .check::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.4px 2.4px 0; transform: rotate(45deg) scale(0); margin-top: -2px; transition: transform .18s var(--ease); }
 .check:checked { background: var(--accent); border-color: var(--accent); } .check:checked::after { transform: rotate(45deg) scale(1); }
-.win-fields { display: flex; align-items: center; gap: 8px; padding: 0 0 12px 36px; } .win-fields[hidden] { display: none; } .win-fields i { color: var(--muted); font-style: normal; }
-.win-fields input { flex: 1; min-width: 0; width: 0; background: var(--fill); border: 0; border-radius: 10px; padding: 9px 10px; text-align: center; font-size: 16px; outline: 0; } .win-fields input.vlt { flex: .8; margin-left: 4px; }
 .win-show { list-style: none; margin: 0; padding: 0; } .win-show li { padding: 4px 0; font-size: 15px; }
-.row-wins { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; } .row-wins span { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.row-wins { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
 .hint.steps { white-space: pre-line; padding: 10px 12px; background: var(--card-2); border-radius: 12px; line-height: 1.5; } .hint.in0 { padding: 0; }
 .kv.col { flex-direction: column; gap: 4px; } .note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
 .row-note { color: var(--text); opacity: .75; font-size: 13px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
@@ -216,6 +212,25 @@ tbody th { font-weight: 500; position: sticky; left: 0; background: var(--card);
 .auth-card .logo { margin: 0 auto 4px; border-radius: 18px; box-shadow: 0 8px 24px rgba(0,0,0,.18); } .auth-card h1 { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
 .auth-foot { display: flex; justify-content: center; margin-top: 14px; }
 
+/* Oynalar: bosiladigan tugmalar, o'lchamlar yashirin ro'yxatda */
+.win-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.win-tile { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 8px 14px; border-radius: 12px; background: var(--fill); border: 1.5px solid transparent; font-weight: 500; font-size: 15px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.win-tile .check { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border-radius: 12px; }
+.win-tile.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.win-tile .zarea { margin: 0; color: inherit; opacity: .8; min-height: 16px; }
+.win-edit { padding: 2px 0 8px; } .win-edit[hidden], .win-erow[hidden], .win-edit-btn[hidden] { display: none; }
+.win-edit-btn { margin: 0 0 6px; padding: 0; }
+.win-erow { display: flex; align-items: center; gap: 8px; padding: 4px 0; } .win-erow > span { flex: 1.2; min-width: 0; font-size: 14px; color: var(--muted); }
+.win-erow input { flex: 1; min-width: 0; width: 0; background: var(--fill); border: 0; border-radius: 10px; padding: 9px 10px; text-align: center; font-size: 16px; outline: 0; } .win-erow input[name$="_size"] { flex: 1.6; } .win-erow input.vlt { flex: .8; }
+details.more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-radius: var(--r); background: var(--card); box-shadow: var(--shadow); color: var(--accent); font-weight: 500; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: "›"; font-size: 22px; line-height: 1; transition: transform .2s var(--ease); } details.more[open] > summary::after { transform: rotate(90deg); }
+details.more[open] > .group { margin-top: 8px; }
+/* Svayp: yozuvni chapga surib "O'chirish" (faqat egasi) */
+.swipe { position: relative; overflow: hidden; } .swipe + .swipe { border-top: .5px solid var(--sep); }
+.swipe-del { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--red); color: #fff; font-size: 13px; font-weight: 600; } .swipe-del .ic { width: 20px; height: 20px; }
+.swipe:not(.reveal) .swipe-del { visibility: hidden; }
+.swipe > .row { background: var(--card); touch-action: pan-y; transition: transform .22s var(--ease); will-change: transform; } .swipe > .row.rev { background: color-mix(in srgb, var(--red) 6%, var(--card)); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 
 /* Valyuta: ko'rsatish almashtirgichi va summa maydoni (so'm | $) */
@@ -234,5 +249,4 @@ tbody th { font-weight: 500; position: sticky; left: 0; background: var(--card);
 .chip-btn { min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); font-size: 13.5px; font-weight: 600; }
 .chip-btn:last-child { background: var(--fill); color: var(--muted); }
 .zarea { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
-.win-fields input[name$="_size"] { flex: 2; }
 .win-total { display: flex; justify-content: flex-end; padding: 10px 0 8px; border-top: .5px solid var(--sep); font-weight: 600; font-size: 15px; } .win-total[hidden] { display: none; }

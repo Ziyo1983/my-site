@@ -81,14 +81,61 @@
     return [Math.round(w * 10) / 10, Math.round(h * 10) / 10];
   }
   const winText = (w) => `${t('win.' + w.key)}${w.w_cm ? ` — ${T.num(w.w_cm, 1)}×${T.num(w.h_cm, 1)} ${t('u.cm')}` : ''}${w.vlt ? ` · ${w.vlt}%` : ''}`;
+  // Ro'yxatda oynalar bitta qisqa qator: "Oynalar: 6 · 3,2 kv.m" (to'liq ro'yxat — ish kartochkasida)
+  function winSum(j) {
+    const n = j.windows?.length || 0; if (!n) return '';
+    const a = j.windows.reduce((s, w) => s + (w.w_cm && w.h_cm ? w.w_cm * w.h_cm : 0), 0) / 10000;
+    return a > 0 ? t('win.sum', { n, a: T.num(a, 2), u: t('win.sqm') }) : t('win.sum_n', { n });
+  }
   function jobRow(j) {
     S.jobs.set(j.id, j);
     const rev = j.kind === 'reversal';
     const amount = isOwner() ? j.net_profit : j.master_share;
-    return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
-      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${!rev && j.windows?.length ? `<div class="row-wins">${j.windows.map((w) => `<span>${esc(t('win.' + w.key))}${w.w_cm ? ` ${esc(T.num(w.w_cm, 0))}×${esc(T.num(w.h_cm, 0))}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}</span>`).join('')}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
+    const sum = rev ? '' : winSum(j);
+    const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
+      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
+    // Egasi: yozuvni chapga surib "O'chirish" tugmasini ochadi (iPhone'dagidek)
+    return isOwner() ? `<div class="swipe"><button type="button" class="swipe-del" data-act="delete-ask" data-id="${j.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button>${row}</div>` : row;
   }
+
+  /* ----- Svayp: chapga surish → "O'chirish" (faqat egasi). Sichqoncha bilan ham ishlaydi. ----- */
+  const SWP = 88; // .swipe-del eni (px), CSS bilan bir xil
+  let swp = null; let swNoClick = 0;
+  function swSet(box, x, anim) {
+    const r = box.querySelector(':scope > .row'); if (!r) return;
+    r.style.transition = anim ? '' : 'none'; r.style.transform = x ? `translateX(${x}px)` : '';
+    if (x < 0) box.classList.add('reveal');
+    else setTimeout(() => { if (!box.classList.contains('open') && !(swp && swp.box === box)) box.classList.remove('reveal'); }, 260);
+  }
+  function swClose(except) { for (const b of document.querySelectorAll('.swipe.open')) if (b !== except) { b.classList.remove('open'); swSet(b, 0, true); } }
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest?.('.swipe');
+    if (!box) { swClose(); return; }
+    if (e.target.closest('.swipe-del') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    swClose(box);
+    swp = { box, id: e.pointerId, x0: e.clientX, y0: e.clientY, base: box.classList.contains('open') ? -SWP : 0, dx: 0, drag: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!swp || e.pointerId !== swp.id) return;
+    const dx = e.clientX - swp.x0; const dy = e.clientY - swp.y0;
+    if (!swp.drag) { if (Math.abs(dx) < 8) return; if (Math.abs(dy) > Math.abs(dx)) { swp = null; return; } swp.drag = true; }
+    swp.dx = Math.max(-SWP - 24, Math.min(0, swp.base + dx)); // faqat chapga, oxirida ozgina "rezina"
+    swSet(swp.box, swp.dx, false);
+  });
+  function swEnd() {
+    if (!swp) return; const s = swp; swp = null; if (!s.drag) return;
+    swNoClick = Date.now() + 350; // surishdan keyingi tasodifiy "bosish" ish kartochkasini ochmasin
+    const open = s.dx < -SWP / 2;
+    s.box.classList.toggle('open', open); swSet(s.box, open ? -SWP : 0, true);
+  }
+  document.addEventListener('pointerup', swEnd); document.addEventListener('pointercancel', swEnd);
+  document.addEventListener('click', (e) => {
+    const box = e.target.closest?.('.swipe'); if (!box) return;
+    if (e.target.closest('.swipe-del')) { setTimeout(() => { box.classList.remove('open'); swSet(box, 0, true); }, 0); return; }
+    if (Date.now() < swNoClick) { e.stopPropagation(); e.preventDefault(); return; }
+    if (box.classList.contains('open')) { e.stopPropagation(); e.preventDefault(); swClose(); } // ochiq qatorga bosish — yopadi
+  }, true);
 
   async function vJobs(seq) {
     const right = `<div class="head-r">${curSwitch()}<a class="btn tint sm" href="#/add">${icon('plus')} ${esc(t('add.short'))}</a></div>`;
@@ -187,26 +234,31 @@
           ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" data-autofocus>`)}
           <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
           ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA">`)}
-          ${frow(t('f.work_date'), `<input type="date" name="work_date" value="${m.today}" max="${m.today}"${minDate}>`)}
         </div>
+        <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
+          <label class="win-body"><span>${esc(t('body.title'))}</span><select name="body">${BODY_KEYS.map((k) => `<option value="${k}"${k === defBody ? ' selected' : ''}>${esc(t('body.' + k))}</option>`).join('')}</select></label>
+          <div class="chip-row">${[['zone.set_front', 'windshield,front_sides'], ['zone.set_rear', 'rear_sides,rear_window'], ['zone.set_all', 'windshield,front_sides,rear_sides,rear_window'], ['zone.clear', '']].map(([k, z]) => `<button type="button" class="chip-btn" data-zones="${z}">${esc(t(k))}</button>`).join('')}</div>
+          <div class="win-tiles">${ZONES.map((z) => `<label class="win-tile" data-zone="${z.id}"><input type="checkbox" class="check" name="zone_${z.id}"><span class="win-name">${esc(t('zone.' + z.id))}</span><small class="zarea"></small></label>`).join('')}</div>
+          <div class="win-total" id="win-total" hidden></div>
+          <button type="button" class="btn plain win-edit-btn" data-act="win-edit" hidden>${esc(t('win.edit'))}</button>
+          <div class="win-edit" id="win-edit" hidden>
+            ${ZONES.map((z) => `<div class="win-erow" data-zone="${z.id}" hidden><span>${esc(t('zone.' + z.id))}</span><input name="zone_${z.id}_size" inputmode="text" autocapitalize="off" autocomplete="off" value="${BODIES[defBody][z.id] ? fmtSize(BODIES[defBody][z.id]) : ''}" placeholder="${esc(t('win.size_ph'))}" aria-label="${esc(t('win.size'))}"><input name="zone_${z.id}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div>`).join('')}
+          </div>
+        </section>
         <div class="group">
           ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
           ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
           ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
         </div>
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
-        <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
-          <label class="win-body"><span>${esc(t('body.title'))}</span><select name="body">${BODY_KEYS.map((k) => `<option value="${k}"${k === defBody ? ' selected' : ''}>${esc(t('body.' + k))}</option>`).join('')}</select></label>
-          <div class="chip-row">${[['zone.set_front', 'windshield,front_sides'], ['zone.set_rear', 'rear_sides,rear_window'], ['zone.set_all', 'windshield,front_sides,rear_sides,rear_window'], ['zone.clear', '']].map(([k, z]) => `<button type="button" class="chip-btn" data-zones="${z}">${esc(t(k))}</button>`).join('')}</div>
-          ${ZONES.map((z) => `<div class="win" data-zone="${z.id}"><label class="win-head"><input type="checkbox" class="check" name="zone_${z.id}"><span>${esc(t('zone.' + z.id))}</span><small class="zarea"></small></label>
-            <div class="win-fields" hidden><input name="zone_${z.id}_size" inputmode="text" autocapitalize="off" autocomplete="off" value="${BODIES[defBody][z.id] ? fmtSize(BODIES[defBody][z.id]) : ''}" placeholder="${esc(t('win.size_ph'))}" aria-label="${esc(t('win.size'))}"><input name="zone_${z.id}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
-          <div class="win-total" id="win-total" hidden></div>
-        </section>
-        <div class="group">
-          ${frow(t('f.revenue'), T.curField('revenue', { required: true }))}
-          ${frow(t('f.other_expenses'), T.curField('other_expenses'))}
-          <label class="frow area"><span>${esc(t('f.note'))}</span><textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('add.note_ph'))}"></textarea></label>
-        </div>
+        <div class="group">${frow(t('f.revenue'), T.curField('revenue', { required: true }))}</div>
+        <details class="more"><summary>${esc(t('add.more'))}</summary>
+          <div class="group">
+            ${frow(t('f.work_date'), `<input type="date" name="work_date" value="${m.today}" max="${m.today}"${minDate}>`)}
+            ${frow(t('f.other_expenses'), T.curField('other_expenses'))}
+            <label class="frow area"><span>${esc(t('f.note'))}</span><textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('add.note_ph'))}"></textarea></label>
+          </div>
+        </details>
         <section class="card preview" id="preview" aria-live="polite"><p class="muted">${esc(t('add.preview_empty'))}</p></section>
         <button class="btn primary big" type="submit">${esc(t('add.save'))}</button>
       </form>`);
@@ -251,17 +303,22 @@
   /* ---- Oynalar: kuzov, guruhlar, o'lcham va plyonka sarfini avtomatik hisoblash ----
      sarf = jami yuza (kv.m) / plyonka eni (m). kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi.
      Usta sarfni qo'lda yozsa — avtomatik to'xtaydi; maydon bo'shatilsa yana yoqiladi. */
-  const zoneBox = (f, id) => f.querySelector(`.win[data-zone="${id}"]`);
-  function setZone(f, id, on) {
-    const box = zoneBox(f, id); if (!box) return;
-    box.querySelector('.check').checked = on; box.querySelector('.win-fields').hidden = !on;
+  const tileOf = (f, id) => f.querySelector(`.win-tile[data-zone="${id}"]`);
+  const rowOf = (f, id) => f.querySelector(`.win-erow[data-zone="${id}"]`);
+  const sizeIn = (f, id) => rowOf(f, id).querySelector('input[name$="_size"]');
+  function setZone(f, id, on) { tileOf(f, id).querySelector('.check').checked = on; }
+  function syncEdit(f) { // tanlangan oynalar belgilanadi; o'lcham qatorlari faqat tanlanganlar uchun; "O'lchamni o'zgartirish" — kamida bittasi tanlansa
+    let any = false;
+    for (const z of ZONES) { const on = tileOf(f, z.id).querySelector('.check').checked; tileOf(f, z.id).classList.toggle('on', on); rowOf(f, z.id).hidden = !on; any = any || on; }
+    const btn = $('.win-edit-btn', f); btn.hidden = !any;
+    if (!any) { $('#win-edit', f).hidden = true; btn.textContent = t('win.edit'); }
   }
   function zoneStats(f) { // har guruh yuzasi va jami (kv.m)
-    let total = 0;
+    syncEdit(f); let total = 0;
     for (const z of ZONES) {
-      const box = zoneBox(f, z.id); let a = 0;
-      if (box.querySelector('.check').checked) { const sz = parseSize(box.querySelector('input[name$="_size"]').value); if (sz) a = (z.keys.length * sz[0] * sz[1]) / 10000; }
-      box.querySelector('.zarea').textContent = a > 0 ? `${T.num(a, 2)} ${t('win.sqm')}` : '';
+      const tile = tileOf(f, z.id); let a = 0;
+      if (tile.querySelector('.check').checked) { const sz = parseSize(sizeIn(f, z.id).value); if (sz) a = (z.keys.length * sz[0] * sz[1]) / 10000; }
+      tile.querySelector('.zarea').textContent = a > 0 ? `${T.num(a, 2)} ${t('win.sqm')}` : '';
       total += a;
     }
     const tot = $('#win-total', f); tot.hidden = !(total > 0); tot.textContent = total > 0 ? t('win.total', { a: T.num(total, 2), u: t('win.sqm') }) : '';
@@ -269,11 +326,9 @@
   }
   function applyBody(f, body) {
     const P = BODIES[body]; if (!P) return;
-    for (const z of ZONES) {
-      const inp = zoneBox(f, z.id).querySelector('input[name$="_size"]');
-      if (inp.dataset.manual !== '1' && P[z.id]) inp.value = fmtSize(P[z.id]);
-    }
+    for (const z of ZONES) { const inp = sizeIn(f, z.id); if (inp.dataset.manual !== '1' && P[z.id]) inp.value = fmtSize(P[z.id]); }
   }
+  actions['win-edit'] = (el) => { const box = $('#win-edit'); box.hidden = !box.hidden; el.textContent = t(box.hidden ? 'win.edit' : 'win.edit_hide'); };
   function autoFilm(f) {
     const area = zoneStats(f);
     const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
@@ -296,7 +351,7 @@
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
     const c = e.target;
-    if (c.matches('.win .check')) { c.closest('.win').querySelector('.win-fields').hidden = !c.checked; autoFilm(f); }
+    if (c.matches('.win-tile .check')) autoFilm(f);
     else if (c.name === 'body') { applyBody(f, c.value); autoFilm(f); }
     else if (c.name === 'film_id') autoFilm(f);
   });
@@ -312,7 +367,7 @@
     if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
     for (const z of ZONES) {
       const s = d['zone_' + z.id] === 'on' ? (d[`zone_${z.id}_size`] || '').trim() : '';
-      if (s && !parseSize(s)) { f.elements[`zone_${z.id}_size`].focus(); return T.toast(t('win.size_bad'), 'err'); }
+      if (s && !parseSize(s)) { $('#win-edit', f).hidden = false; f.elements[`zone_${z.id}_size`].focus(); return T.toast(t('win.size_bad'), 'err'); }
     }
     await busy($('button[type=submit]', f), async () => {
       try {
