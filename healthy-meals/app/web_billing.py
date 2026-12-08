@@ -4,7 +4,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from . import billing, services
+from . import billing, delivery, services
 from .billing import BillingError
 from .config import settings
 from .db import today_local
@@ -122,7 +122,8 @@ def _detail(request: Request, sub_id: int, error: str | None = None):
     if sub is None:
         raise HTTPException(404, "Абонемент не найден")
     return render(request, "subscription_detail.html", s=sub, payments=billing.payments_of(sub_id),
-                  methods=billing.PAYMENT_METHODS, today=today_local(), error=error)
+                  methods=billing.PAYMENT_METHODS, today=today_local(), error=error,
+                  deliveries=delivery.history(sub_id))
 
 
 @router.get("/subscriptions/{sub_id}")

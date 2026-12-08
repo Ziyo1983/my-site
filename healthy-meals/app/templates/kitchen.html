@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Кухня · {{ day_obj.strftime('%d.%m') }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Кухня</h1><button class="noprint" onclick="window.print()">Печать</button></div>
+{% include "_daynav.html" %}
+{% if slot %}<p class="muted">Окно доставки: {{ slot }}</p>{% endif %}
+{% if is_tomorrow %}<div class="alert warn noprint">Список на завтра может измениться до {{ '%02d:00' % cutoff }}: клиенты оплачивают и отменяют абонементы.</div>{% endif %}
+{% if is_past %}<div class="alert noprint" style="background:var(--line)">Прошедшая дата: показаны только уже созданные доставки.</div>{% endif %}
+
+{% if not sheet.total and not sheet.special %}
+  <div class="card empty">На эту дату доставок нет{% if sheet.skipped %} (пропущено: {{ sheet.skipped }}){% endif %}.</div>
+{% else %}
+
+{% if sheet.missing %}
+<div class="alert error">
+  <strong>Нет утверждённого меню!</strong> Эти клиенты не попали в список порций:
+  <ul style="margin:6px 0 0 18px">
+  {% for m in sheet.missing %}<li>план {{ m.kcal }} ккал: {{ m.clients }} клиент(ов), меню {{ 'в черновике' if m.menu_status == 'draft' else 'не создано' }}</li>{% endfor %}
+  </ul>
+  Сообщите диетологу.
+</div>
+{% endif %}
+
+<div class="card">
+  <strong>Всего доставок: {{ sheet.total }}</strong>
+  <span class="muted">· по планам: {% for p in sheet.plans %}{{ p.kcal }} ккал — {{ p.clients }}{{ ', ' if not loop.last }}{% endfor %}{% if sheet.special %}{{ ', ' if sheet.plans }}особые случаи — {{ sheet.special|length }}{% endif %}</span>
+  {% if sheet.skipped %}<div class="muted">Пропусков: {{ sheet.skipped }}</div>{% endif %}
+  <div class="muted">Собрано {{ sheet.counts.ready + sheet.counts.on_way + sheet.counts.delivered }} из {{ sheet.total }}</div>
+</div>
+
+{% if sheet.plans %}
+<h2>Что готовить</h2>
+{% for no, title in MEALS.items() %}{% if sheet.meals[no] %}
+<div class="card">
+  <h3 style="margin:0 0 6px">{{ no }}. {{ title }}</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Блюдо</th><th class="num">Порций</th><th class="num">Вес</th><th>По планам</th></tr>
+    {% for d in sheet.meals[no] %}
+    <tr>
+      <td><strong>{{ d.name }}</strong>{% if d.composition %}<div class="muted">{{ d.composition }}</div>{% endif %}{% if d.allergens %}<div class="muted">аллергены: {{ d.allergens }}</div>{% endif %}</td>
+      <td class="num"><strong>{{ d.total|num }}</strong></td>
+      <td class="num">{% if d.kg %}{{ d.kg|num }} кг{% else %}—{% endif %}</td>
+      <td class="muted">{% for kcal, n in d.per_plan.items() %}{{ kcal }}: {{ n|num }}{{ '; ' if not loop.last }}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}{% endfor %}
+{% endif %}
+
+{% if sheet.special %}
+<div class="alert warn">
+  <strong>По заданию диетолога (особые случаи): {{ sheet.special|length }}.</strong>
+  Их порции не входят в общий список выше. Готовьте только по индивидуальному заданию диетолога.
+</div>
+{% endif %}
+
+<h2>Кого собираем</h2>
+<p class="muted">Без адресов: адреса видит курьер. ⚠ означает, что у клиента есть ограничения или отметки: прочитайте перед упаковкой.</p>
+<div class="table-wrap"><table>
+  <tr><th>Клиент</th><th class="num">План</th><th>Ограничения / отметки</th><th>Статус</th>{% if can_act %}<th class="noprint"></th>{% endif %}</tr>
+  {% for p in sheet.people %}
+  <tr class="{{ 'attn' if p.attention }}">
+    <td>{% if p.attention %}⚠ {% endif %}<strong>{{ p.name }}</strong>{% if p.special %} <span class="badge special">особый случай</span>{% endif %}</td>
+    <td class="num">{{ p.kcal }}</td>
+    <td>{% if p.restrictions %}{{ p.restrictions }}{% endif %}{% if p.notes and p.notes != p.restrictions %}<div class="muted">{{ p.notes }}</div>{% endif %}</td>
+    <td><span class="badge dl-{{ p.status }}">{{ DELIVERY_STATUSES[p.status] }}</span></td>
+    {% if can_act %}<td class="noprint">
+      {% if p.status == 'planned' %}
+      <form class="inline" method="post" action="/deliveries/{{ p.id }}/status">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="ready"><input type="hidden" name="back" value="kitchen">
+        <button type="submit">Собрано</button></form>
+      {% endif %}</td>{% endif %}
+  </tr>
+  {% endfor %}
+</table></div>
+
+{% if can_act and sheet.counts.planned %}
+<form method="post" action="/kitchen/ready" class="noprint" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="date" value="{{ day }}">
+  <button class="primary" type="submit">Всё собрано ({{ sheet.counts.planned }})</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

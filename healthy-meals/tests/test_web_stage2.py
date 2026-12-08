@@ -32,7 +32,8 @@ def login_as(c, login):
 
 @pytest.fixture
 def app_client():
-    for login, role in (("diet", "dietitian"), ("adm", "admin"), ("boss", "owner"), ("cook", "kitchen")):
+    for login, role in (("diet", "dietitian"), ("adm", "admin"), ("boss", "owner"), ("cook", "kitchen"),
+                        ("cour", "courier")):
         add_staff(login, role)
     with TestClient(create_app(), follow_redirects=False) as c:
         c.app.state.bot = FakeBot()
@@ -46,24 +47,25 @@ def as_role(c, login):
 
 
 PAGES = {"/requests": {"diet", "adm", "boss"}, "/dishes": {"diet", "adm", "boss"},
-         "/menus": {"diet", "adm", "boss"}, "/subscriptions": {"adm", "boss"}, "/tariffs": {"adm", "boss"}}
+         "/menus": {"diet", "adm", "boss"}, "/subscriptions": {"adm", "boss"}, "/tariffs": {"adm", "boss"},
+         "/kitchen": {"diet", "adm", "boss", "cook"}, "/deliveries": {"adm", "boss", "cour"}}
 
 
 def test_roles_access_matrix(app_client):
     for path in PAGES:
         app_client.cookies.clear()
         assert app_client.get(path).headers["location"] == "/login"            # без входа
-    for login in ("diet", "adm", "boss", "cook"):
+    for login in ("diet", "adm", "boss", "cook", "cour"):
         as_role(app_client, login)
         for path, allowed in PAGES.items():
             expected = 200 if login in allowed else 403
             assert app_client.get(path).status_code == expected, (login, path)
 
 
-def test_kitchen_sees_home_stub(app_client):
-    as_role(app_client, "cook")
-    r = app_client.get("/")
-    assert r.status_code == 200 and "нет доступных разделов" in r.text
+def test_roles_land_on_their_own_page(app_client):
+    for login, target in (("cook", "/kitchen"), ("cour", "/deliveries"), ("diet", "/requests"), ("boss", "/requests")):
+        as_role(app_client, login)
+        assert app_client.get("/").headers["location"] == target
 
 
 def test_dietitian_cannot_post_billing_actions(app_client):

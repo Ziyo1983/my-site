@@ -99,3 +99,22 @@ select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; f
 .badge.sp-cancelled { background: #fbe4e2; color: var(--danger); }
 .badge.sp-draft { background: #fff4e0; color: var(--warn); }
 .badge.sp-approved { background: #e0f3e7; color: var(--accent-dark); }
+
+/* --- этап 3: кухня и доставки --- */
+.badge.dl-planned { background: #e3f1ff; color: #14507d; }
+.badge.dl-ready { background: #fff4e0; color: var(--warn); }
+.badge.dl-on_way { background: #e8e3ff; color: #3d2f8f; }
+.badge.dl-delivered { background: #e0f3e7; color: var(--accent-dark); }
+.badge.dl-problem { background: #fbe4e2; color: var(--danger); font-weight: 600; }
+.badge.dl-skipped { background: var(--line); color: var(--muted); }
+tr.attn td { background: var(--warn-bg); }
+h2 { font-size: 1.15rem; margin: 20px 0 8px; }
+@media print {
+  header.top, nav.nav, .noprint, .daynav a { display: none !important; }
+  body { background: #fff; font-size: 12pt; }
+  main { max-width: none; padding: 0; }
+  .card, table { border: 0; }
+  tr.attn td { background: none; font-weight: 600; }
+}
+.daynav { flex-wrap: nowrap; }
+.daynav a.button { padding: 8px 10px; white-space: nowrap; }

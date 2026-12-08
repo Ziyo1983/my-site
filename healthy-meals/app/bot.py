@@ -14,7 +14,7 @@ from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKey
 
 from datetime import timedelta
 
-from . import billing, calc, catalog, services
+from . import billing, calc, catalog, delivery, services
 from .config import settings
 from .db import today_local
 
@@ -51,7 +51,7 @@ T_THANKS = (
 T_SPECIAL = "Ваш случай рассмотрит специалист: он учтёт все особенности перед рекомендациями."
 T_OPEN = "Ваша заявка №{id} уже принята и на рассмотрении у диетолога. Мы свяжемся с вами."
 T_CANCEL = "Анкета отменена. Чтобы начать заново, напишите /start."
-T_IDLE = "Чтобы оставить заявку, напишите /start. Ваш абонемент: /subscription. Меню на день: /menu."
+T_IDLE = "Чтобы оставить заявку, напишите /start. Абонемент: /subscription. Меню на день: /menu. Где мой заказ: /order."
 T_APPROVED_WAIT = "Диетолог уже утвердил ваш план. Менеджер оформит абонемент и пришлёт сумму и реквизиты."
 T_NO_SUB = "У вас нет действующего абонемента. Чтобы оставить заявку, напишите /start."
 T_MENU_NOTE = ("Если в меню есть то, что вам нельзя или вы не едите, не употребляйте это блюдо "
@@ -163,6 +163,24 @@ async def send_subscription(message: Message) -> None:
 async def subscription_cmd(message: Message, state: FSMContext) -> None:
     await state.clear()
     await send_subscription(message)
+
+
+@router.message(Command("order"))
+async def order_cmd(message: Message, state: FSMContext) -> None:
+    """Где мой заказ: статус сегодняшней доставки."""
+    await state.clear()
+    today = today_local()
+    rows = [r for r in delivery.today_for_client(message.from_user.id, today.isoformat())]
+    if rows:
+        await message.answer(delivery.CLIENT_STATUS_TEXT[rows[0]["status"]])
+        return
+    active = [s for s in billing.client_subscriptions(message.from_user.id, today) if s["status"] == "active"]
+    if not active:
+        await message.answer(T_NO_SUB)
+    elif active[0]["start_date"] > today.isoformat():
+        await message.answer(f"Ваш абонемент начнётся {short_date(active[0]['start_date'])}. Первая доставка в этот день.")
+    else:
+        await message.answer("На сегодня доставки нет. Если вы ждали доставку, напишите нам.")
 
 
 def format_menu(detail: dict, day) -> str:

@@ -1,7 +1,7 @@
 """Создаёт (или обновляет пароль) сотрудника для входа в панель.
 
 Запуск:  python create_staff.py dietolog dietitian
-Роли: dietitian (диетолог), admin (администратор), kitchen (кухня), owner (владелец, видит всё).
+Роли: dietitian (диетолог), admin (администратор), kitchen (кухня), courier (курьер), owner (владелец, видит всё).
 Пароль вводится в терминале и нигде не сохраняется открытым текстом.
 """
 import getpass
@@ -12,11 +12,11 @@ from app.db import connect, hash_password, init_db, now_iso
 
 def main() -> None:
     if len(sys.argv) < 2:
-        sys.exit("Использование: python create_staff.py <логин> [dietitian|admin|kitchen|owner]")
+        sys.exit("Использование: python create_staff.py <логин> [dietitian|admin|kitchen|courier|owner]")
     login = sys.argv[1].strip()
     role = sys.argv[2] if len(sys.argv) > 2 else "dietitian"
-    if role not in ("dietitian", "admin", "kitchen", "owner"):
-        sys.exit("Роль должна быть одной из: dietitian, admin, kitchen, owner.")
+    if role not in ("dietitian", "admin", "kitchen", "courier", "owner"):
+        sys.exit("Роль должна быть одной из: dietitian, admin, kitchen, courier, owner.")
     password = getpass.getpass("Пароль (не короче 10 символов): ")
     if len(password) < 10:
         sys.exit("Пароль слишком короткий.")

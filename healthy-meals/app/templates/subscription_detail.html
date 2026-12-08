@@ -37,6 +37,16 @@
 </form>
 {% endif %}
 
+{% if deliveries %}
+<div class="card"><strong>История доставок</strong>
+  <p class="muted" style="margin:4px 0">Доставлено: {{ deliveries|selectattr('status', 'equalto', 'delivered')|list|length }} из {{ deliveries|length }}</p>
+  <div class="table-wrap"><table>
+    <tr><th>Дата</th><th>Статус</th><th>Примечание</th></tr>
+    {% for d in deliveries %}<tr><td>{{ d.delivery_date|date_ru }}</td><td><span class="badge dl-{{ d.status }}">{{ DELIVERY_STATUSES[d.status] }}</span></td><td>{{ d.note or '' }}</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
 <form class="card" method="post" action="/subscriptions/{{ s.id }}/notes">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label for="notes" style="margin-top:0">Отметки для меню и кухни</label>

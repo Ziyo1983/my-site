@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Доставки · {{ day_obj.strftime('%d.%m') }}{% endblock %}
+{% block content %}
+<h1>Доставки</h1>
+{% include "_daynav.html" %}
+{% if slot %}<p class="muted">Окно доставки: {{ slot }}</p>{% endif %}
+<nav class="tabs">
+  {% for key, label in DELIVERY_STATUSES.items() %}{% if counts[key] %}<span class="badge dl-{{ key }}">{{ label }}: {{ counts[key] }}</span>{% endif %}{% endfor %}
+</nav>
+{% for r in rows %}
+<div class="card">
+  <div class="row-top"><strong>{{ r.client_name }}</strong><span class="badge dl-{{ r.status }}">{{ DELIVERY_STATUSES[r.status] }}</span></div>
+  <div style="margin-top:4px">{{ r.address or 'адрес не указан' }}</div>
+  <div class="muted">{% if r.contact and r.contact != 'Telegram' %}<a href="tel:{{ r.contact }}">{{ r.contact }}</a>{% else %}связь через Telegram{% endif %} · план {{ r.kcal }} ккал</div>
+  {% if r.note %}<div class="alert warn" style="margin:8px 0 0">{{ r.note }}</div>{% endif %}
+  {% if r.status != 'delivered' and r.status != 'skipped' %}
+  <form class="inline" method="post" action="/deliveries/{{ r.id }}/status" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="deliveries">
+    <input type="text" name="note" placeholder="Причина (для «проблема» / «пропуск»)" style="width:auto;flex:1 1 180px">
+    {% for st in ['on_way', 'delivered', 'ready', 'problem', 'skipped'] %}
+      {% if st in FLOW[r.status] and role in ROLE_CAN[st] %}
+      <button type="submit" name="status" value="{{ st }}" class="{{ 'primary' if st in ('on_way', 'delivered') else ('danger' if st in ('problem', 'skipped') else '') }}">
+        {{ {'on_way': 'Выехал', 'delivered': 'Доставлено', 'ready': 'Вернуть в «собрана»', 'problem': 'Проблема', 'skipped': 'Пропуск'}[st] }}</button>
+      {% endif %}
+    {% endfor %}
+  </form>
+  {% endif %}
+</div>
+{% else %}<div class="card empty">На эту дату доставок нет.</div>{% endfor %}
+{% endblock %}

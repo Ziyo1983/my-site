@@ -7,14 +7,14 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from . import billing, calc, catalog, services
+from . import billing, calc, catalog, delivery, services
 from .config import BASE_DIR, settings
 from .db import connect
 
 log = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 
-ROLES = {"dietitian": "Диетолог", "admin": "Администратор", "kitchen": "Кухня", "owner": "Владелец"}
+ROLES = {"dietitian": "Диетолог", "admin": "Администратор", "kitchen": "Кухня", "courier": "Курьер", "owner": "Владелец"}
 
 # Какая роль в какой раздел может заходить. Владелец видит всё.
 ACCESS = {
@@ -23,9 +23,12 @@ ACCESS = {
     "menus": {"dietitian", "admin", "owner"},
     "subscriptions": {"admin", "owner"},
     "tariffs": {"admin", "owner"},
+    "kitchen": {"kitchen", "dietitian", "admin", "owner"},      # диетолог видит список только для просмотра
+    "deliveries": {"courier", "admin", "owner"},
 }
 NAV = [("requests", "/requests", "Заявки"), ("menus", "/menus", "Меню"), ("dishes", "/dishes", "Блюда"),
-       ("subscriptions", "/subscriptions", "Абонементы"), ("tariffs", "/tariffs", "Тарифы")]
+       ("subscriptions", "/subscriptions", "Абонементы"), ("tariffs", "/tariffs", "Тарифы"),
+       ("kitchen", "/kitchen", "Кухня"), ("deliveries", "/deliveries", "Доставки")]
 
 
 def local_time(value: str | None) -> str:
@@ -59,7 +62,7 @@ def num(value) -> str:
 templates.env.filters.update(local_time=local_time, date_ru=date_ru, money=money, num=num, meaningful=calc.meaningful)
 templates.env.globals.update(
     STATUSES=services.STATUSES, GOALS=calc.GOALS, SEXES=calc.SEXES, MEALS=catalog.MEALS,
-    SUB_STATUSES=billing.SUB_STATUSES, ROLES=ROLES, effective_status=billing.effective_status,
+    SUB_STATUSES=billing.SUB_STATUSES, DELIVERY_STATUSES=delivery.STATUSES, ROLES=ROLES, effective_status=billing.effective_status,
     currency=settings.currency)
 
 
@@ -72,9 +75,12 @@ def current_staff(request: Request):
         return conn.execute("SELECT * FROM staff WHERE login = ?", (login,)).fetchone()
 
 
-def require(area: str):
-    """Зависимость FastAPI: пускает в раздел только нужные роли, остальных отправляет на вход."""
-    allowed = ACCESS[area] | {"owner"}
+def require(*areas: str):
+    """Зависимость FastAPI: пускает в раздел только нужные роли, остальных отправляет на вход.
+
+    Если разделов несколько, достаточно доступа к любому из них.
+    """
+    allowed = {"owner"}.union(*(ACCESS[a] for a in areas))
 
     def dependency(request: Request):
         staff = current_staff(request)

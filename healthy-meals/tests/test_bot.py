@@ -156,7 +156,7 @@ async def test_menu_for_active_subscription():
     reply = await chat.say("/menu")
     assert "Меню на" in reply and "Блюдо 3" in reply and "Итого: 1600 ккал" in reply
     assert "ещё готовится" in reply                               # черновик клиенту не показывается
-    assert "Блюдо 1 " + (today_local() + timedelta(days=1)).isoformat() not in reply
+    assert f"Блюдо 1 1600 {(today_local() + timedelta(days=1)).isoformat()}" not in reply
     assert "не ем рыбу" in reply and "заменим" in reply
     assert "Активен" not in reply and "активен" in await chat.say("/subscription")
 
@@ -175,3 +175,25 @@ async def test_menu_before_start_date():
     rid = approved_request(telegram_id=1)
     active_subscription(rid, start=today_local() + timedelta(days=10))
     assert "начнётся" in await Chat_(user_id=1).say("/menu")
+
+
+@pytest.mark.asyncio
+async def test_order_status_follows_delivery():
+    from app import delivery
+    rid = approved_request(telegram_id=1)
+    active_subscription(rid)
+    chat = Chat_(user_id=1)
+    delivery.ensure(today_local().isoformat())
+    assert "готовим" in await chat.say("/order")
+    did = delivery.list_for(today_local().isoformat())[0]["id"]
+    delivery.set_status(did, "ready", actor="k", role="kitchen")
+    delivery.set_status(did, "on_way", actor="c", role="courier")
+    assert "в пути" in await chat.say("/order")
+
+
+@pytest.mark.asyncio
+async def test_order_without_subscription_or_before_start():
+    assert "нет действующего абонемента" in await Chat_(user_id=1).say("/order")
+    rid = approved_request(telegram_id=2)
+    active_subscription(rid, start=today_local() + timedelta(days=5))
+    assert "начнётся" in await Chat_(user_id=2).say("/order")

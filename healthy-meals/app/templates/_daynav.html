@@ -1,0 +1,5 @@
+<div class="page-head daynav" style="margin-bottom:12px">
+  <a class="button" href="?date={{ prev_day }}">← {{ prev_day[8:] }}.{{ prev_day[5:7] }}</a>
+  <strong>{{ day_obj.strftime('%d.%m.%Y') }}{% if day_obj == today %} · сегодня{% elif is_tomorrow %} · завтра{% endif %}</strong>
+  <a class="button" href="?date={{ next_day }}">{{ next_day[8:] }}.{{ next_day[5:7] }} →</a>
+</div>

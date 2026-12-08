@@ -191,8 +191,10 @@ def subscription_cancel(sub_id: int, reason: str, actor: str) -> dict:
             raise BillingError("Абонемент уже отменён")
         conn.execute("UPDATE subscriptions SET status='cancelled', cancel_reason=?, updated_at=? WHERE id=?",
                      (reason[:300], now_iso(), sub_id))
+        from .delivery import cancel_future   # импорт здесь, чтобы модули не зависели друг от друга при загрузке
+        skipped = cancel_future(conn, sub_id, reason)
         log_action(conn, actor, "subscription_cancelled", sub["request_id"],
-                   f"subscription={sub_id}; paid={sub['paid']}; reason={reason[:100]}")
+                   f"subscription={sub_id}; paid={sub['paid']}; deliveries_skipped={skipped}; reason={reason[:100]}")
     return {"paid": sub["paid"]}
 
 

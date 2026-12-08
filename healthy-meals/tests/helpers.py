@@ -33,11 +33,11 @@ def tariff(name="Здоровый 1600", kcal=1600, days=30, price=900000) -> in
 
 
 def full_menu(kcal=1600, day=None, approve=True) -> int:
-    """Меню из пяти приёмов пищи по одному блюду."""
+    """Меню из пяти приёмов пищи по одному блюду; калорийность ровно равна плану."""
     day = (day or today_local()).isoformat()
     menu_id = catalog.menu_create(kcal, day, "diet")
     for no in range(1, 6):
-        catalog.menu_add_item(menu_id, no, dish(f"Блюдо {no} {day}", 320, meals=(no,)), "1", "diet")
+        catalog.menu_add_item(menu_id, no, dish(f"Блюдо {no} {kcal} {day}", kcal // 5, meals=(no,)), "1", "diet")
     if approve:
         catalog.menu_approve(menu_id, "diet")
     return menu_id

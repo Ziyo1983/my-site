@@ -59,6 +59,17 @@ class Settings:
         return os.environ.get("PAYMENT_INSTRUCTIONS", "").replace("\\n", "\n").strip()
 
     @property
+    def delivery_slot(self) -> str:
+        """Окно доставки для показа сотрудникам, например 07:00–10:00 (необязательно)."""
+        return os.environ.get("DELIVERY_SLOT", "").strip()
+
+    @property
+    def cutoff_hour(self) -> int:
+        """До какого часа накануне принимаются изменения. После него список на завтра считается итоговым."""
+        raw = os.environ.get("ORDER_CUTOFF_HOUR", "18").strip()
+        return int(raw) if raw.isdigit() and 0 <= int(raw) <= 23 else 18
+
+    @property
     def cookie_secure(self) -> bool:
         return os.environ.get("COOKIE_SECURE", "0").strip() == "1"
 

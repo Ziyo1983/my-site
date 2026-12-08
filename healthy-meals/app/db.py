@@ -128,6 +128,20 @@ CREATE TABLE IF NOT EXISTS payments (
     confirmed_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id),
+    delivery_date TEXT NOT NULL,                  -- YYYY-MM-DD
+    status TEXT NOT NULL DEFAULT 'planned',       -- planned / ready / on_way / delivered / problem / skipped
+    note TEXT,                                    -- причина проблемы или пропуска
+    updated_by TEXT,
+    delivered_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (subscription_id, delivery_date)
+);
+CREATE INDEX IF NOT EXISTS idx_deliveries_date ON deliveries(delivery_date);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

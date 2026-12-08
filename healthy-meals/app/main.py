@@ -18,6 +18,7 @@ from .db import init_db
 from .web import router
 from .web_billing import router as billing_router
 from .web_catalog import router as catalog_router
+from .web_delivery import router as delivery_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
                 BotCommand(command="start", description="Оставить заявку"),
                 BotCommand(command="subscription", description="Мой абонемент"),
                 BotCommand(command="menu", description="Меню на сегодня и завтра"),
+                BotCommand(command="order", description="Где мой заказ"),
                 BotCommand(command="cancel", description="Отменить анкету")])
         except Exception:  # noqa: BLE001
             log.exception("Не удалось задать список команд бота")
@@ -62,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(catalog_router)
     app.include_router(billing_router)
+    app.include_router(delivery_router)
     return app
 
 
