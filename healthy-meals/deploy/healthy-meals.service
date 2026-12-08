@@ -1,0 +1,22 @@
+[Unit]
+Description=Здоровое питание: панель и Telegram-бот
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=meals
+Group=meals
+WorkingDirectory=/opt/healthy-meals
+# Ровно один процесс: в нём работают и бот, и напоминания. Несколько процессов дублировали бы сообщения клиентам.
+ExecStart=/opt/healthy-meals/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=5
+# Защита: программа не может менять ничего, кроме своей папки с базой
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/healthy-meals/data
+
+[Install]
+WantedBy=multi-user.target
