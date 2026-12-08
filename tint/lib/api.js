@@ -686,7 +686,7 @@ const masterRow = (u, def) => ({ id: u.id, username: u.username, full_name: u.fu
 
 route('GET', '/api/users', { owner: true }, (ctx) => {
   const def = Number(getSetting(ctx.db, 'master_bp'));
-  return { users: ctx.db.prepare("SELECT * FROM users WHERE role='master' ORDER BY active DESC, full_name").all().map((u) => masterRow(u, def)) };
+  return { users: ctx.db.prepare("SELECT * FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all().map((u) => masterRow(u, def)) };
 });
 
 route('POST', '/api/users', { owner: true }, (ctx) => {
@@ -705,7 +705,7 @@ route('POST', '/api/users', { owner: true }, (ctx) => {
 });
 
 route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
-  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master'").get(Number(ctx.params.id));
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
   const b = ctx.body; const sets = []; const args = []; const ch = {}; let killSessions = false;
   if (b.full_name !== undefined) { const n = text(b.full_name, 'full_name', { min: 1, max: 80 }); sets.push('full_name=?'); args.push(n); ch.full_name = n; }
@@ -874,3 +874,18 @@ function matchRoute(method, path) {
 }
 
 module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS, buildOwnerReport };
+
+// Ustani o'chirish (svayp). Ishi/harakati yo'q bo'lsa — bazadan butunlay; bor bo'lsa — tarix (hisobot, Excel) buzilmasligi uchun
+// faqat ro'yxatdan yashiriladi va kira olmaydi (ism hisobotlarda qoladi).
+route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(Number(ctx.params.id));
+  if (!u) throw new HttpError(404, 'not_found');
+  const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) c').get({ i: u.id }).c > 0;
+  tx(ctx.db, () => {
+    A.destroyUserSessions(ctx.db, u.id);
+    if (used) ctx.db.prepare('UPDATE users SET active=0, deleted_at=?, username=? WHERE id=?').run(now(), `${u.username}~${u.id}`, u.id);
+    else ctx.db.prepare('DELETE FROM users WHERE id=?').run(u.id);
+    audit(ctx, 'user_delete', 'user', u.id, { username: u.username, full_name: u.full_name, hidden_only: used });
+  });
+  return { ok: true, removed: !used };
+});

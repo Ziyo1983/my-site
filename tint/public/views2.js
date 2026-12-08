@@ -160,7 +160,7 @@
   async function vMasters(seq) {
     users = (await api('GET', '/users')).users;
     setView(seq, `${pageHead(t('nav.masters'), `<button class="btn tint sm" data-act="user-new">${icon('plus')} ${esc(t('master.add'))}</button>`)}
-      ${users.length ? `<div class="list">${users.map((u) => `<button class="row${u.active ? '' : ' off'}" data-act="user" data-id="${u.id}"><span class="avatar">${esc(T.initials(u.full_name))}</span><div class="row-main"><b>${esc(u.full_name)}</b>${u.active ? '' : `<span class="badge gray">${esc(t('b.disabled'))}</span>`}<div class="row-sub">@${esc(u.username)}</div></div><div class="row-r"><b>${esc(T.num(u.effective_percent, 2))}%</b><small>${esc(t(u.master_percent === null ? 'master.default' : 'master.personal'))}</small></div></button>`).join('')}</div>` : `<div class="empty">${icon('users')}<p>${esc(t('master.none'))}</p></div>`}
+      ${users.length ? `<div class="list">${users.map((u) => `<div class="swipe"><button type="button" class="swipe-del" data-act="user-del-ask" data-id="${u.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button><button class="row${u.active ? '' : ' off'}" data-act="user" data-id="${u.id}"><span class="avatar">${esc(T.initials(u.full_name))}</span><div class="row-main"><b>${esc(u.full_name)}</b>${u.active ? '' : `<span class="badge gray">${esc(t('b.disabled'))}</span>`}<div class="row-sub">@${esc(u.username)}</div></div><div class="row-r"><b>${esc(T.num(u.effective_percent, 2))}%</b><small>${esc(t(u.master_percent === null ? 'master.default' : 'master.personal'))}</small></div></button></div>`).join('')}</div>` : `<div class="empty">${icon('users')}<p>${esc(t('master.none'))}</p></div>`}
       <p class="hint">${esc(t('master.hint'))}</p>`);
   }
   actions['user-new'] = () => T.sheet(sheetHead(t('master.add')) + `<form data-form="user-new" class="stack" autocomplete="off"><div class="group">
@@ -175,6 +175,15 @@
       ${frow(t('f.active'), sw('active', u.active))}${frow(t('f.new_password'), `<input name="password" type="text" minlength="8" autocomplete="new-password" autocapitalize="none" placeholder="${esc(t('master.pw_keep'))}">`)}</div>
       <p class="hint">${esc(t('master.pw_hint'))}</p><button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
   };
+  actions['user-del-ask'] = (el) => {
+    const u = users.find((x) => x.id === +el.dataset.id); T.closeSheet();
+    T.sheet(sheetHead(u.full_name) + `<form data-form="user-del" class="stack"><input type="hidden" name="id" value="${u.id}"><p class="hint warn">${esc(t('master.delete_hint'))}</p>
+      <button class="btn danger big" type="submit">${esc(t('master.delete_do'))}</button></form>`);
+  };
+  forms['user-del'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f);
+    try { await api('POST', `/users/${d.id}/delete`, {}); await C.loadMeta(); T.closeSheet(); T.toast(t('master.deleted_ok')); C.route(); } catch (e) { fail(e); }
+  });
   forms['user-new'] = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
     try { await api('POST', '/users', { full_name: d.full_name, username: d.username, password: d.password, master_percent: d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent) }); await filmDone(t('saved')); } catch (e) { fail(e); }
@@ -268,7 +277,7 @@
     const fmt = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
     const html = r.items.map((i) => {
       const det = Object.entries(i.details).filter(([k]) => k !== 'username').map(([k, v]) => `${k}: ${fmt(v)}`).join(' · ');
-      const bad = i.action === 'login_failed' || i.action === 'job_reverse' || i.action === 'job_delete';
+      const bad = i.action === 'login_failed' || i.action === 'job_reverse' || i.action === 'job_delete' || i.action === 'user_delete';
       return `<div class="row static"><div class="row-main"><b class="${bad ? 'neg' : ''}">${esc(t('a.' + i.action))}${i.entity_id ? ` #${i.entity_id}` : ''}</b><div class="row-sub">${esc(i.username || '—')} · ${esc(T.dateTime(i.ts))}${i.ip ? ' · ' + esc(i.ip) : ''}</div>${det ? `<div class="row-det">${esc(det.slice(0, 220))}</div>` : ''}</div></div>`;
     }).join('') + (r.has_more ? `<button class="btn tint more" data-act="more-audit">${esc(t('load_more'))}</button>` : '');
     if (reset) box.innerHTML = html || `<div class="empty small">${esc(t('empty.data'))}</div>`; else box.insertAdjacentHTML('beforeend', html);

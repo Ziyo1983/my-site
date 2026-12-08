@@ -168,10 +168,13 @@ CREATE INDEX job_extra_films_film ON job_extra_films(film_id);
 CREATE TRIGGER jobextras_no_update BEFORE UPDATE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;
 CREATE TRIGGER jobextras_no_delete BEFORE DELETE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;`;
 
+// v7: ustani "o'chirish" — tarixi bor ustani bazadan olib tashlab bo'lmaydi, shuning uchun ro'yxatdan yashiriladi
+const SCHEMA_V7 = `ALTER TABLE users ADD COLUMN deleted_at TEXT;`;
+
 function migrate(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
-  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6]]) {
+  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6], [7, SCHEMA_V7]]) {
     if (v >= ver) continue;
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
