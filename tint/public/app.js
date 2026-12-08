@@ -138,7 +138,7 @@
     });
     const seq = ++S.seq; const v = $('#view'); if (!v) return;
     v.className = 'view'; v.innerHTML = `<div class="loading"><i></i></div>`;
-    window.scrollTo(0, 0);
+    window.scrollTo(0, 0); const sc = $('.main'); if (sc) sc.scrollTop = 0; // telefonda aylantiriladigan joy — .main
     ROUTES[k](seq).catch((e) => { if (seq === S.seq) v.innerHTML = `<div class="empty"><p>${esc(e instanceof ApiError ? errMsg(e) : t('err.server_error'))}</p><button class="btn tint" data-act="reload-view">${esc(t('offline.retry'))}</button></div>`; if (!(e instanceof ApiError)) console.error(e); });
   }
   const setView = (seq, html) => { if (seq !== S.seq) return false; const v = $('#view'); v.innerHTML = html; v.className = 'view enter'; return true; };

@@ -54,6 +54,15 @@ h1, h2, h3, p { margin: 0; }
 .loading i { width: 26px; height: 26px; border: 3px solid var(--fill); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Telefon: sahifa o'zi aylanmaydi — faqat .main aylanadi, pastki panel (tabbar) joyida qotib turadi.
+   Shunda Safari pastki paneli yig'ilib-ochilmaydi va panel "suzib" yurmaydi. */
+@media (max-width: 899.98px) {
+  html, body { height: 100%; overflow: hidden; }
+  .shell { position: fixed; inset: 0; min-height: 0; display: flex; flex-direction: column; }
+  .main { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+    padding: calc(var(--safe-t) + 8px) max(16px, calc((100% - 760px) / 2)) 24px; }
+  .tabbar { position: static; flex: none; }
+}
 @media (min-width: 900px) {
   .side { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; width: 252px; padding: 24px 14px 18px; background: var(--card); border-right: .5px solid var(--sep); }
   .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 22px; } .brand img { border-radius: 9px; } .brand b { display: block; font-size: 17px; } .brand small { color: var(--muted); font-size: 12px; }
