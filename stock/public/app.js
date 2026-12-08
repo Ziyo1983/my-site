@@ -85,7 +85,7 @@
     app.className = '';
     app.innerHTML = `
       <header class="top">
-        <div class="side"><button class="round-btn" id="back" hidden aria-label="Назад">${I.back}</button><img class="brand-logo" id="logo" src="icons/icon-192.png" alt="" width="34" height="34"></div>
+        <div class="side"><button class="round-btn" id="back" hidden aria-label="Назад">${I.back}</button><img class="brand-logo" id="logo" src="icons/logo-96.png" alt="" width="34" height="34"></div>
         <h1 id="title"></h1>
         <div class="side right" id="acts"></div>
       </header>
@@ -233,7 +233,7 @@
     app.className = 'noshell';
     app.innerHTML = `
       <main><div class="center-card">
-        <div class="brand-row"><img class="brand-logo big" src="icons/icon-192.png" alt="" width="52" height="52"><h1>Склад</h1></div>
+        <div class="brand-row"><img class="brand-logo big" src="icons/logo.png" alt="" width="56" height="56"><h1>Склад</h1></div>
         <p>${setup ? 'Первый запуск. Создайте аккаунт владельца: он сможет добавлять сотрудников.' : 'Войдите, чтобы продолжить.'}</p>
         ${!setup && faceEnabled() ? `<button class="btn primary" id="faceBtn" type="button" style="margin-bottom:10px">${FACE_ICON} Войти по Face ID</button><p class="muted" style="text-align:center;margin:0 0 14px">или по паролю</p>` : ''}
         <form id="auth" autocomplete="on">
