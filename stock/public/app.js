@@ -48,14 +48,23 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, err ? 4000 : 2200);
   }
 
-  async function api(path, { method = 'GET', body, raw } = {}) {
+  // подгрузка тяжёлой библиотеки только когда она нужна (сканер), чтобы не тормозить открытие
+  const libs = {};
+  function loadLib(src) {
+    return (libs[src] = libs[src] || new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = ok; s.onerror = () => { delete libs[src]; fail(new Error('Не загрузился сканер')); };
+      document.head.appendChild(s);
+    }));
+  }
+  async function api(path, { method = 'GET', body, raw, quiet } = {}) {
     const opt = { method, headers: { 'X-Requested-With': 'stock' }, credentials: 'same-origin' };
     if (raw) { opt.body = raw; opt.headers['Content-Type'] = 'image/jpeg'; }
     else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
     let r;
     try { r = await fetch('/api' + path, opt); } catch { throw new Error('Нет связи с сервером'); }
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && path !== '/login' && path !== '/me' && path !== '/setup' && !path.startsWith('/passkey/login')) {
+    if (r.status === 401 && !quiet && path !== '/login' && path !== '/me' && path !== '/setup' && !path.startsWith('/passkey/login')) {
       state.user = null; renderAuth(false); throw new Error('Войдите заново');
     }
     if (!r.ok) throw new Error(j.error || `Ошибка ${r.status}`);
@@ -774,6 +783,8 @@
       try { await video.play(); } catch { /* автозапуск мог уже сработать */ }
       let det = null;
       if ('BarcodeDetector' in window) { try { det = new BarcodeDetector({ formats: ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'] }); } catch { det = null; } }
+      if (!det && typeof jsQR === 'undefined') { try { await loadLib('vendor/jsQR.js'); } catch (e) { toast(e.message); } }
+      if (!$('#scanner')) { stream.getTracks().forEach((t) => t.stop()); return; }
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       let alive = true, last = 0;
@@ -1280,11 +1291,12 @@
   /* ---------- запуск ---------- */
   async function boot(first = false) {
     try {
-      const me = await api('/me');
+      // оба запроса сразу, а не по очереди: на медленной сети это экономит целую «поездку» до сервера
+      const [me, settings] = await Promise.all([api('/me'), api('/settings', { quiet: true }).catch(() => null)]);
       if (me.setup_needed) return renderAuth(true);
       if (!me.user) return renderAuth(false);
       state.user = me.user;
-      state.settings = await api('/settings');
+      state.settings = settings || await api('/settings');
       buildShell();
       route();
       if (first && shouldLock()) showLock();

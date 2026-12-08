@@ -20,8 +20,8 @@
   <div id="app"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="print-label" aria-hidden="true"></div>
-  <script src="vendor/jsQR.js"></script>
-  <script src="vendor/qrcode.js"></script>
-  <script src="app.js"></script>
+  <!-- jsQR (257 КБ) грузится только при открытии сканера, см. loadLib в app.js -->
+  <script src="vendor/qrcode.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>

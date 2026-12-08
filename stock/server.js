@@ -1373,14 +1373,36 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
 };
+// Статика: читается в память один раз, сжимается gzip, отдаётся с ETag (повторно файл не пересылается).
+const zlib = require('node:zlib');
+const staticCache = new Map(); // файл → { mtime, size, raw, gz, etag }
+function loadStatic(file) {
+  const st = fs.statSync(file);
+  const hit = staticCache.get(file);
+  if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) return hit;
+  const raw = fs.readFileSync(file);
+  const ext = path.extname(file);
+  const gz = ['.html', '.js', '.css', '.svg', '.webmanifest', '.txt'].includes(ext) ? zlib.gzipSync(raw, { level: 9 }) : null;
+  const etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"';
+  const item = { mtime: st.mtimeMs, size: st.size, raw, gz, etag };
+  staticCache.set(file, item);
+  return item;
+}
 function serveStatic(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Метод не поддерживается');
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
   const file = path.join(PUBLIC_DIR, path.normalize(rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Не найдено');
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  fs.createReadStream(file).pipe(res);
+  const f = loadStatic(file);
+  const headers = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'ETag': f.etag, 'Vary': 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); res.end(); return; }
+  const useGz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const body = useGz ? f.gz : f.raw;
+  if (useGz) headers['Content-Encoding'] = 'gzip';
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
 }
 function servePhoto(req, res, url) {
   if (!currentUser(req)) throw new HttpError(401, 'Нужно войти');
