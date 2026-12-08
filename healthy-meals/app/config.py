@@ -70,6 +70,17 @@ class Settings:
         return int(raw) if raw.isdigit() and 0 <= int(raw) <= 23 else 18
 
     @property
+    def admin_chat_id(self) -> int | None:
+        raw = os.environ.get("ADMIN_CHAT_ID", "").strip()
+        return int(raw) if raw.lstrip("-").isdigit() else None
+
+    @property
+    def reminder_days(self) -> int:
+        """За сколько дней до конца абонемента напоминать о продлении."""
+        raw = os.environ.get("REMINDER_DAYS", "3").strip()
+        return int(raw) if raw.isdigit() and 1 <= int(raw) <= 30 else 3
+
+    @property
     def cookie_secure(self) -> bool:
         return os.environ.get("COOKIE_SECURE", "0").strip() == "1"
 

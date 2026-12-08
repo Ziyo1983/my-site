@@ -142,6 +142,25 @@ CREATE TABLE IF NOT EXISTS deliveries (
 );
 CREATE INDEX IF NOT EXISTS idx_deliveries_date ON deliveries(delivery_date);
 
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id),
+    kind TEXT NOT NULL,                           -- before (за N дней до конца) / ended (после окончания)
+    ok INTEGER NOT NULL,                          -- 1 доставлено, 0 клиент заблокировал бота
+    sent_at TEXT NOT NULL,
+    UNIQUE (subscription_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS renewals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES clients(id),
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id),   -- какой абонемент продлеваем
+    status TEXT NOT NULL DEFAULT 'new',           -- new / done / closed
+    created_at TEXT NOT NULL,
+    handled_by TEXT,
+    handled_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,
@@ -156,6 +175,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
 def today_local() -> date:
     """Сегодняшняя дата по часовому поясу из настроек (а не по серверному времени)."""
     return datetime.now(ZoneInfo(settings.timezone)).date()
+
+
+def local_date(iso: str) -> date:
+    """Дата по времени бизнеса для момента, сохранённого в UTC."""
+    return datetime.fromisoformat(iso).astimezone(ZoneInfo(settings.timezone)).date()
 
 
 def now_iso() -> str:

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Отчёт{% endblock %}
+{% block content %}
+{% set months = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'] %}
+<div class="page-head"><h1>Отчёт · {{ months[r.month.month - 1] }} {{ r.month.year }}</h1><button class="noprint" onclick="window.print()">Печать</button></div>
+<div class="page-head daynav" style="margin-bottom:12px">
+  <a class="button" href="/report?month={{ prev_month }}">← Раньше</a>
+  {% if not is_current %}<a class="button" href="/report">Этот месяц</a>{% endif %}
+  <a class="button" href="/report?month={{ next_month }}">Позже →</a>
+</div>
+
+{% set attention = r.menu_gaps or r.unclosed or r.open_problems or r.ending_soon or r.lost or r.subscriptions.pending %}
+<h2>Требует внимания</h2>
+{% if not attention %}<div class="alert ok">Всё в порядке: срочных дел нет.</div>{% endif %}
+{% if r.menu_gaps %}
+<div class="alert error"><strong>Нет утверждённого меню на ближайшие 3 дня:</strong>
+  <ul style="margin:6px 0 0 18px">{% for g in r.menu_gaps %}<li>{{ g.day|date_ru }}, план {{ g.kcal }} ккал, клиентов: {{ g.clients }} ({{ g.state }})</li>{% endfor %}</ul>
+  <a href="/menus">Открыть меню</a></div>
+{% endif %}
+{% if r.open_problems %}<div class="alert error">Доставок со статусом «проблема»: {{ r.open_problems }}. <a href="/deliveries">Открыть доставки</a></div>{% endif %}
+{% if r.unclosed %}<div class="alert warn">Прошедших доставок без итогового статуса: {{ r.unclosed }}. Закройте их («доставлена» или «пропуск»), иначе отчёт будет неточным.</div>{% endif %}
+{% if r.ending_soon %}
+<div class="card"><strong>Абонементы заканчиваются в ближайшие 7 дней ({{ r.ending_soon|length }})</strong>
+  <div class="table-wrap"><table>
+    <tr><th>Клиент</th><th>Тариф</th><th>Заканчивается</th><th>Продление</th></tr>
+    {% for e in r.ending_soon %}<tr><td><a href="/subscriptions/{{ e.sub.id }}">{{ e.sub.client_name }}</a></td><td>{{ e.sub.tariff_name }}</td><td>{{ e.sub.end_date|date_ru }}</td>
+      <td>{% if e.renewed %}<span class="badge sp-active">оформлено</span>{% elif e.asked %}<span class="badge sp-pending_payment">клиент просит</span>{% else %}<span class="badge">нет</span>{% endif %}</td></tr>{% endfor %}
+  </table></div></div>
+{% endif %}
+{% if r.lost %}
+<div class="card"><strong>Закончились за последние 30 дней и не продлены ({{ r.lost|length }})</strong>
+  <div class="table-wrap"><table>
+    <tr><th>Клиент</th><th>Тариф</th><th>Закончился</th></tr>
+    {% for s in r.lost %}<tr><td><a href="/subscriptions/{{ s.id }}">{{ s.client_name }}</a></td><td>{{ s.tariff_name }}</td><td>{{ s.end_date|date_ru }}</td></tr>{% endfor %}
+  </table></div></div>
+{% endif %}
+{% if r.subscriptions.pending %}
+<div class="card"><strong>Ждут оплаты: {{ r.subscriptions.pending }}</strong> · не поступило {{ r.subscriptions.pending_sum|money }}
+  <div class="table-wrap"><table>
+    <tr><th>Клиент</th><th class="num">Цена</th><th class="num">Оплачено</th><th>Оформлен</th></tr>
+    {% for s in r.subscriptions.pending_list %}<tr><td><a href="/subscriptions/{{ s.id }}">{{ s.client_name }}</a></td><td class="num">{{ s.price|money }}</td><td class="num">{{ s.paid|money }}</td><td>{{ s.created_at|local_time }}</td></tr>{% endfor %}
+  </table></div></div>
+{% endif %}
+
+<h2>Деньги</h2>
+<div class="kpis">
+  <div class="kpi"><div class="muted">Получено за месяц</div><strong>{{ r.payments.total|money }}</strong><div class="muted">платежей: {{ r.payments.count }}</div></div>
+  <div class="kpi"><div class="muted">Ждёт оплаты сейчас</div><strong>{{ r.subscriptions.pending_sum|money }}</strong><div class="muted">абонементов: {{ r.subscriptions.pending }}</div></div>
+</div>
+{% if r.payments.by_method %}<p class="muted">По способам: {% for m, v in r.payments.by_method %}{{ m }} — {{ v|money }}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+<p class="muted">Деньги считаются по подтверждённым оплатам. Возвраты система не ведёт: учитывайте их отдельно.</p>
+
+<h2>Клиенты и абонементы</h2>
+<div class="kpis">
+  <div class="kpi"><div class="muted">Активных абонементов сегодня</div><strong>{{ r.subscriptions.active_now }}</strong></div>
+  <div class="kpi"><div class="muted">Оформлено в этом месяце</div><strong>{{ r.subscriptions.created }}</strong></div>
+  <div class="kpi"><div class="muted">Всего клиентов</div><strong>{{ r.clients_total }}</strong></div>
+  <div class="kpi"><div class="muted">Заявок за месяц</div><strong>{{ r.requests.total }}</strong>
+    <div class="muted">новых {{ r.requests.by_status.new }} · на проверке {{ r.requests.by_status.review }} · утверждено {{ r.requests.by_status.approved }} · отклонено {{ r.requests.by_status.rejected }}</div>
+    {% if r.requests.special %}<div class="muted">из них особых случаев: {{ r.requests.special }}</div>{% endif %}</div>
+</div>
+
+<h2>Доставки за месяц</h2>
+<div class="kpis">
+  <div class="kpi"><div class="muted">Всего доставок (по сегодня)</div><strong>{{ r.deliveries.total }}</strong></div>
+  <div class="kpi"><div class="muted">Доставлено</div><strong>{{ r.deliveries.counts.delivered }}</strong>
+    <div class="muted">в свой день: {{ r.deliveries.on_day }}{% if r.deliveries.late %} · позже: {{ r.deliveries.late }}{% endif %}</div></div>
+  <div class="kpi"><div class="muted">Проблемы</div><strong>{{ r.deliveries.counts.problem }}</strong></div>
+  <div class="kpi"><div class="muted">Пропуски</div><strong>{{ r.deliveries.counts.skipped }}</strong></div>
+</div>
+<p class="muted">«В свой день» означает, что доставлено в запланированную дату. Точное время доставки система не фиксирует.</p>
+
+<h2>Заказы за 14 дней</h2>
+<div class="table-wrap"><table>
+  <tr><th>Дата</th><th class="num">Всего</th><th class="num">Доставлено</th><th class="num">Проблемы</th><th class="num">Пропуски</th><th class="num">Не закрыто</th></tr>
+  {% for d in r.daily %}{% set c = d.counts %}
+  <tr><td>{{ d.day|date_ru }}{% if d.day == r.today %} · сегодня{% endif %}</td>
+    {% if c %}<td class="num">{{ c.values()|sum }}</td><td class="num">{{ c.delivered }}</td><td class="num">{{ c.problem }}</td><td class="num">{{ c.skipped }}</td>
+    <td class="num">{{ c.planned + c.ready + c.on_way }}</td>
+    {% else %}<td class="num muted" colspan="5">нет доставок</td>{% endif %}</tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

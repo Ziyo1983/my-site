@@ -25,10 +25,12 @@ ACCESS = {
     "tariffs": {"admin", "owner"},
     "kitchen": {"kitchen", "dietitian", "admin", "owner"},      # диетолог видит список только для просмотра
     "deliveries": {"courier", "admin", "owner"},
+    "report": {"admin", "owner"},
 }
 NAV = [("requests", "/requests", "Заявки"), ("menus", "/menus", "Меню"), ("dishes", "/dishes", "Блюда"),
        ("subscriptions", "/subscriptions", "Абонементы"), ("tariffs", "/tariffs", "Тарифы"),
-       ("kitchen", "/kitchen", "Кухня"), ("deliveries", "/deliveries", "Доставки")]
+       ("kitchen", "/kitchen", "Кухня"), ("deliveries", "/deliveries", "Доставки"),
+       ("report", "/report", "Отчёт")]
 
 
 def local_time(value: str | None) -> str:

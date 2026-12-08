@@ -2,6 +2,17 @@
 {% block title %}Абонементы{% endblock %}
 {% block content %}
 <h1>Абонементы</h1>
+{% if renewals and not active %}
+<div class="card">
+  <strong>Просят продлить ({{ renewals|length }})</strong>
+  <p class="muted" style="margin:4px 0 8px">Клиент написал боту /renew. Оформите продление: дата начала подставится сама.</p>
+  {% for rn in renewals %}
+    <div class="item"><span>{{ rn.client_name }} · {{ rn.tariff_name }} · {{ 'закончился' if rn.end_date < today.isoformat() else 'заканчивается' }} {{ rn.end_date|date_ru }}</span>
+      <span class="inline"><a class="button primary" href="/subscriptions/new?request_id={{ rn.request_id }}">Оформить продление</a>
+      <form class="inline" method="post" action="/renewals/{{ rn.id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link" type="submit">закрыть</button></form></span></div>
+  {% endfor %}
+</div>
+{% endif %}
 {% if waiting and not active %}
 <div class="card">
   <strong>Ждут оформления абонемента ({{ waiting|length }})</strong>

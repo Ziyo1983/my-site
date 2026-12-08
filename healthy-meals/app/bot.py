@@ -51,7 +51,7 @@ T_THANKS = (
 T_SPECIAL = "Ваш случай рассмотрит специалист: он учтёт все особенности перед рекомендациями."
 T_OPEN = "Ваша заявка №{id} уже принята и на рассмотрении у диетолога. Мы свяжемся с вами."
 T_CANCEL = "Анкета отменена. Чтобы начать заново, напишите /start."
-T_IDLE = "Чтобы оставить заявку, напишите /start. Абонемент: /subscription. Меню на день: /menu. Где мой заказ: /order."
+T_IDLE = "Чтобы оставить заявку, напишите /start. Абонемент: /subscription. Меню на день: /menu. Где мой заказ: /order. Продлить: /renew."
 T_APPROVED_WAIT = "Диетолог уже утвердил ваш план. Менеджер оформит абонемент и пришлёт сумму и реквизиты."
 T_NO_SUB = "У вас нет действующего абонемента. Чтобы оставить заявку, напишите /start."
 T_MENU_NOTE = ("Если в меню есть то, что вам нельзя или вы не едите, не употребляйте это блюдо "
@@ -126,6 +126,9 @@ async def start(message: Message, state: FSMContext) -> None:
     if billing.approved_request_waiting(message.from_user.id):
         await message.answer(T_APPROVED_WAIT)
         return
+    if billing.renewal_candidate(message.from_user.id, today_local()):
+        await message.answer("Если хотите продлить прежний план без новой анкеты, отправьте /renew. "
+                             "Если хотите изменить цель или данные, продолжим с анкеты ниже.")
     await message.answer(T_WELCOME)
     await state.set_state(Form.height)
     await message.answer(T_HEIGHT, reply_markup=ReplyKeyboardRemove())
@@ -163,6 +166,29 @@ async def send_subscription(message: Message) -> None:
 async def subscription_cmd(message: Message, state: FSMContext) -> None:
     await state.clear()
     await send_subscription(message)
+
+
+@router.message(Command("renew"))
+async def renew_cmd(message: Message, state: FSMContext, bot: Bot) -> None:
+    """Клиент просит продлить абонемент: менеджер оформит продление и пришлёт сумму."""
+    await state.clear()
+    result = billing.renewal_request(message.from_user.id, today_local())
+    status = result["status"]
+    if status == "none":
+        await message.answer("Продлевать пока нечего: у вас нет оплаченного абонемента. Чтобы начать, напишите /start.")
+    elif status == "renewed":
+        await message.answer("Продление уже оформлено. Статус: /subscription")
+    elif status == "exists":
+        await message.answer("Мы уже получили вашу просьбу о продлении. Менеджер скоро свяжется с вами.")
+    else:
+        await message.answer("Спасибо! Передали менеджеру: он оформит продление и пришлёт сумму и реквизиты.")
+        chat_id = settings.admin_chat_id
+        if chat_id:
+            try:
+                await bot.send_message(chat_id, f"Клиент {message.from_user.full_name} просит продлить абонемент "
+                                                f"№{result['sub']['id']}. Откройте «Абонементы» в панели.")
+            except Exception:  # noqa: BLE001 — уведомление не критично
+                log.exception("Не удалось уведомить администратора о продлении")
 
 
 @router.message(Command("order"))

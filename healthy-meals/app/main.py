@@ -13,12 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import bot as bot_module
+from . import reminders
 from .config import BASE_DIR, settings
 from .db import init_db
 from .web import router
 from .web_billing import router as billing_router
 from .web_catalog import router as catalog_router
 from .web_delivery import router as delivery_router
+from .web_report import router as report_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -29,6 +31,7 @@ async def lifespan(app: FastAPI):
     init_db()
     app.state.bot = None
     polling: asyncio.Task | None = None
+    reminder_task: asyncio.Task | None = None
     token = settings.bot_token
     if token:
         app.state.bot = Bot(token)
@@ -38,6 +41,7 @@ async def lifespan(app: FastAPI):
                 BotCommand(command="subscription", description="Мой абонемент"),
                 BotCommand(command="menu", description="Меню на сегодня и завтра"),
                 BotCommand(command="order", description="Где мой заказ"),
+                BotCommand(command="renew", description="Продлить абонемент"),
                 BotCommand(command="cancel", description="Отменить анкету")])
         except Exception:  # noqa: BLE001
             log.exception("Не удалось задать список команд бота")
@@ -49,9 +53,10 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        if polling:
-            polling.cancel()
-            await asyncio.gather(polling, return_exceptions=True)
+        for task in (polling, reminder_task):
+            if task:
+                task.cancel()
+        await asyncio.gather(*(t for t in (polling, reminder_task) if t), return_exceptions=True)
         if app.state.bot:
             await app.state.bot.session.close()
 
@@ -65,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(billing_router)
     app.include_router(delivery_router)
+    app.include_router(report_router)
     return app
 
 

@@ -37,6 +37,10 @@
 </form>
 {% endif %}
 
+{% if reminders %}<div class="card"><strong>Напоминания клиенту о продлении</strong>
+  {% for rm in reminders %}<div class="muted">{{ 'за несколько дней до конца' if rm.kind == 'before' else 'после окончания' }} · {{ rm.sent_at|local_time }}{% if not rm.ok %} · не доставлено (клиент заблокировал бота){% endif %}</div>{% endfor %}
+</div>{% endif %}
+
 {% if deliveries %}
 <div class="card"><strong>История доставок</strong>
   <p class="muted" style="margin:4px 0">Доставлено: {{ deliveries|selectattr('status', 'equalto', 'delivered')|list|length }} из {{ deliveries|length }}</p>

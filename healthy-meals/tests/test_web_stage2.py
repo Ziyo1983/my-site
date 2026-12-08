@@ -48,7 +48,8 @@ def as_role(c, login):
 
 PAGES = {"/requests": {"diet", "adm", "boss"}, "/dishes": {"diet", "adm", "boss"},
          "/menus": {"diet", "adm", "boss"}, "/subscriptions": {"adm", "boss"}, "/tariffs": {"adm", "boss"},
-         "/kitchen": {"diet", "adm", "boss", "cook"}, "/deliveries": {"adm", "boss", "cour"}}
+         "/kitchen": {"diet", "adm", "boss", "cook"}, "/deliveries": {"adm", "boss", "cour"},
+         "/report": {"adm", "boss"}}
 
 
 def test_roles_access_matrix(app_client):

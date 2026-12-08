@@ -118,3 +118,8 @@ h2 { font-size: 1.15rem; margin: 20px 0 8px; }
 }
 .daynav { flex-wrap: nowrap; }
 .daynav a.button { padding: 8px 10px; white-space: nowrap; }
+
+/* --- этап 4: отчёт --- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.kpi strong { display: block; font-size: 1.5rem; margin: 2px 0; }

@@ -120,6 +120,8 @@ def subscription_create(*, request_id: int, tariff_id: int, start: str, price: s
             (req["client_id"], request_id, tariff_id, tariff["name"], tariff["kcal"], tariff["days"],
              price_value, start_date.isoformat(), end_date.isoformat(), (notes or "").strip()[:1000],
              actor, now_iso(), now_iso())).lastrowid
+        conn.execute("UPDATE renewals SET status='done', handled_by=?, handled_at=? WHERE client_id=? AND status='new'",
+                     (actor, now_iso(), req["client_id"]))
         log_action(conn, actor, "subscription_created", request_id, f"subscription={sub_id}; price={price_value}")
     return sub_id
 
@@ -223,3 +225,70 @@ def approved_request_waiting(telegram_id: int):
                WHERE c.telegram_id = ? AND r.status = 'approved' AND NOT EXISTS (
                    SELECT 1 FROM subscriptions s WHERE s.request_id = r.id AND s.status != 'cancelled')
                ORDER BY r.id DESC LIMIT 1""", (telegram_id,)).fetchone()
+
+
+# ---------------------------------------------------------------- продления
+
+RENEW_WINDOW_DAYS = 30   # просить продление можно, пока с конца абонемента прошло не больше 30 дней
+
+
+def renewal_candidate(telegram_id: int, today: date):
+    """Последний оплаченный абонемент клиента, который можно продлить, и признак «уже продлён».
+
+    Возвращает (абонемент, уже_продлён) или None, если продлевать нечего.
+    """
+    with connect() as conn:
+        subs = conn.execute(_SUB_SELECT + " WHERE c.telegram_id = ? AND s.status = 'active' ORDER BY s.end_date DESC",
+                            (telegram_id,)).fetchall()
+        if not subs:
+            return None
+        last = subs[0]
+        if date.fromisoformat(last["end_date"]) < today - timedelta(days=RENEW_WINDOW_DAYS):
+            return None
+        later = conn.execute(
+            """SELECT 1 FROM subscriptions WHERE client_id = ? AND status != 'cancelled' AND start_date > ?""",
+            (last["client_id"], last["end_date"])).fetchone()
+    return last, later is not None
+
+
+def renewal_request(telegram_id: int, today: date) -> dict:
+    """Клиент просит продлить. Статусы: none (нечего продлевать), renewed (уже оформлено), exists, created."""
+    found = renewal_candidate(telegram_id, today)
+    if found is None:
+        return {"status": "none"}
+    sub, renewed = found
+    if renewed:
+        return {"status": "renewed", "sub": sub}
+    with connect() as conn:
+        if conn.execute("SELECT 1 FROM renewals WHERE client_id = ? AND status = 'new'", (sub["client_id"],)).fetchone():
+            return {"status": "exists", "sub": sub}
+        rid = conn.execute("INSERT INTO renewals (client_id, subscription_id, status, created_at) VALUES (?, ?, 'new', ?)",
+                           (sub["client_id"], sub["id"], now_iso())).lastrowid
+        log_action(conn, f"client:{telegram_id}", "renewal_requested", sub["request_id"], f"renewal={rid}; subscription={sub['id']}")
+    return {"status": "created", "sub": sub, "id": rid}
+
+
+def renewals_open():
+    with connect() as conn:
+        return conn.execute(
+            """SELECT rn.*, c.name AS client_name, s.end_date, s.tariff_name, s.kcal, s.request_id, r.approved_at
+               FROM renewals rn JOIN clients c ON c.id = rn.client_id
+               JOIN subscriptions s ON s.id = rn.subscription_id JOIN requests r ON r.id = s.request_id
+               WHERE rn.status = 'new' ORDER BY rn.id""").fetchall()
+
+
+def renewal_close(renewal_id: int, actor: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE renewals SET status='closed', handled_by=?, handled_at=? WHERE id=? AND status='new'",
+                     (actor, now_iso(), renewal_id))
+        log_action(conn, actor, "renewal_closed", None, f"renewal={renewal_id}")
+
+
+def suggest_start(client_id: int, today: date) -> date:
+    """С какой даты предложить новый абонемент: сразу после текущего, иначе сегодня."""
+    with connect() as conn:
+        row = conn.execute("SELECT MAX(end_date) AS e FROM subscriptions WHERE client_id = ? AND status IN ('active', 'pending_payment')",
+                           (client_id,)).fetchone()
+    if row["e"] and date.fromisoformat(row["e"]) >= today:
+        return date.fromisoformat(row["e"]) + timedelta(days=1)
+    return today
