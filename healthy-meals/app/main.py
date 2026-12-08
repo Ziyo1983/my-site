@@ -1,0 +1,55 @@
+"""Точка входа: запускает веб-панель и (если задан токен) Telegram-бота в одном процессе.
+
+Запуск:  uvicorn app.main:app --host 0.0.0.0 --port 8000
+"""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from aiogram import Bot
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import bot as bot_module
+from .config import BASE_DIR, settings
+from .db import init_db
+from .web import router
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    app.state.bot = None
+    polling: asyncio.Task | None = None
+    token = settings.bot_token
+    if token:
+        app.state.bot = Bot(token)
+        dp = bot_module.build_dispatcher()
+        polling = asyncio.create_task(dp.start_polling(app.state.bot, handle_signals=False))
+        log.info("Telegram-бот запущен")
+    else:
+        log.warning("BOT_TOKEN не задан: работает только веб-панель")
+    try:
+        yield
+    finally:
+        if polling:
+            polling.cancel()
+            await asyncio.gather(polling, return_exceptions=True)
+        if app.state.bot:
+            await app.state.bot.session.close()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, https_only=settings.cookie_secure,
+                       same_site="lax", max_age=60 * 60 * 12)
+    app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
+    app.include_router(router)
+    return app
+
+
+app = create_app()

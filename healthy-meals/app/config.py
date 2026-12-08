@@ -1,0 +1,57 @@
+"""Настройки из переменных окружения и файла .env (секреты в код не пишем)."""
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv() -> None:
+    """Минимальный загрузчик .env: строки вида KEY=VALUE, без внешних библиотек."""
+    env_file = BASE_DIR / ".env"
+    if not env_file.exists():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+
+class Settings:
+    """Читает значения при каждом обращении, чтобы тесты могли их подменять."""
+
+    @property
+    def bot_token(self) -> str:
+        return os.environ.get("BOT_TOKEN", "").strip()
+
+    @property
+    def secret_key(self) -> str:
+        key = os.environ.get("SECRET_KEY", "").strip()
+        if not key:
+            raise RuntimeError("Не задан SECRET_KEY. Заполните его в файле .env (см. .env.example).")
+        return key
+
+    @property
+    def dietitian_chat_id(self) -> int | None:
+        raw = os.environ.get("DIETITIAN_CHAT_ID", "").strip()
+        return int(raw) if raw.lstrip("-").isdigit() else None
+
+    @property
+    def db_path(self) -> Path:
+        path = Path(os.environ.get("DB_PATH", "data/meals.db"))
+        return path if path.is_absolute() else BASE_DIR / path
+
+    @property
+    def timezone(self) -> str:
+        return os.environ.get("TIMEZONE", "UTC").strip() or "UTC"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return os.environ.get("COOKIE_SECURE", "0").strip() == "1"
+
+
+settings = Settings()

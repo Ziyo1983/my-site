@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Заявки{% endblock %}
+{% block content %}
+<h1>Заявки</h1>
+<nav class="tabs">
+  <a href="/requests" class="{{ 'on' if not active }}">Все</a>
+  {% for key, label in STATUSES.items() %}
+    <a href="/requests?status={{ key }}" class="{{ 'on' if active == key }}">{{ label }} · {{ counts[key] }}</a>
+  {% endfor %}
+</nav>
+{% for r in rows %}
+  <a class="row-link" href="/requests/{{ r.id }}">
+    <div class="card">
+      <div class="row-top">
+        <strong>№{{ r.id }} · {{ r.client_name }}</strong>
+        <span>
+          {% if r.special_case %}<span class="badge special">Особый случай</span>{% endif %}
+          <span class="badge st-{{ r.status }}">{{ STATUSES[r.status] }}</span>
+        </span>
+      </div>
+      <div>{{ GOALS[r.goal] }} · {{ r.height_cm|round|int }} см · {{ r.weight_kg|round(1) }} кг · {{ r.age }} лет</div>
+      <div class="muted">Черновик по формуле: {{ r.suggested_kcal }} ккал
+        {% if r.approved_kcal %}· утверждено: {{ r.approved_kcal }} ккал{% endif %}
+        · {{ r.created_at|local_time }}</div>
+    </div>
+  </a>
+{% else %}
+  <div class="empty">Заявок пока нет.</div>
+{% endfor %}
+{% endblock %}

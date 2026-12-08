@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Заявка №{{ r.id }}{% endblock %}
+{% block content %}
+<p><a href="/requests">← К списку заявок</a></p>
+<h1>Заявка №{{ r.id }} · {{ r.client_name }}
+  <span class="badge st-{{ r.status }}">{{ STATUSES[r.status] }}</span></h1>
+
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+{% if r.special_case %}
+<div class="alert warn">
+  <strong>Особый случай: только специалист.</strong> Причины: {{ r.special_reasons }}.<br>
+  Расчёт по формуле ниже не является рекомендацией. Решение принимает диетолог лично.
+</div>
+{% endif %}
+
+<div class="card">
+  <dl>
+    <dt>Клиент</dt><dd>{{ r.client_name }}{% if r.telegram_username %} · <a href="https://t.me/{{ r.telegram_username }}" target="_blank" rel="noopener">@{{ r.telegram_username }}</a>{% endif %}</dd>
+    <dt>Связь</dt><dd>{{ r.contact or '—' }}</dd>
+    <dt>Адрес</dt><dd>{{ r.address or '—' }}</dd>
+    <dt>Рост / вес</dt><dd>{{ r.height_cm|round|int }} см / {{ r.weight_kg|round(1) }} кг (ИМТ {{ bmi|round(1) }})</dd>
+    <dt>Возраст, пол</dt><dd>{{ r.age }} · {{ SEXES[r.sex] }}</dd>
+    <dt>Цель</dt><dd>{{ GOALS[r.goal] }}</dd>
+    <dt>Желаемая калорийность</dt><dd>{{ r.desired_kcal or 'не указана' }}</dd>
+    <dt>Болезни, аллергия, беременность</dt><dd>{{ 'ДА (отмечено клиентом)' if r.health_flag else 'нет' }}</dd>
+    <dt>Ограничения и предпочтения</dt><dd>{{ r.restrictions or '—' }}</dd>
+    <dt>Получена</dt><dd>{{ r.created_at|local_time }}</dd>
+    {% if r.approved_at %}<dt>Утверждена</dt><dd>{{ r.approved_at|local_time }} · {{ r.approved_by }}</dd>{% endif %}
+  </dl>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;font-size:1.1rem">Калорийность</h2>
+  <p class="muted">Черновик по формуле (Миффлин — Сан Жеор, лёгкая активность, поправка на цель): <strong>{{ r.suggested_kcal }} ккал</strong>. Это только отправная точка.</p>
+
+  {% if r.status in ('approved', 'rejected') %}
+    <dl>
+      <dt>Утверждено</dt><dd>{{ r.approved_kcal or '—' }}{% if r.approved_kcal %} ккал в день{% endif %}</dd>
+      <dt>Комментарий</dt><dd>{{ r.dietitian_comment or '—' }}</dd>
+    </dl>
+  {% else %}
+  <form method="post" action="/requests/{{ r.id }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="kcal">Утверждаемая калорийность, ккал в день</label>
+    <input id="kcal" type="number" name="kcal" min="800" max="5000" step="50"
+           value="{{ r.approved_kcal or ('' if r.special_case else r.suggested_kcal) }}"
+           {% if r.special_case %}placeholder="введите вручную"{% endif %}>
+    <label for="comment">Комментарий диетолога (внутренний; при отклонении укажите причину)</label>
+    <textarea id="comment" name="comment">{{ r.dietitian_comment or '' }}</textarea>
+    {% if r.special_case %}
+    <label class="check"><input type="checkbox" name="confirm_special" value="1">
+      Подтверждаю: я лично изучил особенности клиента и принимаю решение сам(а).</label>
+    {% endif %}
+    <div class="actions">
+      <button class="primary" type="submit" name="action" value="approve">Утвердить и сообщить клиенту</button>
+      <button type="submit" name="action" value="review">Взять в работу</button>
+      <button type="submit" name="action" value="save">Сохранить</button>
+      <button class="danger" type="submit" name="action" value="reject">Отклонить</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
