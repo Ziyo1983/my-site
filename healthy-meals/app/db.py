@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS menus (
     status TEXT NOT NULL DEFAULT 'draft',         -- draft / approved
     approved_by TEXT,
     approved_at TEXT,
+    ai_generated INTEGER NOT NULL DEFAULT 0,      -- 1: черновик составил ИИ, нужна проверка диетологом
+    ai_note TEXT,                                 -- пояснение ИИ к черновику
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (kcal, menu_date)
@@ -205,9 +207,20 @@ def connect():
         conn.close()
 
 
+# Столбцы, добавленные после первых версий: у уже созданной базы их надо дописать (данные не теряются)
+MIGRATIONS = [
+    ("menus", "ai_generated", "INTEGER NOT NULL DEFAULT 0"),
+    ("menus", "ai_note", "TEXT"),
+]
+
+
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, column, definition in MIGRATIONS:
+            have = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            if column not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 # --- Пароли сотрудников: храним только «отпечаток» (scrypt), а не сам пароль ---

@@ -4,7 +4,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from . import billing, catalog
+from . import ai, billing, catalog
 from .catalog import CatalogError
 from .db import today_local
 from .web_common import check_csrf, flash, render, require
@@ -121,6 +121,7 @@ def menu_page(request: Request, kcal: int, day: str, staff=menu_guard):
         deviation = (detail["total"]["kcal"] - kcal) / kcal * 100
     return render(request, "menu_edit.html", kcal=kcal, day=day, detail=detail, options=options,
                   deviation=deviation, portions=catalog.PORTION_CHOICES, limit=catalog.DEVIATION_LIMIT * 100,
+                  ai_ready=ai.is_configured(),
                   copy_start=(catalog.parse_date(day) + timedelta(days=1)).isoformat())
 
 
@@ -147,6 +148,31 @@ def menu_create(request: Request, kcal: int, day: str, csrf: str = Form(""), sta
     return _back(kcal, day)
 
 
+@router.post("/menus/{kcal}/{day}/ai")
+def menu_ai(request: Request, kcal: int, day: str, wishes: str = Form(""), exclude: str = Form(""),
+            csrf: str = Form(""), staff=menu_guard):
+    """Черновик меню от ИИ. Это обычная (не async) функция, поэтому долгое ожидание ответа не блокирует бота."""
+    check_csrf(request, csrf)
+    try:
+        ai.generate_menu(kcal, day, wishes=wishes, exclude=exclude, actor=staff["login"])
+        flash(request, "Черновик готов. Он ещё не утверждён.", "warn")
+    except ai.AIError as exc:
+        flash(request, str(exc), "error")
+    return _back(kcal, day)
+
+
+@router.post("/menus/{menu_id}/clear")
+def menu_clear(request: Request, menu_id: int, csrf: str = Form(""), staff=menu_guard):
+    check_csrf(request, csrf)
+    menu = _menu_or_404(menu_id)
+    try:
+        catalog.menu_clear(menu_id, staff["login"])
+        flash(request, "Черновик очищен")
+    except CatalogError as exc:
+        flash(request, str(exc), "error")
+    return _back(menu["kcal"], menu["menu_date"])
+
+
 @router.post("/menus/{menu_id}/add")
 def menu_add(request: Request, menu_id: int, meal_no: int = Form(...), dish_id: int = Form(...),
              portions: str = Form("1"), csrf: str = Form(""), staff=menu_guard):
@@ -171,12 +197,12 @@ def menu_remove(request: Request, menu_id: int, item_id: int = Form(...), csrf: 
 
 
 @router.post("/menus/{menu_id}/approve")
-def menu_approve(request: Request, menu_id: int, confirm_deviation: str = Form(""), csrf: str = Form(""),
-                 staff=menu_guard):
+def menu_approve(request: Request, menu_id: int, confirm_deviation: str = Form(""),
+                 confirm_reviewed: str = Form(""), csrf: str = Form(""), staff=menu_guard):
     check_csrf(request, csrf)
     menu = _menu_or_404(menu_id)
     try:
-        catalog.menu_approve(menu_id, staff["login"], bool(confirm_deviation))
+        catalog.menu_approve(menu_id, staff["login"], bool(confirm_deviation), bool(confirm_reviewed))
         flash(request, "Меню утверждено")
     except CatalogError as exc:
         flash(request, str(exc), "error")

@@ -220,13 +220,19 @@ def menu_remove_item(menu_id: int, item_id: int, actor: str) -> None:
         log_action(conn, actor, "menu_item_removed", None, f"menu={menu_id}; item={item_id}")
 
 
-def menu_approve(menu_id: int, actor: str, confirm_deviation: bool = False) -> None:
-    """Утверждает меню. Нужно 5 заполненных приёмов; при отклонении от плана больше 7% нужно явное подтверждение."""
+def menu_approve(menu_id: int, actor: str, confirm_deviation: bool = False, confirm_reviewed: bool = False) -> None:
+    """Утверждает меню. Нужно 5 заполненных приёмов; при отклонении от плана больше 7% нужно явное подтверждение.
+
+    Черновик, который составил ИИ, утверждается только после отметки, что диетолог сам всё проверил.
+    """
     detail = menu_detail(menu_id)
     if detail is None:
         raise CatalogError("Меню не найдено")
     if detail["menu"]["status"] == "approved":
         raise CatalogError("Меню уже утверждено")
+    if detail["menu"]["ai_generated"] and not confirm_reviewed:
+        raise CatalogError("Этот черновик составил ИИ. Проверьте блюда, порции и аллергены и отметьте галочкой, "
+                           "что вы проверили меню")
     if detail["empty_meals"]:
         names = ", ".join(MEALS[n].lower() for n in detail["empty_meals"])
         raise CatalogError(f"В меню должно быть 5 приёмов пищи. Не заполнено: {names}")
@@ -239,7 +245,8 @@ def menu_approve(menu_id: int, actor: str, confirm_deviation: bool = False) -> N
         conn.execute("UPDATE menus SET status='approved', approved_by=?, approved_at=?, updated_at=? WHERE id=?",
                      (actor, now_iso(), now_iso(), menu_id))
         log_action(conn, actor, "menu_approved", None,
-                   f"menu={menu_id}; kcal_total={detail['total']['kcal']:.0f}; deviation_confirmed={confirm_deviation}")
+                   f"menu={menu_id}; kcal_total={detail['total']['kcal']:.0f}; deviation_confirmed={confirm_deviation}; "
+                   f"ai_draft_reviewed={bool(detail['menu']['ai_generated'])}")
 
 
 def menu_to_draft(menu_id: int, actor: str) -> None:
@@ -247,6 +254,44 @@ def menu_to_draft(menu_id: int, actor: str) -> None:
         conn.execute("UPDATE menus SET status='draft', approved_by=NULL, approved_at=NULL, updated_at=? WHERE id=?",
                      (now_iso(), menu_id))
         log_action(conn, actor, "menu_to_draft", None, f"menu={menu_id}")
+
+
+def menu_clear(menu_id: int, actor: str) -> None:
+    """Убирает все блюда из черновика (и пометку ИИ), чтобы собрать меню заново."""
+    with connect() as conn:
+        _draft_menu(conn, menu_id)
+        conn.execute("DELETE FROM menu_items WHERE menu_id = ?", (menu_id,))
+        conn.execute("UPDATE menus SET ai_generated = 0, ai_note = NULL, updated_at = ? WHERE id = ?",
+                     (now_iso(), menu_id))
+        log_action(conn, actor, "menu_cleared", None, f"menu={menu_id}")
+
+
+def menu_fill_from_ai(kcal: int, day: str, items: list[tuple[int, int, float]], note: str, actor: str,
+                      details: str = "") -> int:
+    """Записывает черновик, составленный ИИ: (приём, блюдо, порции). Только в пустое место.
+
+    Создаёт меню, если его нет; заполняет уже существующее только если это пустой черновик.
+    Всё делается в одной транзакции: либо меню целиком, либо ничего.
+    """
+    parse_date(day)
+    with connect() as conn:
+        menu = conn.execute("SELECT * FROM menus WHERE kcal = ? AND menu_date = ?", (kcal, day)).fetchone()
+        now = now_iso()
+        if menu is None:
+            menu_id = conn.execute(
+                "INSERT INTO menus (kcal, menu_date, status, ai_generated, ai_note, created_at, updated_at) "
+                "VALUES (?, ?, 'draft', 1, ?, ?, ?)", (kcal, day, note[:1000], now, now)).lastrowid
+        else:
+            menu_id = menu["id"]
+            if menu["status"] != "draft" or conn.execute(
+                    "SELECT 1 FROM menu_items WHERE menu_id = ?", (menu_id,)).fetchone():
+                raise CatalogError("На эту дату меню уже заполнено. Очистите черновик, если хотите составить заново")
+            conn.execute("UPDATE menus SET ai_generated = 1, ai_note = ?, updated_at = ? WHERE id = ?",
+                         (note[:1000], now, menu_id))
+        conn.executemany("INSERT INTO menu_items (menu_id, meal_no, dish_id, portions) VALUES (?, ?, ?, ?)",
+                         [(menu_id, meal_no, dish_id, portions) for meal_no, dish_id, portions in items])
+        log_action(conn, actor, "menu_ai_draft", None, f"menu={menu_id}; kcal={kcal}; date={day}; {details}")
+        return menu_id
 
 
 def menu_copy(menu_id: int, start: str, days: int, actor: str) -> tuple[int, list[str]]:
@@ -268,8 +313,9 @@ def menu_copy(menu_id: int, start: str, days: int, actor: str) -> tuple[int, lis
                 continue
             now = now_iso()
             new_id = conn.execute(
-                "INSERT INTO menus (kcal, menu_date, status, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?)",
-                (src["kcal"], day, now, now)).lastrowid
+                """INSERT INTO menus (kcal, menu_date, status, ai_generated, ai_note, created_at, updated_at)
+                   VALUES (?, ?, 'draft', ?, ?, ?, ?)""",
+                (src["kcal"], day, src["ai_generated"], src["ai_note"], now, now)).lastrowid
             conn.executemany("INSERT INTO menu_items (menu_id, meal_no, dish_id, portions) VALUES (?, ?, ?, ?)",
                              [(new_id, i["meal_no"], i["dish_id"], i["portions"]) for i in items])
             created += 1

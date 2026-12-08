@@ -1,6 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Меню {{ kcal }} ккал · {{ day|date_ru }}{% endblock %}
 {% block content %}
+{% macro ai_card() %}
+<form class="card" method="post" action="/menus/{{ kcal }}/{{ day }}/ai"
+      onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='ИИ составляет меню… до минуты'">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <strong>Черновик от ИИ</strong>
+  {% if ai_ready %}
+  <p class="muted" style="margin:6px 0">ИИ выберет блюда и порции из вашего справочника на {{ kcal }} ккал. Калорийность
+    пересчитаем мы по данным справочника. Это только черновик: клиент его не увидит, пока вы не проверите и не утвердите.</p>
+  <label>Исключить блюда со словами (через запятую)
+    <input type="text" name="exclude" maxlength="200" placeholder="например: орехи, молоко"></label>
+  <label>Пожелания (необязательно)
+    <input type="text" name="wishes" maxlength="300" placeholder="например: больше рыбы, без жареного"></label>
+  <p class="muted" style="margin:6px 0">Во внешний сервис ИИ уходят только калорийность плана, список блюд (названия, ккал, БЖУ,
+    аллергены) и этот текст. Не вписывайте сюда имена и данные клиентов.</p>
+  <button class="primary" type="submit">Составить черновик с ИИ</button>
+  {% else %}
+  <p class="muted" style="margin:6px 0 0">ИИ-помощник не подключён. Чтобы включить, добавьте ANTHROPIC_API_KEY в файл .env
+    и перезапустите приложение. Меню можно составлять и вручную.</p>
+  {% endif %}
+</form>
+{% endmacro %}
 <p><a href="/menus?start={{ day }}">← К таблице меню</a></p>
 <h1>План {{ kcal }} ккал · {{ day|date_ru }}
   {% if detail %}<span class="badge sp-{{ detail.menu.status }}">{{ 'Утверждено' if detail.menu.status == 'approved' else 'Черновик' }}</span>{% endif %}</h1>
@@ -10,11 +31,21 @@
     <p>На эту дату для плана {{ kcal }} ккал меню ещё нет.</p>
     <form method="post" action="/menus/{{ kcal }}/{{ day }}/create">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="primary" type="submit">Создать меню</button>
+      <button class="primary" type="submit">Создать пустое меню</button>
     </form>
   </div>
+  {{ ai_card() }}
 {% else %}
 {% set draft = detail.menu.status == 'draft' %}
+{% set has_items = detail.meals.values()|map(attribute='items')|map('length')|sum > 0 %}
+{% if detail.menu.ai_generated %}
+<div class="alert warn">
+  <strong>Черновик составил ИИ{{ ' — проверьте его' if draft }}.</strong>
+  {% if detail.menu.ai_note %}Комментарий ИИ (это не проверка, проверяете вы): {{ detail.menu.ai_note }}{% endif %}
+  {% if draft %}<br>Проверьте блюда, порции и аллергены. Утвердить меню можно только после вашей отметки о проверке.{% endif %}
+</div>
+{% endif %}
+{% if draft and not has_items %}{{ ai_card() }}{% endif %}
 <div class="card">
   {% for no, m in detail.meals.items() %}
   <div class="meal">
@@ -59,10 +90,19 @@
     {% if draft %}
       <form method="post" action="/menus/{{ detail.menu.id }}/approve" style="margin:0">
         <input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary" type="submit">Утвердить меню</button>
+        {% if detail.menu.ai_generated %}
+          <label class="check"><input type="checkbox" name="confirm_reviewed" value="1" required> Я сам проверил блюда, порции и аллергены этого меню, составленного ИИ</label>
+        {% endif %}
         {% if deviation is not none and (deviation > limit or deviation < -limit) %}
           <label class="check"><input type="checkbox" name="confirm_deviation" value="1"> Калорийность отличается от плана, так и задумано</label>
         {% endif %}
       </form>
+      {% if has_items %}
+      <form method="post" action="/menus/{{ detail.menu.id }}/clear" style="margin:0"
+            onsubmit="return confirm('Убрать все блюда из черновика?')">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Очистить черновик</button>
+      </form>
+      {% endif %}
     {% else %}
       <span class="muted" style="align-self:center">Утвердил: {{ detail.menu.approved_by }}, {{ detail.menu.approved_at|local_time }}</span>
       <form method="post" action="/menus/{{ detail.menu.id }}/draft" style="margin:0">

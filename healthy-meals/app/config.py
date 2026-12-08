@@ -81,6 +81,21 @@ class Settings:
         return int(raw) if raw.isdigit() and 1 <= int(raw) <= 30 else 3
 
     @property
+    def anthropic_api_key(self) -> str:
+        """Ключ для ИИ-помощника (необязательно). Хранится только в .env, в код и в базу не попадает."""
+        return os.environ.get("ANTHROPIC_API_KEY", "").strip()
+
+    @property
+    def ai_model(self) -> str:
+        return os.environ.get("AI_MODEL", "").strip() or "claude-opus-5-5"
+
+    @property
+    def ai_daily_limit(self) -> int:
+        """Сколько обращений к ИИ можно сделать за 24 часа (защита от случайных расходов)."""
+        raw = os.environ.get("AI_DAILY_LIMIT", "40").strip()
+        return int(raw) if raw.isdigit() and 1 <= int(raw) <= 1000 else 40
+
+    @property
     def cookie_secure(self) -> bool:
         return os.environ.get("COOKIE_SECURE", "0").strip() == "1"
 
