@@ -227,3 +227,12 @@ tbody th { font-weight: 500; position: sticky; left: 0; background: var(--card);
 .hint.warn { color: var(--orange); }
 
 .import-text { width: 100%; min-height: 190px; padding: 12px; border-radius: 12px; background: var(--fill); border: 0; outline: 0; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; resize: vertical; }
+
+.win-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 10px; font-weight: 500; }
+.win-body select { max-width: 62%; background: var(--fill); border: 0; border-radius: 10px; padding: 9px 12px; font-size: 16px; color: inherit; outline: 0; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
+.chip-btn { min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); font-size: 13.5px; font-weight: 600; }
+.chip-btn:last-child { background: var(--fill); color: var(--muted); }
+.zarea { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 13px; font-variant-numeric: tabular-nums; }
+.win-fields input[name$="_size"] { flex: 2; }
+.win-total { display: flex; justify-content: flex-end; padding: 10px 0 8px; border-top: .5px solid var(--sep); font-weight: 600; font-size: 15px; } .win-total[hidden] { display: none; }

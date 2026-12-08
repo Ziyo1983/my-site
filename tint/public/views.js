@@ -50,6 +50,36 @@
 
   /* =================== ISHLAR RO'YXATI =================== */
   const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
+  // Oyna guruhlari: bitta qator = bir yoki ikki dona oyna (bir xil o'lcham). Serverga eski kalitlar bilan ketadi.
+  const ZONES = [
+    { id: 'windshield', keys: ['windshield'] },
+    { id: 'front_sides', keys: ['front_left', 'front_right'] },
+    { id: 'rear_sides', keys: ['rear_left', 'rear_right'] },
+    { id: 'rear_window', keys: ['rear_window'] },
+    { id: 'sunroof', keys: ['sunroof'] },
+    { id: 'other', keys: ['other'] },
+  ];
+  // Kuzov bo'yicha TAXMINIY o'lchamlar (sm, bitta oyna: eni×bo'yi). Usta xohlasa o'zgartiradi.
+  const BODIES = {
+    sedan: { windshield: [140, 90], front_sides: [75, 45], rear_sides: [65, 40], rear_window: [120, 45], sunroof: [80, 40] },
+    hatch: { windshield: [135, 85], front_sides: [75, 45], rear_sides: [60, 40], rear_window: [100, 55], sunroof: [80, 40] },
+    wagon: { windshield: [140, 90], front_sides: [75, 45], rear_sides: [70, 42], rear_window: [110, 55], sunroof: [80, 40] },
+    crossover: { windshield: [145, 95], front_sides: [80, 50], rear_sides: [70, 50], rear_window: [110, 60], sunroof: [85, 45] },
+    suv: { windshield: [150, 95], front_sides: [85, 55], rear_sides: [75, 55], rear_window: [115, 65], sunroof: [85, 45] },
+    minivan: { windshield: [160, 100], front_sides: [85, 55], rear_sides: [90, 55], rear_window: [120, 70], sunroof: [90, 50] },
+    pickup: { windshield: [145, 90], front_sides: [80, 50], rear_sides: [55, 40], rear_window: [100, 40] },
+    coupe: { windshield: [140, 85], front_sides: [95, 45], rear_sides: [50, 35], rear_window: [110, 45], sunroof: [80, 40] },
+  };
+  const BODY_KEYS = Object.keys(BODIES);
+  const fmtSize = (s) => `${s[0]}×${s[1]}`;
+  // "150×50" (sm) yoki "1,5×0,5" (m); x, ×, kirill х, * — hammasi bo'ladi. Ikkala son 10 dan kichik bo'lsa — metr deb olinadi.
+  function parseSize(s) {
+    const p = String(s || '').trim().replace(/,/g, '.').split(/\s*[x×х*]\s*/i);
+    if (p.length !== 2) return null;
+    let [w, h] = p.map(Number); if (!(w > 0 && h > 0)) return null;
+    if (w < 10 && h < 10) { w *= 100; h *= 100; }
+    return [Math.round(w * 10) / 10, Math.round(h * 10) / 10];
+  }
   const winText = (w) => `${t('win.' + w.key)}${w.w_cm ? ` — ${T.num(w.w_cm, 1)}×${T.num(w.h_cm, 1)} ${t('u.cm')}` : ''}${w.vlt ? ` · ${w.vlt}%` : ''}`;
   function jobRow(j) {
     S.jobs.set(j.id, j);
@@ -133,6 +163,7 @@
     if (!films.length || !m.tint_types.length) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t(films.length ? 'add.no_tint' : 'add.no_film'))}</p></div>`);
     if (films.every((f) => f.no_price)) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t('err.film_no_price'))}</p></div>`);
     const lastFilm = +C.store.get('lastFilm'), lastTint = +C.store.get('lastTint');
+    const lastBody = C.store.get('lastBody'); const defBody = BODIES[lastBody] ? lastBody : 'sedan';
     const usable = (f) => !f.empty && !f.no_price;
     const defFilm = films.find((f) => f.id === lastFilm && usable(f)) || films.find(usable) || films.find((f) => !f.no_price) || films[0];
     const minDate = own ? '' : ` min="${T.addDays(m.today, -7)}"`;
@@ -152,8 +183,11 @@
         </div>
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
         <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
-          ${WIN_KEYS.map((k) => `<div class="win" data-win="${k}"><label class="win-head"><input type="checkbox" class="check" name="win_${k}"><span>${esc(t('win.' + k))}</span></label>
-            <div class="win-fields" hidden><input name="win_${k}_w" inputmode="decimal" placeholder="${esc(t('win.ph_w'))}" aria-label="${esc(t('win.ph_w'))}"><i>×</i><input name="win_${k}_h" inputmode="decimal" placeholder="${esc(t('win.ph_h'))}" aria-label="${esc(t('win.ph_h'))}"><input name="win_${k}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
+          <label class="win-body"><span>${esc(t('body.title'))}</span><select name="body">${BODY_KEYS.map((k) => `<option value="${k}"${k === defBody ? ' selected' : ''}>${esc(t('body.' + k))}</option>`).join('')}</select></label>
+          <div class="chip-row">${[['zone.set_front', 'windshield,front_sides'], ['zone.set_rear', 'rear_sides,rear_window'], ['zone.set_all', 'windshield,front_sides,rear_sides,rear_window'], ['zone.clear', '']].map(([k, z]) => `<button type="button" class="chip-btn" data-zones="${z}">${esc(t(k))}</button>`).join('')}</div>
+          ${ZONES.map((z) => `<div class="win" data-zone="${z.id}"><label class="win-head"><input type="checkbox" class="check" name="zone_${z.id}"><span>${esc(t('zone.' + z.id))}</span><small class="zarea"></small></label>
+            <div class="win-fields" hidden><input name="zone_${z.id}_size" inputmode="text" autocapitalize="off" autocomplete="off" value="${BODIES[defBody][z.id] ? fmtSize(BODIES[defBody][z.id]) : ''}" placeholder="${esc(t('win.size_ph'))}" aria-label="${esc(t('win.size'))}"><input name="zone_${z.id}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div></div>`).join('')}
+          <div class="win-total" id="win-total" hidden></div>
         </section>
         <div class="group">
           ${frow(t('f.revenue'), T.curField('revenue', { required: true }))}
@@ -169,9 +203,9 @@
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '-', plate: d.plate || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
-    windows: WIN_KEYS.filter((k) => d['win_' + k] === 'on').map((k) => {
-      const n = (x) => { const v = T.parseDec(x); return Number.isNaN(v) ? null : v; };
-      return { key: k, w_cm: n(d[`win_${k}_w`]), h_cm: n(d[`win_${k}_h`]), vlt: n(d[`win_${k}_vlt`]) };
+    windows: ZONES.filter((z) => d['zone_' + z.id] === 'on').flatMap((z) => {
+      const sz = parseSize(d[`zone_${z.id}_size`]); const vlt = T.parseDec(d[`zone_${z.id}_vlt`]);
+      return z.keys.map((key) => ({ key, w_cm: sz ? sz[0] : null, h_cm: sz ? sz[1] : null, vlt: Number.isNaN(vlt) ? null : vlt }));
     }),
   });
 
@@ -201,16 +235,35 @@
   });
   document.addEventListener('change', (e) => { const f = e.target.closest('form[data-form="job"]'); if (f) runPreview(f); });
 
-  // Oyna o'lchamlaridan plyonka sarfini o'zi hisoblaydi: sarf = jami yuza (kv.m) / plyonka eni (m).
-  // kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi. Usta qo'lda yozsa — avtomatik to'xtaydi.
-  function autoFilm(f) {
-    const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
-    let area = 0;
-    for (const k of WIN_KEYS) {
-      if (!f.elements['win_' + k]?.checked) continue;
-      const w = T.parseDec(f.elements[`win_${k}_w`].value), h = T.parseDec(f.elements[`win_${k}_h`].value);
-      if (w > 0 && h > 0) area += (w * h) / 10000;
+  /* ---- Oynalar: kuzov, guruhlar, o'lcham va plyonka sarfini avtomatik hisoblash ----
+     sarf = jami yuza (kv.m) / plyonka eni (m). kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi.
+     Usta sarfni qo'lda yozsa — avtomatik to'xtaydi; maydon bo'shatilsa yana yoqiladi. */
+  const zoneBox = (f, id) => f.querySelector(`.win[data-zone="${id}"]`);
+  function setZone(f, id, on) {
+    const box = zoneBox(f, id); if (!box) return;
+    box.querySelector('.check').checked = on; box.querySelector('.win-fields').hidden = !on;
+  }
+  function zoneStats(f) { // har guruh yuzasi va jami (kv.m)
+    let total = 0;
+    for (const z of ZONES) {
+      const box = zoneBox(f, z.id); let a = 0;
+      if (box.querySelector('.check').checked) { const sz = parseSize(box.querySelector('input[name$="_size"]').value); if (sz) a = (z.keys.length * sz[0] * sz[1]) / 10000; }
+      box.querySelector('.zarea').textContent = a > 0 ? `${T.num(a, 2)} ${t('win.sqm')}` : '';
+      total += a;
     }
+    const tot = $('#win-total', f); tot.hidden = !(total > 0); tot.textContent = total > 0 ? t('win.total', { a: T.num(total, 2), u: t('win.sqm') }) : '';
+    return total;
+  }
+  function applyBody(f, body) {
+    const P = BODIES[body]; if (!P) return;
+    for (const z of ZONES) {
+      const inp = zoneBox(f, z.id).querySelector('input[name$="_size"]');
+      if (inp.dataset.manual !== '1' && P[z.id]) inp.value = fmtSize(P[z.id]);
+    }
+  }
+  function autoFilm(f) {
+    const area = zoneStats(f);
+    const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
     const film = S.meta.films.find((x) => x.id === Number(f.elements.film_id.value));
     const note = $('#film-auto', f);
     if (area > 0 && film?.width_mm > 0) {
@@ -221,30 +274,37 @@
   }
   document.addEventListener('input', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
-    if (e.target.name === 'film_m') { // qo'lda yozildi: bo'sh bo'lsa avtomatik yana yoqiladi
+    const n = e.target.name || '';
+    if (n === 'film_m') { // qo'lda yozildi: bo'sh bo'lsa avtomatik yana yoqiladi
       const typed = e.target.value.trim() !== ''; e.target.dataset.manual = typed ? '1' : ''; delete e.target.dataset.auto;
       const note = $('#film-auto', f); if (note) note.hidden = true; if (!typed) autoFilm(f);
-    } else if (/^win_.+_[wh]$/.test(e.target.name || '')) autoFilm(f);
+    } else if (/^zone_.+_size$/.test(n)) { e.target.dataset.manual = e.target.value.trim() ? '1' : ''; autoFilm(f); }
   });
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
-    if (e.target.matches('.win .check') || e.target.name === 'film_id') autoFilm(f);
+    const c = e.target;
+    if (c.matches('.win .check')) { c.closest('.win').querySelector('.win-fields').hidden = !c.checked; autoFilm(f); }
+    else if (c.name === 'body') { applyBody(f, c.value); autoFilm(f); }
+    else if (c.name === 'film_id') autoFilm(f);
   });
-
-  // Oyna belgilansa — o'lcham maydonlari ochiladi
-  document.addEventListener('change', (e) => {
-    const c = e.target; if (!c.matches?.('.win .check')) return;
-    const box = c.closest('.win').querySelector('.win-fields'); box.hidden = !c.checked;
-    if (c.checked) box.querySelector('input').focus();
+  document.addEventListener('click', (e) => { // tezkor tugmalar: "Orqa yarim shar", "Hamma oynalar" ...
+    const b = e.target.closest('.chip-btn[data-zones]'); const f = b?.closest('form[data-form="job"]'); if (!f) return;
+    const on = new Set(b.dataset.zones.split(',').filter(Boolean));
+    for (const z of ZONES) setZone(f, z.id, on.has(z.id));
+    autoFilm(f);
   });
 
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d);
     if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
+    for (const z of ZONES) {
+      const s = d['zone_' + z.id] === 'on' ? (d[`zone_${z.id}_size`] || '').trim() : '';
+      if (s && !parseSize(s)) { f.elements[`zone_${z.id}_size`].focus(); return T.toast(t('win.size_bad'), 'err'); }
+    }
     await busy($('button[type=submit]', f), async () => {
       try {
         const r = await api('POST', '/jobs', p);
-        C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
+        C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id); if (BODIES[d.body]) C.store.set('lastBody', d.body);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isOwner();
         const totals = own ? '' : `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`;
