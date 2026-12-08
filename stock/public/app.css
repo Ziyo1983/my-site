@@ -271,3 +271,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* значок рядом с названием: на входе и в шапке главного экрана */
+.brand-logo { width: 34px; height: 34px; border-radius: 9px; flex: none; display: block; }
+.brand-logo[hidden] { display: none; }
+.brand-logo.big { width: 52px; height: 52px; border-radius: 13px; }
+.brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.brand-row h1 { margin: 0; }
