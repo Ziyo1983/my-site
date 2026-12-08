@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Блюда{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Блюда</h1><a class="button primary" href="/dishes/new">+ Добавить блюдо</a></div>
+<form class="inline" method="get" action="/dishes" style="margin-bottom:16px">
+  <input type="text" name="q" value="{{ q }}" placeholder="Поиск по названию" style="width:auto;flex:1 1 180px">
+  <select name="meal" style="flex:0 1 180px">
+    <option value="">Все приёмы пищи</option>
+    {% for no, title in MEALS.items() %}<option value="{{ no }}" {{ 'selected' if meal == no }}>{{ title }}</option>{% endfor %}
+  </select>
+  <label class="check" style="margin:0"><input type="checkbox" name="archived" value="1" {{ 'checked' if archived }}> с архивом</label>
+  <button type="submit">Найти</button>
+</form>
+{% if rows %}
+<div class="table-wrap"><table>
+  <tr><th>Название</th><th>Приёмы</th><th class="num">Порция</th><th class="num">Ккал</th><th class="num">Б / Ж / У</th><th>Аллергены</th></tr>
+  {% for d in rows %}
+  <tr class="{{ 'archived' if not d.active }}">
+    <td><a href="/dishes/{{ d.id }}">{{ d.name }}</a>{% if not d.active %} <span class="badge">архив</span>{% endif %}</td>
+    <td>{% for no, title in MEALS.items() %}{% if ',' ~ no ~ ',' in d.meals %}{{ no }} {% endif %}{% endfor %}</td>
+    <td class="num">{{ (d.portion_g ~ ' г') if d.portion_g else '—' }}</td>
+    <td class="num">{{ d.kcal }}</td>
+    <td class="num">{{ d.protein|num }} / {{ d.fat|num }} / {{ d.carbs|num }}</td>
+    <td>{{ d.allergens or '—' }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p class="muted">Приёмы пищи: 1 завтрак, 2 второй завтрак, 3 обед, 4 полдник, 5 ужин.</p>
+{% else %}
+<div class="card empty">Блюд пока нет. Добавьте первое блюдо, чтобы составлять меню.</div>
+{% endif %}
+{% endblock %}

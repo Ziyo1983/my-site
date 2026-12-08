@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Тарифы{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Тарифы</h1><a class="button primary" href="/tariffs/new">+ Добавить тариф</a></div>
+<p class="muted">Тариф = уровень калорийности + длительность + цена. Для каждого уровня калорийности составляется своё меню.</p>
+{% if rows %}
+<div class="table-wrap"><table>
+  <tr><th>Название</th><th class="num">Ккал</th><th class="num">Дней</th><th class="num">Цена</th><th>Статус</th></tr>
+  {% for t in rows %}
+  <tr class="{{ 'archived' if not t.active }}">
+    <td><a href="/tariffs/{{ t.id }}">{{ t.name }}</a></td><td class="num">{{ t.kcal }}</td><td class="num">{{ t.days }}</td>
+    <td class="num">{{ t.price|money }}</td><td>{{ 'действует' if t.active else 'скрыт' }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<div class="card empty">Тарифов пока нет. Добавьте первый, например «Здоровый день 1500 ккал, 30 дней».</div>{% endif %}
+{% endblock %}

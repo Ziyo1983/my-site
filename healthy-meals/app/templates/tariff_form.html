@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Тариф{% endblock %}
+{% block content %}
+{% set v = form or (tariff if tariff else {'days': 30, 'active': 1}) %}
+<p><a href="/tariffs">← К тарифам</a></p>
+<h1>{{ tariff.name if tariff else 'Новый тариф' }}</h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form class="card" method="post" action="{{ '/tariffs/' ~ tariff.id if tariff else '/tariffs/new' }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="name">Название</label>
+  <input id="name" type="text" name="name" value="{{ v.name or '' }}" required maxlength="80">
+  <div class="grid-3">
+    <div><label for="kcal">Калорийность, ккал в день</label><input id="kcal" type="number" name="kcal" min="800" max="5000" step="50" value="{{ v.kcal or '' }}" required></div>
+    <div><label for="days">Дней в абонементе</label><input id="days" type="number" name="days" min="1" max="366" value="{{ v.days or 30 }}" required></div>
+    <div><label for="price">Цена{{ ', ' ~ currency if currency }}</label><input id="price" type="number" name="price" min="1" value="{{ v.price or '' }}" required></div>
+  </div>
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if v.active }}> Тариф действует (можно оформлять новые абонементы)</label>
+  <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
+  {% if tariff %}<p class="muted">Изменение цены или длительности не затрагивает уже оформленные абонементы.</p>{% endif %}
+</form>
+{% endblock %}

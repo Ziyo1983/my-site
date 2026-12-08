@@ -50,6 +50,15 @@ class Settings:
         return os.environ.get("TIMEZONE", "UTC").strip() or "UTC"
 
     @property
+    def currency(self) -> str:
+        return os.environ.get("CURRENCY", "").strip()
+
+    @property
+    def payment_instructions(self) -> str:
+        """Как платить (реквизиты). Пишите в .env одной строкой; \\n превратится в перенос строки."""
+        return os.environ.get("PAYMENT_INSTRUCTIONS", "").replace("\\n", "\n").strip()
+
+    @property
     def cookie_secure(self) -> bool:
         return os.environ.get("COOKIE_SECURE", "0").strip() == "1"
 

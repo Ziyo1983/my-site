@@ -39,6 +39,9 @@
       <dt>Утверждено</dt><dd>{{ r.approved_kcal or '—' }}{% if r.approved_kcal %} ккал в день{% endif %}</dd>
       <dt>Комментарий</dt><dd>{{ r.dietitian_comment or '—' }}</dd>
     </dl>
+    {% if r.status == 'approved' and role in ('admin', 'owner') %}
+      <div class="actions"><a class="button primary" href="/subscriptions/new?request_id={{ r.id }}">Оформить абонемент</a></div>
+    {% endif %}
   {% else %}
   <form method="post" action="/requests/{{ r.id }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">

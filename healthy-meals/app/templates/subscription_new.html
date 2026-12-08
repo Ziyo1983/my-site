@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Оформить абонемент{% endblock %}
+{% block content %}
+{% set pick = (form.tariff_id if form else (suggested.id if suggested else 0)) | int %}
+<p><a href="/subscriptions">← К абонементам</a></p>
+<h1>Оформить абонемент · {{ r.client_name }}</h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if r.special_case %}<div class="alert warn"><strong>Особый случай.</strong> Меню автоматически в Telegram клиенту не отправляется: его присылает диетолог лично. {{ r.special_reasons }}.</div>{% endif %}
+<div class="card">
+  <dl>
+    <dt>Утверждённая калорийность</dt><dd><strong>{{ r.approved_kcal }} ккал</strong> (заявка №{{ r.id }})</dd>
+    <dt>Ограничения клиента</dt><dd>{{ r.restrictions or '—' }}</dd>
+    <dt>Адрес</dt><dd>{{ r.address or '—' }}</dd>
+  </dl>
+</div>
+{% if not tariffs %}
+  <div class="card empty">Нет действующих тарифов. <a href="/tariffs/new">Добавьте тариф</a>.</div>
+{% else %}
+<form class="card" method="post" action="/subscriptions/new">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="request_id" value="{{ r.id }}">
+  <label for="tariff_id">Тариф</label>
+  <select id="tariff_id" name="tariff_id" style="width:100%">
+    {% for t in tariffs %}<option value="{{ t.id }}" data-price="{{ t.price }}" {{ 'selected' if t.id == pick }}>{{ t.name }} · {{ t.kcal }} ккал · {{ t.days }} дн. · {{ t.price|money }}</option>{% endfor %}
+  </select>
+  {% if suggested %}<p class="muted">Ближайший по калорийности к утверждённым {{ r.approved_kcal }} ккал: «{{ suggested.name }}» ({{ suggested.kcal }} ккал). Если разница большая, уточните у диетолога.</p>{% endif %}
+  <div class="grid-2">
+    <div><label for="start">Дата начала</label><input id="start" type="date" name="start" value="{{ form.start if form else today }}" required></div>
+    <div><label for="price">Цена{{ ', ' ~ currency if currency }} (можно изменить, например при скидке)</label>
+      <input id="price" type="number" name="price" min="1" value="{{ form.price if form else (suggested.price if suggested else '') }}" required></div>
+  </div>
+  <label for="notes">Отметки для меню и кухни (замены, ограничения)</label>
+  <textarea id="notes" name="notes">{{ form.notes if form else (r.restrictions|meaningful) }}</textarea>
+  <div class="actions"><button class="primary" type="submit">Оформить и отправить клиенту реквизиты</button></div>
+</form>
+<script>
+  // При смене тарифа подставляем его цену (администратор может исправить вручную)
+  const tariff = document.getElementById('tariff_id'), price = document.getElementById('price');
+  tariff.addEventListener('change', () => { price.value = tariff.selectedOptions[0].dataset.price; });
+</script>
+{% endif %}
+{% endblock %}

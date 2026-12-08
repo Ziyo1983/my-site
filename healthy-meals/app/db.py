@@ -4,7 +4,8 @@ import hmac
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from .config import settings
 
@@ -53,6 +54,80 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
 
+CREATE TABLE IF NOT EXISTS dishes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    composition TEXT,                             -- состав блюда
+    portion_g INTEGER,                            -- вес порции, г
+    kcal INTEGER NOT NULL,                        -- ккал на 1 порцию
+    protein REAL, fat REAL, carbs REAL,           -- белки/жиры/углеводы на порцию, г
+    allergens TEXT,                               -- например: орехи, молоко, глютен
+    meals TEXT NOT NULL,                          -- для каких приёмов подходит: ",1,4,"
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tariffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    kcal INTEGER NOT NULL,                        -- уровень калорийности плана
+    days INTEGER NOT NULL DEFAULT 30,             -- длительность абонемента в днях
+    price INTEGER NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS menus (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kcal INTEGER NOT NULL,                        -- для какого плана калорийности
+    menu_date TEXT NOT NULL,                      -- YYYY-MM-DD
+    status TEXT NOT NULL DEFAULT 'draft',         -- draft / approved
+    approved_by TEXT,
+    approved_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (kcal, menu_date)
+);
+
+CREATE TABLE IF NOT EXISTS menu_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    menu_id INTEGER NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+    meal_no INTEGER NOT NULL,                     -- 1..5
+    dish_id INTEGER NOT NULL REFERENCES dishes(id),
+    portions REAL NOT NULL DEFAULT 1,
+    UNIQUE (menu_id, meal_no, dish_id)
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES clients(id),
+    request_id INTEGER NOT NULL REFERENCES requests(id),
+    tariff_id INTEGER REFERENCES tariffs(id),
+    tariff_name TEXT NOT NULL,                    -- копия на момент оформления
+    kcal INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    price INTEGER NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending_payment',  -- pending_payment / active / cancelled
+    notes TEXT,                                   -- отметки для меню и кухни (замены, ограничения)
+    cancel_reason TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_client ON subscriptions(client_id);
+
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES subscriptions(id),
+    amount INTEGER NOT NULL,
+    method TEXT NOT NULL,
+    note TEXT,
+    confirmed_by TEXT NOT NULL,
+    confirmed_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,
@@ -62,6 +137,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
     details TEXT
 );
 """
+
+
+def today_local() -> date:
+    """Сегодняшняя дата по часовому поясу из настроек (а не по серверному времени)."""
+    return datetime.now(ZoneInfo(settings.timezone)).date()
 
 
 def now_iso() -> str:

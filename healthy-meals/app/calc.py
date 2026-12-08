@@ -62,3 +62,9 @@ def special_reasons(*, age: int, height_cm: float, weight_kg: float, health_flag
     if found:
         reasons.append("в ограничениях встречаются слова: " + ", ".join(found))
     return reasons
+
+
+def meaningful(text: str | None) -> str:
+    """Пустой текст для ответов вроде «нет», «-»: чтобы не показывать их как настоящие ограничения."""
+    value = (text or "").strip()
+    return "" if value.lower().strip(" .!-—") in ("", "нет", "нету", "no", "yoq", "yo'q") else value

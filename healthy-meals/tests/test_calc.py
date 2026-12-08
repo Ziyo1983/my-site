@@ -36,3 +36,8 @@ def test_special_triggers():
     assert reasons(restrictions="У меня диабет 2 типа")
     assert reasons(restrictions="Беременна")
     assert reasons(restrictions="аллергия на орехи")
+
+
+def test_meaningful():
+    assert calc.meaningful("нет") == "" and calc.meaningful(" Нет. ") == "" and calc.meaningful("-") == ""
+    assert calc.meaningful("не ем рыбу") == "не ем рыбу"

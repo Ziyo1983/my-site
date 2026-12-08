@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Меню{% endblock %}
+{% block content %}
+<h1>Меню по планам калорийности</h1>
+{% if not levels %}
+  <div class="card empty">Сначала нужны тарифы: меню составляется для каждого уровня калорийности из тарифов. Администратор или владелец добавляет их в разделе «Тарифы».</div>
+{% else %}
+<p class="muted">Строки: планы калорийности. Столбцы: даты. <span class="cell-link approved">✓</span> утверждено, <span class="cell-link draft">черн.</span> черновик, <span class="cell-link empty">+</span> меню ещё нет.</p>
+<div class="page-head" style="margin-bottom:8px">
+  <a class="button" href="/menus?start={{ prev_start }}">← Раньше</a>
+  <a class="button" href="/menus">Сегодня</a>
+  <a class="button" href="/menus?start={{ next_start }}">Позже →</a>
+</div>
+<div class="cells card" style="padding:8px"><table>
+  <tr><th>План</th>{% for d in days %}<th>{{ d.strftime('%d.%m') }}{% if d == today %}<br>сегодня{% endif %}</th>{% endfor %}</tr>
+  {% for kcal in levels %}
+  <tr><td><strong>{{ kcal }}</strong> ккал</td>
+    {% for d in days %}{% set m = matrix.get((kcal, d.isoformat())) %}
+      <td><a class="cell-link {{ m.status if m else 'empty' }}" href="/menus/{{ kcal }}/{{ d.isoformat() }}">{{ '✓' if m and m.status == 'approved' else ('черн.' if m else '+') }}</a></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

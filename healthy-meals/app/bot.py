@@ -12,8 +12,11 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
-from . import calc, services
+from datetime import timedelta
+
+from . import billing, calc, catalog, services
 from .config import settings
+from .db import today_local
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -48,7 +51,11 @@ T_THANKS = (
 T_SPECIAL = "Ваш случай рассмотрит специалист: он учтёт все особенности перед рекомендациями."
 T_OPEN = "Ваша заявка №{id} уже принята и на рассмотрении у диетолога. Мы свяжемся с вами."
 T_CANCEL = "Анкета отменена. Чтобы начать заново, напишите /start."
-T_IDLE = "Чтобы оставить заявку, напишите /start."
+T_IDLE = "Чтобы оставить заявку, напишите /start. Ваш абонемент: /subscription. Меню на день: /menu."
+T_APPROVED_WAIT = "Диетолог уже утвердил ваш план. Менеджер оформит абонемент и пришлёт сумму и реквизиты."
+T_NO_SUB = "У вас нет действующего абонемента. Чтобы оставить заявку, напишите /start."
+T_MENU_NOTE = ("Если в меню есть то, что вам нельзя или вы не едите, не употребляйте это блюдо "
+               "и сразу напишите нам: мы заменим.")
 
 SEX_BUTTONS = {"Мужчина": "male", "Женщина": "female"}
 GOAL_BUTTONS = {"Похудеть": "lose", "Поддерживать вес": "maintain", "Набрать вес": "gain"}
@@ -113,6 +120,12 @@ async def start(message: Message, state: FSMContext) -> None:
     if existing:
         await message.answer(T_OPEN.format(id=existing["id"]))
         return
+    if billing.client_subscriptions(message.from_user.id, today_local()):
+        await send_subscription(message)
+        return
+    if billing.approved_request_waiting(message.from_user.id):
+        await message.answer(T_APPROVED_WAIT)
+        return
     await message.answer(T_WELCOME)
     await state.set_state(Form.height)
     await message.answer(T_HEIGHT, reply_markup=ReplyKeyboardRemove())
@@ -122,6 +135,85 @@ async def start(message: Message, state: FSMContext) -> None:
 async def cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(T_CANCEL, reply_markup=ReplyKeyboardRemove())
+
+
+def short_date(iso: str) -> str:
+    return f"{iso[8:]}.{iso[5:7]}"
+
+
+async def send_subscription(message: Message) -> None:
+    subs = billing.client_subscriptions(message.from_user.id, today_local())
+    if not subs:
+        await message.answer(T_NO_SUB)
+        return
+    lines = []
+    for sub in subs:
+        period = f"с {short_date(sub['start_date'])} по {short_date(sub['end_date'])}"
+        head = f"Абонемент №{sub['id']}: {sub['tariff_name']}, {sub['kcal']} ккал в день, {period}."
+        if sub["status"] == "pending_payment":
+            how = settings.payment_instructions or "Менеджер сообщит реквизиты."
+            left = sub["price"] - sub["paid"]
+            lines.append(f"{head}\nЖдёт оплаты: {left} {settings.currency}".rstrip() + f"\n{how}")
+        else:
+            lines.append(f"{head}\nСтатус: активен. Меню на день: /menu")
+    await message.answer("\n\n".join(lines))
+
+
+@router.message(Command("subscription"))
+async def subscription_cmd(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await send_subscription(message)
+
+
+def format_menu(detail: dict, day) -> str:
+    lines = [f"Меню на {day.strftime('%d.%m')} · план {detail['menu']['kcal']} ккал"]
+    for no, meal in detail["meals"].items():
+        lines.append(f"\n{no}. {meal['title']}")
+        for it in meal["items"]:
+            qty = "" if it["portions"] == 1 else f" × {it['portions']:g}"
+            weight = f", {it['portion_g']} г" if it["portion_g"] else ""
+            lines.append(f"• {it['name']}{qty}{weight}")
+            if it["composition"]:
+                lines.append(f"  Состав: {it['composition']}")
+    total = detail["total"]
+    lines.append(f"\nИтого: {total['kcal']:.0f} ккал (белки {total['protein']:.0f}, жиры {total['fat']:.0f}, "
+                 f"углеводы {total['carbs']:.0f} г)")
+    if detail["allergens"]:
+        lines.append("Аллергены в меню: " + ", ".join(detail["allergens"]))
+    return "\n".join(lines)
+
+
+@router.message(Command("menu"))
+async def menu_cmd(message: Message, state: FSMContext) -> None:
+    """Показывает утверждённое диетологом меню на сегодня и завтра по действующему абонементу."""
+    await state.clear()
+    today = today_local()
+    active = [s for s in billing.client_subscriptions(message.from_user.id, today) if s["status"] == "active"]
+    if not active:
+        await message.answer("Меню доступно после оплаты абонемента. Статус абонемента: /subscription")
+        return
+    sub = active[0]
+    if sub["special_case"]:
+        await message.answer("Ваше меню составляет диетолог индивидуально и присылает вам лично. "
+                             "Если вопрос срочный, напишите нам.")
+        return
+    shown = 0
+    for day in (today, today + timedelta(days=1)):
+        iso = day.isoformat()
+        if not sub["start_date"] <= iso <= sub["end_date"]:
+            continue
+        menu = catalog.menu_get(sub["kcal"], iso)
+        if menu is None or menu["status"] != "approved":
+            await message.answer(f"Меню на {day.strftime('%d.%m')} ещё готовится. Мы пришлём его, как только диетолог утвердит.")
+        else:
+            await message.answer(format_menu(catalog.menu_detail(menu["id"]), day))
+        shown += 1
+    if not shown:
+        await message.answer(f"Ваш абонемент начнётся {short_date(sub['start_date'])}. Меню появится ближе к этой дате.")
+        return
+    extra = [t for t in (f"Ваши ограничения: {calc.meaningful(sub['restrictions'])}" if calc.meaningful(sub["restrictions"]) else "",
+                         f"Отметки диетолога: {sub['notes']}" if sub["notes"] else "") if t]
+    await message.answer("\n".join(extra + [T_MENU_NOTE]))
 
 
 # --- Шаги анкеты ---

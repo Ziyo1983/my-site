@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Блюдо' if dish else 'Новое блюдо' }}{% endblock %}
+{% block content %}
+{% set v = form or (dish if dish else {}) %}
+{% set chosen = (form.meals if form else ([] if not dish else dish.meals.strip(',').split(','))) | map('string') | list %}
+<p><a href="/dishes">← К списку блюд</a></p>
+<h1>{{ dish.name if dish else 'Новое блюдо' }}</h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if usage and usage.total %}
+<div class="alert warn">Блюдо стоит в меню: {{ usage.total }} (утверждённых: {{ usage.approved }}). Если изменить состав, калорийность, БЖУ или аллергены, утверждённые меню с этим блюдом вернутся в черновик.</div>
+{% endif %}
+<form class="card" method="post" action="{{ '/dishes/' ~ dish.id if dish else '/dishes/new' }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="name">Название</label>
+  <input id="name" type="text" name="name" value="{{ v.name or '' }}" required maxlength="120">
+  <label for="composition">Состав</label>
+  <textarea id="composition" name="composition">{{ v.composition or '' }}</textarea>
+  <div class="grid-3">
+    <div><label for="kcal">Ккал на порцию</label><input id="kcal" type="number" name="kcal" min="1" max="3000" value="{{ v.kcal or '' }}" required></div>
+    <div><label for="portion_g">Вес порции, г</label><input id="portion_g" type="number" name="portion_g" min="1" max="2000" value="{{ v.portion_g or '' }}"></div>
+    <div></div>
+    <div><label for="protein">Белки, г</label><input id="protein" type="text" inputmode="decimal" name="protein" value="{{ v.protein|num if v.protein is defined and v.protein is not none and v.protein != '' else '' }}"></div>
+    <div><label for="fat">Жиры, г</label><input id="fat" type="text" inputmode="decimal" name="fat" value="{{ v.fat|num if v.fat is defined and v.fat is not none and v.fat != '' else '' }}"></div>
+    <div><label for="carbs">Углеводы, г</label><input id="carbs" type="text" inputmode="decimal" name="carbs" value="{{ v.carbs|num if v.carbs is defined and v.carbs is not none and v.carbs != '' else '' }}"></div>
+  </div>
+  <label for="allergens">Аллергены (через запятую)</label>
+  <input id="allergens" type="text" name="allergens" value="{{ v.allergens or '' }}" placeholder="например: орехи, молоко, глютен">
+  <label>Подходит для приёмов пищи</label>
+  <div class="checks">
+    {% for no, title in MEALS.items() %}
+      <label><input type="checkbox" name="meals" value="{{ no }}" {{ 'checked' if no|string in chosen }}> {{ title }}</label>
+    {% endfor %}
+  </div>
+  <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
+</form>
+{% if dish %}
+<form method="post" action="/dishes/{{ dish.id }}/{{ 'archive' if dish.active else 'restore' }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="{{ 'danger' if dish.active }}">{{ 'Убрать в архив' if dish.active else 'Вернуть из архива' }}</button>
+  <span class="muted">{{ 'Блюдо исчезнет из выбора, но останется в уже составленных меню.' if dish.active }}</span>
+</form>
+{% endif %}
+{% endblock %}

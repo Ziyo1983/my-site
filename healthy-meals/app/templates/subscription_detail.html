@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Абонемент №{{ s.id }}{% endblock %}
+{% block content %}
+{% set st = effective_status(s, today) %}
+<p><a href="/subscriptions">← К абонементам</a></p>
+<h1>Абонемент №{{ s.id }} · {{ s.client_name }} <span class="badge sp-{{ st }}">{{ SUB_STATUSES[st] }}</span></h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if s.special_case %}<div class="alert warn"><strong>Особый случай.</strong> Меню в Telegram автоматически не отправляется: его присылает диетолог лично.</div>{% endif %}
+<div class="card"><dl>
+  <dt>Клиент</dt><dd>{{ s.client_name }}{% if s.telegram_username %} · <a href="https://t.me/{{ s.telegram_username }}" target="_blank" rel="noopener">@{{ s.telegram_username }}</a>{% endif %} · <a href="/requests/{{ s.request_id }}">заявка №{{ s.request_id }}</a></dd>
+  <dt>Тариф</dt><dd>{{ s.tariff_name }} · {{ s.kcal }} ккал · {{ s.days }} дн.</dd>
+  <dt>Период</dt><dd>{{ s.start_date|date_ru }} — {{ s.end_date|date_ru }}</dd>
+  <dt>Цена / оплачено</dt><dd>{{ s.price|money }} / <strong>{{ s.paid|money }}</strong>{% if s.status == 'pending_payment' and s.paid < s.price %} (осталось {{ (s.price - s.paid)|money }}){% endif %}</dd>
+  {% if s.status == 'cancelled' %}<dt>Причина отмены</dt><dd>{{ s.cancel_reason }}</dd>{% endif %}
+</dl></div>
+
+{% if payments %}
+<div class="card"><strong>Оплаты</strong>
+  <div class="table-wrap"><table>
+    <tr><th>Когда</th><th class="num">Сумма</th><th>Способ</th><th>Кто подтвердил</th><th>Заметка</th></tr>
+    {% for p in payments %}<tr><td>{{ p.confirmed_at|local_time }}</td><td class="num">{{ p.amount|money }}</td><td>{{ p.method }}</td><td>{{ p.confirmed_by }}</td><td>{{ p.note or '' }}</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if s.status == 'pending_payment' %}
+<form class="card" method="post" action="/subscriptions/{{ s.id }}/payment">
+  <strong>Подтвердить оплату</strong>
+  <p class="muted" style="margin:4px 0">Нажимайте только после того, как деньги реально поступили.</p>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid-2">
+    <div><label for="amount">Сумма</label><input id="amount" type="number" name="amount" min="1" value="{{ s.price - s.paid }}" required></div>
+    <div><label for="method">Способ</label><select id="method" name="method" style="width:100%">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></div>
+  </div>
+  <label for="note">Заметка (необязательно)</label><input id="note" type="text" name="note" maxlength="300">
+  <div class="actions"><button class="primary" type="submit">Оплата получена</button></div>
+</form>
+{% endif %}
+
+<form class="card" method="post" action="/subscriptions/{{ s.id }}/notes">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="notes" style="margin-top:0">Отметки для меню и кухни</label>
+  <textarea id="notes" name="notes">{{ s.notes or '' }}</textarea>
+  <div class="actions"><button type="submit">Сохранить отметки</button></div>
+</form>
+
+{% if s.status != 'cancelled' %}
+<form class="card" method="post" action="/subscriptions/{{ s.id }}/cancel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="reason" style="margin-top:0">Отменить абонемент</label>
+  <input id="reason" type="text" name="reason" placeholder="Причина (обязательно)" maxlength="300">
+  <div class="actions"><button class="danger" type="submit">Отменить</button></div>
+  {% if s.paid %}<p class="muted">Деньги уже получены: возврат делается вручную, система его не проводит.</p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

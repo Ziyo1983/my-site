@@ -7,6 +7,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from aiogram import Bot
+from aiogram.types import BotCommand
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
@@ -15,6 +16,8 @@ from . import bot as bot_module
 from .config import BASE_DIR, settings
 from .db import init_db
 from .web import router
+from .web_billing import router as billing_router
+from .web_catalog import router as catalog_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -28,6 +31,14 @@ async def lifespan(app: FastAPI):
     token = settings.bot_token
     if token:
         app.state.bot = Bot(token)
+        try:  # меню команд в Telegram; ошибка не мешает запуску
+            await app.state.bot.set_my_commands([
+                BotCommand(command="start", description="Оставить заявку"),
+                BotCommand(command="subscription", description="Мой абонемент"),
+                BotCommand(command="menu", description="Меню на сегодня и завтра"),
+                BotCommand(command="cancel", description="Отменить анкету")])
+        except Exception:  # noqa: BLE001
+            log.exception("Не удалось задать список команд бота")
         dp = bot_module.build_dispatcher()
         polling = asyncio.create_task(dp.start_polling(app.state.bot, handle_signals=False))
         log.info("Telegram-бот запущен")
@@ -49,6 +60,8 @@ def create_app() -> FastAPI:
                        same_site="lax", max_age=60 * 60 * 12)
     app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
     app.include_router(router)
+    app.include_router(catalog_router)
+    app.include_router(billing_router)
     return app
 
 

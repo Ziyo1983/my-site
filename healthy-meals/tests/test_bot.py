@@ -108,3 +108,70 @@ async def test_notifies_dietitian(monkeypatch):
     await fill(chat, health="Да")
     notes = [t for cid, t in chat.session.sent if cid == 999]
     assert notes and "ОСОБЫЙ СЛУЧАЙ" in notes[0]
+
+
+# ----------------------------------------------------------------- этап 2: абонемент и меню
+
+from datetime import timedelta  # noqa: E402
+
+from app.db import today_local  # noqa: E402
+from tests.helpers import active_subscription, approved_request, full_menu, tariff  # noqa: E402
+
+
+@pytest.mark.asyncio
+async def test_menu_without_subscription():
+    chat = Chat_(user_id=1)
+    assert "после оплаты" in await chat.say("/menu")
+    assert "нет действующего абонемента" in await chat.say("/subscription")
+
+
+@pytest.mark.asyncio
+async def test_pending_subscription_shows_payment_info(monkeypatch):
+    monkeypatch.setenv("PAYMENT_INSTRUCTIONS", "Карта 1111")
+    rid = approved_request(telegram_id=1)
+    from app import billing
+    billing.subscription_create(request_id=rid, tariff_id=tariff(), start=today_local().isoformat(),
+                                price="900000", notes="", actor="a")
+    chat = Chat_(user_id=1)
+    reply = await chat.say("/subscription")
+    assert "Ждёт оплаты" in reply and "Карта 1111" in reply
+    assert "после оплаты" in await chat.say("/menu")              # до оплаты меню не выдаётся
+    assert "Абонемент №1" in await chat.say("/start")             # /start не запускает анкету заново
+
+
+@pytest.mark.asyncio
+async def test_approved_request_without_subscription_waits():
+    approved_request(telegram_id=1)
+    chat = Chat_(user_id=1)
+    assert "утвердил ваш план" in await chat.say("/start")
+
+
+@pytest.mark.asyncio
+async def test_menu_for_active_subscription():
+    rid = approved_request(telegram_id=1, restrictions="не ем рыбу")
+    active_subscription(rid)
+    full_menu(1600, today_local())                                # на сегодня утверждено
+    full_menu(1600, today_local() + timedelta(days=1), approve=False)   # на завтра только черновик
+    chat = Chat_(user_id=1)
+    reply = await chat.say("/menu")
+    assert "Меню на" in reply and "Блюдо 3" in reply and "Итого: 1600 ккал" in reply
+    assert "ещё готовится" in reply                               # черновик клиенту не показывается
+    assert "Блюдо 1 " + (today_local() + timedelta(days=1)).isoformat() not in reply
+    assert "не ем рыбу" in reply and "заменим" in reply
+    assert "Активен" not in reply and "активен" in await chat.say("/subscription")
+
+
+@pytest.mark.asyncio
+async def test_special_case_does_not_get_automatic_menu():
+    rid = approved_request(telegram_id=1, health_flag=True)
+    active_subscription(rid)
+    full_menu(1600, today_local())
+    reply = await Chat_(user_id=1).say("/menu")
+    assert "индивидуально" in reply and "Блюдо" not in reply
+
+
+@pytest.mark.asyncio
+async def test_menu_before_start_date():
+    rid = approved_request(telegram_id=1)
+    active_subscription(rid, start=today_local() + timedelta(days=10))
+    assert "начнётся" in await Chat_(user_id=1).say("/menu")

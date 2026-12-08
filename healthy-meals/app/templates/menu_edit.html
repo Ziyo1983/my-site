@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Меню {{ kcal }} ккал · {{ day|date_ru }}{% endblock %}
+{% block content %}
+<p><a href="/menus?start={{ day }}">← К таблице меню</a></p>
+<h1>План {{ kcal }} ккал · {{ day|date_ru }}
+  {% if detail %}<span class="badge sp-{{ detail.menu.status }}">{{ 'Утверждено' if detail.menu.status == 'approved' else 'Черновик' }}</span>{% endif %}</h1>
+
+{% if not detail %}
+  <div class="card">
+    <p>На эту дату для плана {{ kcal }} ккал меню ещё нет.</p>
+    <form method="post" action="/menus/{{ kcal }}/{{ day }}/create">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="primary" type="submit">Создать меню</button>
+    </form>
+  </div>
+{% else %}
+{% set draft = detail.menu.status == 'draft' %}
+<div class="card">
+  {% for no, m in detail.meals.items() %}
+  <div class="meal">
+    <h3><span>{{ no }}. {{ m.title }}</span><span class="muted">{{ m.kcal|round|int }} ккал</span></h3>
+    {% for it in m['items'] %}
+      <div class="item">
+        <span>{{ it['name'] }} × {{ it['portions']|num }}
+          <span class="muted">· {{ (it['kcal'] * it['portions'])|round|int }} ккал{% if it['allergens'] %} · аллергены: {{ it['allergens'] }}{% endif %}</span></span>
+        {% if draft %}
+        <form method="post" action="/menus/{{ detail.menu.id }}/remove">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="item_id" value="{{ it['item_id'] }}">
+          <button class="link" type="submit" aria-label="Убрать блюдо">убрать</button>
+        </form>
+        {% endif %}
+      </div>
+    {% else %}<div class="muted">Блюд нет</div>{% endfor %}
+    {% if draft %}
+      {% if options[no] %}
+      <form class="inline" method="post" action="/menus/{{ detail.menu.id }}/add" style="margin-top:6px">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="meal_no" value="{{ no }}">
+        <select name="dish_id" aria-label="Блюдо для приёма {{ no }}">
+          {% for d in options[no] %}<option value="{{ d.id }}">{{ d.name }} ({{ d.kcal }} ккал)</option>{% endfor %}
+        </select>
+        <select name="portions" aria-label="Порции" style="flex:0 0 auto">
+          {% for p in portions %}<option value="{{ p }}" {{ 'selected' if p == 1 }}>{{ p|num }} порц.</option>{% endfor %}
+        </select>
+        <button type="submit">Добавить</button>
+      </form>
+      {% else %}<div class="muted">Нет блюд для этого приёма. Добавьте их в разделе «Блюда».</div>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  <div class="totals">
+    <strong>Итого: {{ detail.total.kcal|round|int }} ккал</strong> (план {{ kcal }})
+    · Б {{ detail.total.protein|round|int }} · Ж {{ detail.total.fat|round|int }} · У {{ detail.total.carbs|round|int }} г
+    {% if deviation is not none and (deviation > limit or deviation < -limit) %}
+      <div class="alert warn" style="margin:8px 0 0">Калорийность отличается от плана на {{ deviation|round|int }}%. Проверьте набор блюд.</div>
+    {% endif %}
+    <div class="muted" style="margin-top:4px">Аллергены в меню: {{ detail.allergens|join(', ') if detail.allergens else 'не указаны' }}</div>
+  </div>
+  <div class="actions">
+    {% if draft %}
+      <form method="post" action="/menus/{{ detail.menu.id }}/approve" style="margin:0">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary" type="submit">Утвердить меню</button>
+        {% if deviation is not none and (deviation > limit or deviation < -limit) %}
+          <label class="check"><input type="checkbox" name="confirm_deviation" value="1"> Калорийность отличается от плана, так и задумано</label>
+        {% endif %}
+      </form>
+    {% else %}
+      <span class="muted" style="align-self:center">Утвердил: {{ detail.menu.approved_by }}, {{ detail.menu.approved_at|local_time }}</span>
+      <form method="post" action="/menus/{{ detail.menu.id }}/draft" style="margin:0">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Вернуть в черновик, чтобы изменить</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+<form class="card inline" method="post" action="/menus/{{ detail.menu.id }}/copy">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <strong style="flex-basis:100%">Скопировать это меню как черновик</strong>
+  <label style="margin:0">с даты <input type="date" name="start" value="{{ copy_start }}" style="width:auto"></label>
+  <label style="margin:0">на <input type="number" name="days" value="1" min="1" max="31"> дн.</label>
+  <button type="submit">Скопировать</button>
+  <span class="muted" style="flex-basis:100%">Даты, на которые меню уже есть, пропускаются. Копии нужно проверить и утвердить.</span>
+</form>
+{% endif %}
+{% endblock %}

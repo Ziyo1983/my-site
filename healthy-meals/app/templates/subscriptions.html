@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Абонементы{% endblock %}
+{% block content %}
+<h1>Абонементы</h1>
+{% if waiting and not active %}
+<div class="card">
+  <strong>Ждут оформления абонемента ({{ waiting|length }})</strong>
+  <p class="muted" style="margin:4px 0 8px">Диетолог утвердил план, абонемента ещё нет.</p>
+  {% for r in waiting %}
+    <div class="item"><span>№{{ r.id }} · {{ r.client_name }} · {{ r.approved_kcal }} ккал</span>
+      <a class="button primary" href="/subscriptions/new?request_id={{ r.id }}">Оформить</a></div>
+  {% endfor %}
+</div>
+{% endif %}
+<nav class="tabs">
+  <a href="/subscriptions" class="{{ 'on' if not active }}">Все</a>
+  {% for key, label in SUB_STATUSES.items() %}<a href="/subscriptions?status={{ key }}" class="{{ 'on' if active == key }}">{{ label }} · {{ counts[key] }}</a>{% endfor %}
+</nav>
+{% for s in rows %}
+  {% set st = effective_status(s, today) %}
+  <a class="row-link" href="/subscriptions/{{ s.id }}"><div class="card">
+    <div class="row-top"><strong>№{{ s.id }} · {{ s.client_name }}</strong><span class="badge sp-{{ st }}">{{ SUB_STATUSES[st] }}</span></div>
+    <div>{{ s.tariff_name }} · {{ s.kcal }} ккал · {{ s.start_date|date_ru }} — {{ s.end_date|date_ru }}</div>
+    <div class="muted">Цена {{ s.price|money }} · оплачено {{ s.paid|money }}</div>
+  </div></a>
+{% else %}<div class="empty">Абонементов пока нет.</div>{% endfor %}
+{% endblock %}
