@@ -138,7 +138,7 @@
     const canReverse = own && j.kind === 'work' && !j.reversed;
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
-      ${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}`);
+      ${own ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
   };
   actions['reverse-ask'] = (el) => {
@@ -147,6 +147,19 @@
       <form data-form="reverse" class="stack"><input type="hidden" name="id" value="${el.dataset.id}"><p class="hint">${esc(t('job.reverse_hint'))}</p>
       <div class="group">${frow(t('f.reason'), `<input name="reason" required minlength="3" maxlength="300" data-autofocus placeholder="${esc(t('f.reason_ph'))}">`)}</div>
       <button class="btn danger big" type="submit">${esc(t('job.reverse_do'))}</button></form>`);
+  };
+  actions['delete-ask'] = (el) => {
+    T.closeSheet();
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('job.delete'))}</h2><button class="btn plain" data-act="sheet-close">${esc(t('cancel'))}</button></div>
+      <form data-form="delete" class="stack"><input type="hidden" name="id" value="${el.dataset.id}"><p class="hint warn">${esc(t('job.delete_hint'))}</p>
+      <div class="group">${frow(t('f.reason'), `<input name="reason" required minlength="3" maxlength="300" data-autofocus placeholder="${esc(t('f.reason_ph'))}">`)}</div>
+      <button class="btn danger big" type="submit">${esc(t('job.delete_do'))}</button></form>`);
+  };
+  forms.delete = async (f) => {
+    const d = fd(f);
+    await busy($('button[type=submit]', f), async () => {
+      try { await api('POST', `/jobs/${d.id}/delete`, { reason: d.reason }); await C.loadMeta(); S.jobs.delete(Number(d.id)); T.closeSheet(); T.toast(t('job.deleted_ok')); C.route(); } catch (e) { fail(e); }
+    });
   };
   forms.reverse = async (f) => {
     const d = fd(f);
@@ -311,7 +324,7 @@
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
           <div class="group kvs">${resultRows(r.job)}</div>${totals}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
-          ${own ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button></div>` : ''}`);
+          ${own ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
     });
   };

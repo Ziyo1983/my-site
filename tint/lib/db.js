@@ -186,4 +186,7 @@ const getSetting = (db, key) => db.prepare('SELECT value FROM settings WHERE key
 const setSetting = (db, key, value) =>
   db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
 
-module.exports = { openDb, tx, getSetting, setSetting };
+// Ishni o'chirish (faqat egasi, tranzaksiya ichida) shu triggerni vaqtincha olib tashlaydi va darhol qaytaradi
+const JOBS_NO_DELETE = "CREATE TRIGGER jobs_no_delete BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;";
+
+module.exports = { openDb, tx, getSetting, setSetting, JOBS_NO_DELETE };

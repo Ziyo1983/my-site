@@ -262,7 +262,7 @@
     const fmt = (v) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
     const html = r.items.map((i) => {
       const det = Object.entries(i.details).filter(([k]) => k !== 'username').map(([k, v]) => `${k}: ${fmt(v)}`).join(' · ');
-      const bad = i.action === 'login_failed' || i.action === 'job_reverse';
+      const bad = i.action === 'login_failed' || i.action === 'job_reverse' || i.action === 'job_delete';
       return `<div class="row static"><div class="row-main"><b class="${bad ? 'neg' : ''}">${esc(t('a.' + i.action))}${i.entity_id ? ` #${i.entity_id}` : ''}</b><div class="row-sub">${esc(i.username || '—')} · ${esc(T.dateTime(i.ts))}${i.ip ? ' · ' + esc(i.ip) : ''}</div>${det ? `<div class="row-det">${esc(det.slice(0, 220))}</div>` : ''}</div></div>`;
     }).join('') + (r.has_more ? `<button class="btn tint more" data-act="more-audit">${esc(t('load_more'))}</button>` : '');
     if (reset) box.innerHTML = html || `<div class="empty small">${esc(t('empty.data'))}</div>`; else box.insertAdjacentHTML('beforeend', html);

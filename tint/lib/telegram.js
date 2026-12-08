@@ -69,9 +69,9 @@ const WIN = {
   en: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' },
 };
 const MSG = {
-  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за' },
-  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr' },
-  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for' },
+  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', deleted: 'Работа удалена', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за' },
+  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', deleted: "Ish o'chirildi", reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr' },
+  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', deleted: 'Job deleted', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for' },
 };
 const money = (n, L) => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}`;
 const ownerLang = (db) => db.prepare("SELECT lang FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1").get()?.lang || 'ru';
@@ -103,6 +103,16 @@ function enqueueJob(db, jobId, event) {
   const c = config(db);
   if (ready(c) && c.notifyJobs) { enqueue(db, 'job', { job_id: jobId, event }); return true; }
   return false;
+}
+
+// Ish o'chirilganda egasiga qisqa xabar (ish nusxalari yoqilgan bo'lsa)
+function enqueueDeleted(db, j) {
+  const c = config(db);
+  if (!(ready(c) && c.notifyJobs)) return false;
+  const L = MSG[ownerLang(db)] || MSG.ru;
+  const text = [`🗑 ${L.deleted} #${j.id}`, `${j.car}${j.plate ? ' · ' + j.plate : ''}`, `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.revenue}: ${money(j.revenue, L)}`, `${L.reason}: ${j.reason}`].join('\n');
+  enqueue(db, 'text', { text: text.slice(0, 4000) });
+  return true;
 }
 
 const sendText = (c, text) => tgCall(c.token, 'sendMessage', { chat_id: c.chat, text, disable_web_page_preview: true });
@@ -179,4 +189,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG };
+module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG };

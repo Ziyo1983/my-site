@@ -5,7 +5,7 @@
 const crypto = require('node:crypto');
 const F = require('./finance');
 const A = require('./auth');
-const { tx, getSetting, setSetting } = require('./db');
+const { tx, getSetting, setSetting, JOBS_NO_DELETE } = require('./db');
 const { buildXlsx } = require('./xlsx');
 const TG = require('./telegram');
 
@@ -113,6 +113,8 @@ function jobMaster(j) {
 }
 const jobDto = (ctx, j) => (ctx.user.role === 'owner' ? jobOwner(j) : jobMaster(j));
 
+// Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
+const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
 const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by
   FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id`;
 
@@ -376,9 +378,9 @@ route('POST', '/api/jobs', (ctx) => {
     const fresh = db.prepare('SELECT stock_mm FROM films WHERE id=?').get(p.film.id);
     if (fresh.stock_mm < p.filmMm) throw new HttpError(409, 'insufficient_stock', { available_m: m(fresh.stock_mm) });
     db.prepare('UPDATE films SET stock_mm = stock_mm - ? WHERE id=?').run(p.filmMm, p.film.id);
-    const id = Number(db.prepare(`INSERT INTO jobs(kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at)
-      VALUES('work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
+    const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at)
+      VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
     TG.enqueueJob(db, id, 'create');
     audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
     return { id, p };
@@ -393,6 +395,30 @@ route('POST', '/api/jobs', (ctx) => {
   return res;
 });
 
+// Ishni butunlay o'chirish (faqat egasi). Yozuv (bekor qilingan bo'lsa — uning juftligi ham) ro'yxatdan, hisobotlardan va Excel'dan yo'qoladi,
+// plyonka omborga qaytadi; jurnalda esa bitta "ish o'chirildi" yozuvi qoladi. Baza himoyasi faqat shu tranzaksiya ichida vaqtincha ochiladi.
+route('POST', '/api/jobs/:id/delete', { owner: true }, (ctx) => {
+  const reason = text(ctx.body.reason, 'reason', { min: 3, max: 300 });
+  const { db } = ctx;
+  const info = tx(db, () => {
+    const j = db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(Number(ctx.params.id));
+    if (!j) throw new HttpError(404, 'not_found');
+    const work = j.kind === 'work' ? j : db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(j.reversal_of);
+    const rev = db.prepare('SELECT id FROM jobs WHERE reversal_of=?').get(work.id);
+    const ids = rev ? [rev.id, work.id] : [work.id]; // avval bekor yozuvi, keyin asl (reversal_of bog'lanishi)
+    if (!rev) db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(work.film_mm, work.film_id); // bekor qilingan ishda plyonka allaqachon qaytgan
+    for (const id of ids) db.prepare("DELETE FROM telegram_outbox WHERE status='pending' AND kind='job' AND json_extract(payload,'$.job_id')=?").run(id);
+    setSetting(db, 'job_id_floor', nextJobId(db) - 1); // eng katta ishlatilgan raqamni saqlab qo'yamiz
+    db.exec('DROP TRIGGER jobs_no_delete');
+    try { for (const id of ids) db.prepare('DELETE FROM jobs WHERE id=?').run(id); } finally { db.exec(JOBS_NO_DELETE); }
+    audit(ctx, 'job_delete', 'job', work.id, { car: work.car, plate: work.plate, master: work.master_name, work_date: work.work_date, film_m: m(work.film_mm), revenue: work.revenue, net_profit: work.net_profit, was_reversed: !!rev, reason });
+    TG.enqueueDeleted(db, { id: work.id, car: work.car, plate: work.plate, master_name: work.master_name, work_date: work.work_date, revenue: work.revenue, reason });
+    return { ids };
+  });
+  ctx.kick?.();
+  return { deleted: info.ids };
+});
+
 route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
   const reason = text(ctx.body.reason, 'reason', { min: 3, max: 300 });
   const { db } = ctx;
@@ -402,9 +428,9 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
     if (j.kind !== 'work') throw new HttpError(400, 'invalid_field', { field: 'id' });
     if (db.prepare('SELECT 1 FROM jobs WHERE reversal_of=?').get(j.id)) throw new HttpError(409, 'already_reversed');
     const n = F.negateJob(j);
-    const rid = Number(db.prepare(`INSERT INTO jobs(kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
-      VALUES('reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now()).lastInsertRowid);
+    const rid = Number(db.prepare(`INSERT INTO jobs(id,kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
+      VALUES(?,'reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now()).lastInsertRowid);
     db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(j.film_mm, j.film_id); // plyonka omborga qaytadi
     TG.enqueueJob(db, rid, 'reverse');
     audit(ctx, 'job_reverse', 'job', j.id, { reversal_id: rid, reason, revenue: j.revenue, net_profit: j.net_profit });
