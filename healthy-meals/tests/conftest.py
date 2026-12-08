@@ -20,4 +20,5 @@ def temp_env(tmp_path, monkeypatch):
     from app.db import init_db
     web._failed.clear()                 # счётчик неудачных входов не должен переходить между тестами
     bot.router._parent_router = None    # роутер бота можно подключить к диспетчеру только один раз
+    bot._recent.clear()                 # ограничения частоты вопросов в боте не должны переходить между тестами
     init_db()

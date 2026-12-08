@@ -163,6 +163,31 @@ CREATE TABLE IF NOT EXISTS renewals (
     handled_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS faq (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL,                       -- как звучит вопрос («Как оплатить?»)
+    keywords TEXT,                                -- слова через запятую для поиска без ИИ
+    answer TEXT NOT NULL,                         -- готовый ответ, написанный сотрудником
+    active INTEGER NOT NULL DEFAULT 1,
+    updated_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS client_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    telegram_id INTEGER NOT NULL,
+    client_name TEXT,
+    username TEXT,
+    text TEXT NOT NULL,
+    kind TEXT NOT NULL,                           -- medical (вопрос о здоровье) / other
+    status TEXT NOT NULL DEFAULT 'new',           -- new / done
+    created_at TEXT NOT NULL,
+    handled_by TEXT,
+    handled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_client_questions_status ON client_questions(status);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

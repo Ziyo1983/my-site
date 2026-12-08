@@ -13,13 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import bot as bot_module
-from . import reminders
+from . import faq, reminders
 from .config import BASE_DIR, settings
 from .db import init_db
 from .web import router
 from .web_billing import router as billing_router
 from .web_catalog import router as catalog_router
 from .web_delivery import router as delivery_router
+from .web_faq import router as faq_router
 from .web_report import router as report_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    faq.ensure_defaults()
     app.state.bot = None
     polling: asyncio.Task | None = None
     reminder_task: asyncio.Task | None = None
@@ -70,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(billing_router)
     app.include_router(delivery_router)
+    app.include_router(faq_router)
     app.include_router(report_router)
     return app
 

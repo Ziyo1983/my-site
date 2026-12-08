@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Вопросы{% endblock %}
+{% block content %}
+<h1>Вопросы клиентов</h1>
+{% if questions %}
+<div class="table-wrap"><table>
+  <tr><th>Клиент</th><th>Вопрос</th></tr>
+  {% for q in questions %}
+  <tr>
+    <td>{{ q.client_name }}<br><span class="muted">{{ ('@' ~ q.username) if q.username else ('id ' ~ q.telegram_id) }}<br>{{ q.created_at|local_time }}</span></td>
+    <td>{% if q.kind == 'medical' %}<span class="badge sp-draft">здоровье</span> {% endif %}{{ q.text }}
+      <form method="post" action="/questions/{{ q.id }}/done" style="margin:8px 0 0">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Обработано</button></form></td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p class="muted">Ответьте клиенту в Telegram сами, затем нажмите «Обработано». Вопросы о здоровье бот не отвечает: они ждут диетолога.</p>
+{% else %}
+<div class="card empty">Новых вопросов нет.</div>
+{% endif %}
+
+<div class="page-head" style="margin-top:28px"><h2>Готовые ответы бота</h2><a class="button primary" href="/faq/new">+ Добавить ответ</a></div>
+<p class="muted">Бот отвечает на вопросы клиентов только этими текстами.
+  {% if ai_ready %}Подходящий ответ выбирает ИИ, сам он ничего не пишет.{% else %}ИИ не подключён: бот ищет ответ по ключевым словам.{% endif %}
+  Если подходящего ответа нет, вопрос попадёт в список выше. Вопросы о здоровье, аллергии и болезнях готового ответа не получают никогда.</p>
+{% if entries %}
+<div class="table-wrap"><table>
+  <tr><th>Вопрос</th><th>Ответ</th></tr>
+  {% for e in entries %}
+  <tr class="{{ 'archived' if not e.active }}">
+    <td><a href="/faq/{{ e.id }}">{{ e.question }}</a>{% if not e.active %} <span class="badge">выключен</span>{% endif %}</td>
+    <td style="white-space:pre-line">{{ e.answer[:160] }}{{ '…' if e.answer|length > 160 }}
+      <div class="muted" style="margin-top:4px">Слова: {{ e.keywords or '—' }}</div>
+      <form method="post" action="/faq/{{ e.id }}/{{ 'disable' if e.active else 'enable' }}" style="margin:8px 0 0">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">{{ 'Выключить' if e.active else 'Включить' }}</button></form></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<div class="card empty">Ответов пока нет.</div>
+{% endif %}
+{% endblock %}

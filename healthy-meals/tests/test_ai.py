@@ -46,7 +46,7 @@ class FakeClient:
 
 
 def use(monkeypatch, client):
-    monkeypatch.setattr(ai, "_client_factory", lambda: client)
+    monkeypatch.setattr(ai, "_client_factory", lambda **kw: client)
     return client
 
 

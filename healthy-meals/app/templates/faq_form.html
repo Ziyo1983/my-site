@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Ответ' if entry else 'Новый ответ' }}{% endblock %}
+{% block content %}
+{% set v = form or (entry if entry else {}) %}
+<p><a href="/faq">← К вопросам</a></p>
+<h1>{{ 'Ответ бота' if entry else 'Новый ответ бота' }}</h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form class="card" method="post" action="{{ '/faq/' ~ entry.id if entry else '/faq/new' }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="question">Вопрос клиента</label>
+  <input id="question" type="text" name="question" value="{{ v.question or '' }}" required maxlength="200" placeholder="например: Можно ли заморозить абонемент?">
+  <label for="keywords">Ключевые слова (через запятую)</label>
+  <input id="keywords" type="text" name="keywords" value="{{ v.keywords or '' }}" maxlength="300" placeholder="например: заморозить, пауза, перерыв">
+  <p class="muted" style="margin:4px 0 0">Нужны, когда ИИ отключён. Лучше писать корни слов: «заморо», «пауз».</p>
+  <label for="answer">Ответ клиенту</label>
+  <textarea id="answer" name="answer" rows="6" required maxlength="3000">{{ v.answer or '' }}</textarea>
+  <p class="muted" style="margin:4px 0 0">Бот отправит этот текст как есть. Пишите только то, что точно верно. Не давайте здесь советов о здоровье.</p>
+  <div class="actions"><button class="primary" type="submit">Сохранить</button></div>
+</form>
+{% endblock %}

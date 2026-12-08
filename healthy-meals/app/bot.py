@@ -4,6 +4,7 @@
 Рекомендации появляются только после проверки диетологом.
 """
 import logging
+import time
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
@@ -14,7 +15,7 @@ from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKey
 
 from datetime import timedelta
 
-from . import billing, calc, catalog, delivery, services
+from . import billing, calc, catalog, delivery, faq, services
 from .config import settings
 from .db import today_local
 
@@ -52,6 +53,14 @@ T_SPECIAL = "Ваш случай рассмотрит специалист: он
 T_OPEN = "Ваша заявка №{id} уже принята и на рассмотрении у диетолога. Мы свяжемся с вами."
 T_CANCEL = "Анкета отменена. Чтобы начать заново, напишите /start."
 T_IDLE = "Чтобы оставить заявку, напишите /start. Абонемент: /subscription. Меню на день: /menu. Где мой заказ: /order. Продлить: /renew."
+T_MEDICAL = ("Это вопрос для диетолога: я не даю советов о здоровье и питании в особых случаях. "
+             "Я передал вопрос, диетолог свяжется с вами.")
+T_HANDOFF = "Не нашёл готового ответа. Я передал вопрос менеджеру, он свяжется с вами."
+T_FAQ_FOOT = "\n\nЕсли ответ не подошёл, напишите «менеджер»."
+T_TOO_MANY = "Вы пишете слишком часто. Подождите немного или воспользуйтесь командами: /menu, /order, /subscription."
+SMALL_TALK = {"привет", "здравствуйте", "салом", "салом алейкум", "ассалому алайкум", "добрый день", "добрый вечер",
+              "спасибо", "рахмат", "ок", "окей", "хорошо", "понятно", "ясно", "да", "нет", "👍"}
+HUMAN_WORDS = ("менеджер", "оператор", "человек", "живой", "позовите")
 T_APPROVED_WAIT = "Диетолог уже утвердил ваш план. Менеджер оформит абонемент и пришлёт сумму и реквизиты."
 T_NO_SUB = "У вас нет действующего абонемента. Чтобы оставить заявку, напишите /start."
 T_MENU_NOTE = ("Если в меню есть то, что вам нельзя или вы не едите, не употребляйте это блюдо "
@@ -386,9 +395,63 @@ async def confirm_other(message: Message) -> None:
     await message.answer(T_USE_BUTTONS, reply_markup=keyboard(SUBMIT, RESTART))
 
 
+_recent: dict[tuple[str, int], list[float]] = {}
+
+
+def _allowed(kind: str, user_id: int, limit: int, window: float = 3600.0) -> bool:
+    """Не больше `limit` обращений в окне: защита от спама и лишних расходов на ИИ."""
+    now = time.monotonic()
+    stamps = [t for t in _recent.get((kind, user_id), []) if now - t < window]
+    if len(stamps) >= limit:
+        _recent[(kind, user_id)] = stamps
+        return False
+    stamps.append(now)
+    _recent[(kind, user_id)] = stamps
+    return True
+
+
+async def hand_off(message: Message, bot: Bot, kind: str) -> None:
+    """Сохраняет вопрос в панели и (если заданы чаты) сообщает сотрудникам. Вопрос не теряется при сбое Telegram."""
+    user = message.from_user
+    name = user.full_name or "Клиент"
+    faq.question_add(user.id, name, user.username, message.text or "", kind)
+    medical = kind == "medical"
+    chat_id = (settings.dietitian_chat_id or settings.admin_chat_id) if medical else \
+        (settings.admin_chat_id or settings.dietitian_chat_id)
+    if chat_id and _allowed("notify", user.id, 5):
+        who = f"{name}" + (f" (@{user.username})" if user.username else f" (id {user.id})")
+        head = "⚠️ Вопрос о здоровье" if medical else "Вопрос клиента"
+        try:
+            await bot.send_message(chat_id, f"{head} от {who}:\n{(message.text or '')[:500]}\n"
+                                            "Он также виден в панели, раздел «Вопросы».")
+        except Exception:  # noqa: BLE001 — уведомление не критично, вопрос уже сохранён
+            log.exception("Не удалось отправить вопрос сотрудникам")
+
+
 @router.message(F.text)
-async def idle(message: Message) -> None:
-    await message.answer(T_IDLE)
+async def idle(message: Message, bot: Bot) -> None:
+    """Любое сообщение вне анкеты: готовый ответ из списка FAQ либо передача сотруднику. Бот сам ничего не советует."""
+    text = (message.text or "").strip()
+    low = text.lower().strip(" .!?")
+    if low in SMALL_TALK or len(low) < 4:
+        await message.answer(T_IDLE)
+        return
+    if not _allowed("question", message.from_user.id, 8):
+        await message.answer(T_TOO_MANY)
+        return
+    if any(word in low for word in HUMAN_WORDS) and not faq.is_medical(low):
+        await hand_off(message, bot, "other")
+        await message.answer(T_HANDOFF)
+        return
+    entry, reason = await faq.find_answer(text)
+    if reason == "answer":
+        await message.answer(entry["answer"] + T_FAQ_FOOT)
+    elif reason == "medical":
+        await hand_off(message, bot, "medical")
+        await message.answer(T_MEDICAL)
+    else:
+        await hand_off(message, bot, "other")
+        await message.answer(T_HANDOFF)
 
 
 async def notify_dietitian(bot: Bot, req) -> None:
