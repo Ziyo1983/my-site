@@ -280,6 +280,9 @@
     }),
   });
 
+  // Hisob-kitob summa kiritilgan valyutada ko'rsatiladi (so'm yozilsa — so'mda, $ yozilsa — dollarda), yuqoridagi umumiy tugmadan qat'i nazar
+  const fieldCur = (f) => (f.querySelector('.cur-wrap')?.dataset.cur === 'usd' ? 'usd' : 'uzs');
+  function inCur(cur, fn) { const prev = T.cur; T.cur = cur; try { return fn(); } finally { T.cur = prev; } }
   // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
   function resultRows(p) {
     let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue)));
@@ -292,12 +295,12 @@
   let pvTimer, pvSeq = 0;
   async function runPreview(form) {
     const box = $('#preview'); if (!box) return;
-    const d = fd(form); const p = jobPayload(d);
+    const d = fd(form); const p = jobPayload(d); const cur = fieldCur(form);
     if (!(p.film_m > 0) || Number.isNaN(p.revenue)) { box.innerHTML = `<p class="muted">${esc(t('add.preview_empty'))}</p>`; return; }
     const my = ++pvSeq;
     try {
       const r = await api('POST', '/jobs/preview', { ...p, windows: [] }); if (my !== pvSeq) return; // oynalar hisobga ta'sir qilmaydi
-      box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${resultRows(r.preview)}${r.preview.enough_stock ? '' : `<p class="form-err">${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
+      box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${inCur(cur, () => resultRows(r.preview))}${r.preview.enough_stock ? '' : `<p class="form-err">${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
     } catch (e) { if (my === pvSeq) box.innerHTML = `<p class="muted">${esc(C.errMsg(e))}</p>`; }
   }
   document.addEventListener('input', (e) => {
@@ -383,7 +386,7 @@
   });
 
   forms.job = async (f) => {
-    const d = fd(f); const p = jobPayload(d);
+    const d = fd(f); const p = jobPayload(d); const cur = fieldCur(f);
     if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
     if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
     for (const z of ZONES) {
@@ -396,9 +399,9 @@
         C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id); if (BODIES[d.body]) C.store.set('lastBody', d.body);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isOwner();
-        const totals = own ? '' : `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`;
+        const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
-          <div class="group kvs">${resultRows(r.job)}</div>${totals}
+          <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
           ${own ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
