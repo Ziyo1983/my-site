@@ -176,7 +176,7 @@
   });
   // Havola oynasi: nusxalash / yuborish
   const linkSheet = (name, token) => {
-    const url = `${location.origin}/#/join/${token}`;
+    const url = `${location.origin}/?join=${token}`;
     T.sheet(sheetHead(t('master.invite_title'), 'close') + `<div class="stack"><p class="hint"><b>${esc(name)}</b>. ${esc(t('master.invite_text'))}</p>
       <div class="group"><label class="frow"><span>URL</span><input id="invite-url" readonly value="${esc(url)}"></label></div>
       <button class="btn primary big" data-act="invite-copy">${esc(t('master.copy'))}</button>
@@ -273,7 +273,8 @@
   });
   actions['join-password'] = () => { joinStop(); C.store.set(POLL_KEY, ''); history.replaceState(null, '', location.pathname); C.showLogin(); };
   actions['join-cancel'] = actions['join-password'];
-  const joinToken = () => (/^#\/join\/([\w-]{10,100})$/.exec(location.hash) || [])[1];
+  // Havola ikki ko'rinishda: ?join=KOD (messenjerlar # dan keyingini ba'zan kesib tashlaydi) yoki #/join/KOD
+  const joinToken = () => (/[?&]join=([\w-]{10,100})/.exec(location.search) || /^#\/join\/([\w-]{10,100})/.exec(location.hash) || [])[1];
   T.joinBoot = async () => {
     const tk = joinToken(); if (tk) { await joinStart(tk); return true; }
     const poll = C.store.get(POLL_KEY); if (poll) { joinWait(poll); return true; }
