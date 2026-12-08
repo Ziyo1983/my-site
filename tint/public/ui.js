@@ -52,8 +52,15 @@ window.TINT = window.TINT || {};
   T.curFieldSwitch = (wrap, to) => {
     const from = wrap.dataset.cur; if (from === to) return;
     const som = wrap.querySelector('[data-cur-in=uzs]'), usd = wrap.querySelector('[data-cur-in=usd]'), hid = wrap.querySelector('input[type=hidden]');
-    if (to === 'usd') { const v = T.parseMoney(som.value); usd.value = Number.isNaN(v) ? '' : String(Math.round((v / T.rate) * 100) / 100); }
-    else { const v = T.parseDec(usd.value); som.value = Number.isNaN(v) ? '' : T.fmtInput(Math.round(v * T.rate)); }
+    // Aylanma yo'lda qiymat siljimasin: 1 500 000 → 123,97 $ → qaytganda yana 1 500 000 (1 500 037 emas).
+    // Agar manba maydon oxirgi o'tishdan beri o'zgarmagan bo'lsa — ikkinchi maydon tegilmaydi.
+    const pair = wrap._pair; const fromEl = from === 'usd' ? usd : som;
+    const untouched = pair && pair[from] === fromEl.value;
+    if (!untouched) {
+      if (to === 'usd') { const v = T.parseMoney(som.value); usd.value = Number.isNaN(v) ? '' : String(Math.round((v / T.rate) * 100) / 100); }
+      else { const v = T.parseDec(usd.value); som.value = Number.isNaN(v) ? '' : T.fmtInput(Math.round(v * T.rate)); }
+    }
+    wrap._pair = { uzs: som.value, usd: usd.value };
     wrap.dataset.cur = to; hid.value = to;
     som.hidden = to === 'usd'; usd.hidden = to !== 'usd';
     const req = som.dataset.req === '1'; som.required = req && to !== 'usd'; usd.required = req && to === 'usd';
