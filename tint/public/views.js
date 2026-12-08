@@ -235,22 +235,28 @@
           <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
           ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA">`)}
         </div>
-        <section class="card windows"><h3>${esc(t('win.title'))}</h3><p class="hint">${esc(t('win.hint'))}</p>
-          <label class="win-body"><span>${esc(t('body.title'))}</span><select name="body">${BODY_KEYS.map((k) => `<option value="${k}"${k === defBody ? ' selected' : ''}>${esc(t('body.' + k))}</option>`).join('')}</select></label>
-          <div class="chip-row">${[['zone.set_front', 'windshield,front_sides'], ['zone.set_rear', 'rear_sides,rear_window'], ['zone.set_all', 'windshield,front_sides,rear_sides,rear_window'], ['zone.clear', '']].map(([k, z]) => `<button type="button" class="chip-btn" data-zones="${z}">${esc(t(k))}</button>`).join('')}</div>
-          <div class="win-tiles">${ZONES.map((z) => `<label class="win-tile" data-zone="${z.id}"><input type="checkbox" class="check" name="zone_${z.id}"><span class="win-name">${esc(t('zone.' + z.id))}</span><small class="zarea"></small></label>`).join('')}</div>
-          <div class="win-total" id="win-total" hidden></div>
-          <button type="button" class="btn plain win-edit-btn" data-act="win-edit" hidden>${esc(t('win.edit'))}</button>
-          <div class="win-edit" id="win-edit" hidden>
-            ${ZONES.map((z) => `<div class="win-erow" data-zone="${z.id}" hidden><span>${esc(t('zone.' + z.id))}</span><input name="zone_${z.id}_size" inputmode="text" autocapitalize="off" autocomplete="off" value="${BODIES[defBody][z.id] ? fmtSize(BODIES[defBody][z.id]) : ''}" placeholder="${esc(t('win.size_ph'))}" aria-label="${esc(t('win.size'))}"><input name="zone_${z.id}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div>`).join('')}
-          </div>
-        </section>
         <div class="group">
           ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
           ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
-          ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`, t('add.film_hint'))}
         </div>
+        <div class="group">
+          ${frow(t('f.size'), `<input name="size_expr" inputmode="text" autocapitalize="off" autocomplete="off" placeholder="1,5х2">`)}
+          ${frow(t('f.film_m'), `<input name="film_m" inputmode="decimal" required placeholder="0.00">`)}
+        </div>
+        <p class="hint in0" id="size-info" aria-live="polite"></p>
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
+        <details class="more"><summary>${esc(t('win.pick'))}</summary>
+          <section class="card windows"><p class="hint">${esc(t('win.hint'))}</p>
+            <label class="win-body"><span>${esc(t('body.title'))}</span><select name="body">${BODY_KEYS.map((k) => `<option value="${k}"${k === defBody ? ' selected' : ''}>${esc(t('body.' + k))}</option>`).join('')}</select></label>
+            <div class="chip-row">${[['zone.set_front', 'windshield,front_sides'], ['zone.set_rear', 'rear_sides,rear_window'], ['zone.set_all', 'windshield,front_sides,rear_sides,rear_window'], ['zone.clear', '']].map(([k, z]) => `<button type="button" class="chip-btn" data-zones="${z}">${esc(t(k))}</button>`).join('')}</div>
+            <div class="win-tiles">${ZONES.map((z) => `<label class="win-tile" data-zone="${z.id}"><input type="checkbox" class="check" name="zone_${z.id}"><span class="win-name">${esc(t('zone.' + z.id))}</span><small class="zarea"></small></label>`).join('')}</div>
+            <div class="win-total" id="win-total" hidden></div>
+            <button type="button" class="btn plain win-edit-btn" data-act="win-edit" hidden>${esc(t('win.edit'))}</button>
+            <div class="win-edit" id="win-edit" hidden>
+              ${ZONES.map((z) => `<div class="win-erow" data-zone="${z.id}" hidden><span>${esc(t('zone.' + z.id))}</span><input name="zone_${z.id}_size" inputmode="text" autocapitalize="off" autocomplete="off" value="${BODIES[defBody][z.id] ? fmtSize(BODIES[defBody][z.id]) : ''}" placeholder="${esc(t('win.size_ph'))}" aria-label="${esc(t('win.size'))}"><input name="zone_${z.id}_vlt" class="vlt" inputmode="numeric" placeholder="${esc(t('win.ph_vlt'))}" aria-label="${esc(t('win.ph_vlt'))}"></div>`).join('')}
+            </div>
+          </section>
+        </details>
         <div class="group">${frow(t('f.revenue'), T.curField('revenue', { required: true }))}</div>
         <details class="more"><summary>${esc(t('add.more'))}</summary>
           <div class="group">
@@ -329,13 +335,26 @@
     for (const z of ZONES) { const inp = sizeIn(f, z.id); if (inp.dataset.manual !== '1' && P[z.id]) inp.value = fmtSize(P[z.id]); }
   }
   actions['win-edit'] = (el) => { const box = $('#win-edit'); box.hidden = !box.hidden; el.textContent = t(box.hidden ? 'win.edit' : 'win.edit_hide'); };
+  // "1,5х2" yoki "1,5х2 + 0,5х1" (m yoki sm) → jami kv.m; noto'g'ri bo'lsa bad=true
+  function sizeArea(f) {
+    const raw = (f.elements.size_expr?.value || '').trim(); if (!raw) return { area: 0, bad: false };
+    let area = 0;
+    for (const part of raw.split('+')) { const sz = parseSize(part); if (!sz) return { area: 0, bad: true }; area += (sz[0] * sz[1]) / 10000; }
+    return { area, bad: false };
+  }
   function autoFilm(f) {
-    const area = zoneStats(f);
+    const win = zoneStats(f);
+    const { area: typed, bad } = sizeArea(f);
+    const base = typed > 0 ? typed : win; // yozilgan o'lcham — oynalardan ustun
+    const waste = T.waste > 0 ? T.waste : 0; const withWaste = base * (1 + waste / 100);
+    const info = $('#size-info', f);
+    info.classList.toggle('warn', bad);
+    info.textContent = bad ? t('win.size_bad') : base > 0 ? (waste > 0 ? t('size.info_waste', { a: T.num(base, 2), p: T.num(waste, 1), b: T.num(withWaste, 2), u: t('win.sqm') }) : t('size.info', { a: T.num(base, 2), u: t('win.sqm') })) : '';
     const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
     const film = S.meta.films.find((x) => x.id === Number(f.elements.film_id.value));
     const note = $('#film-auto', f);
-    if (area > 0 && film?.width_mm > 0) {
-      out.value = String(Math.max(0.01, Math.round((area / (film.width_mm / 1000)) * 100) / 100));
+    if (withWaste > 0 && film?.width_mm > 0) {
+      out.value = String(Math.max(0.01, Math.round((withWaste / (film.width_mm / 1000)) * 100) / 100));
       out.dataset.auto = '1'; if (note) note.hidden = false;
     } else if (out.dataset.auto === '1') { out.value = ''; delete out.dataset.auto; if (note) note.hidden = true; }
     runPreview(f);
@@ -347,6 +366,7 @@
       const typed = e.target.value.trim() !== ''; e.target.dataset.manual = typed ? '1' : ''; delete e.target.dataset.auto;
       const note = $('#film-auto', f); if (note) note.hidden = true; if (!typed) autoFilm(f);
     } else if (/^zone_.+_size$/.test(n)) { e.target.dataset.manual = e.target.value.trim() ? '1' : ''; autoFilm(f); }
+    else if (n === 'size_expr') autoFilm(f);
   });
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
@@ -365,6 +385,7 @@
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d);
     if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
+    if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
     for (const z of ZONES) {
       const s = d['zone_' + z.id] === 'on' ? (d[`zone_${z.id}_size`] || '').trim() : '';
       if (s && !parseSize(s)) { $('#win-edit', f).hidden = false; f.elements[`zone_${z.id}_size`].focus(); return T.toast(t('win.size_bad'), 'err'); }

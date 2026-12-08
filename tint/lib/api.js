@@ -357,7 +357,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    today: today(db), currency: 'UZS', film_unit: filmUnit(db), ...rateDto(db), cars,
+    today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -487,6 +487,8 @@ route('GET', '/api/films', { owner: true }, (ctx) => ({ films: ctx.db.prepare(FI
 
 /* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */
 const filmUnit = (db) => (getSetting(db, 'film_unit') === 'm2' ? 'm2' : 'm');
+// Plyonka zahirasi (kesish va chiqindi), %: o'lchamdan hisoblangan sarfga qo'shiladi (mijoz tomonda). Sozlanmagan bo'lsa — 10.
+const wastePct = (db) => { const v = getSetting(db, 'film_waste_pct'); const n = v === undefined || v === '' ? 10 : Number(v); return Number.isFinite(n) ? n : 10; };
 const usdRate = (db) => Number(getSetting(db, 'usd_rate')) || 12100;
 const rateDto = (db) => ({ usd_rate: usdRate(db), usd_rate_at: getSetting(db, 'usd_rate_at') || '', usd_rate_src: getSetting(db, 'usd_rate_src') || 'default' });
 const parseRate = (v) => { const r = Math.round(num(v, 'usd_rate', { min: 1000, max: 100000 }) * 100) / 100; return r; };
@@ -679,7 +681,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -699,6 +701,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     if (ctx.body.film_unit !== 'm' && ctx.body.film_unit !== 'm2') throw bad('film_unit');
     if (ctx.body.film_unit !== filmUnit(ctx.db)) ch.film_unit = { from: filmUnit(ctx.db), to: ctx.body.film_unit };
     setSetting(ctx.db, 'film_unit', ctx.body.film_unit);
+  }
+  if (ctx.body.film_waste_pct !== undefined) {
+    const p = Math.round(num(ctx.body.film_waste_pct, 'film_waste_pct', { min: 0, max: 50 }) * 10) / 10;
+    if (p !== wastePct(ctx.db)) ch.film_waste_pct = { from: wastePct(ctx.db), to: p };
+    setSetting(ctx.db, 'film_waste_pct', p);
   }
   if (ctx.body.usd_rate !== undefined) {
     const r = parseRate(ctx.body.usd_rate);
