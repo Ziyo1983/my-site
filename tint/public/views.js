@@ -152,9 +152,10 @@
     const j = S.jobs.get(+el.dataset.id); if (!j) return;
     const own = isOwner(); const rev = j.kind === 'reversal';
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
-      + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name)) + kv(t('f.film_id'), esc(j.film_name))
+      + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name))
+      + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : kv(t('f.film_id'), esc(j.film_name)))
       + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
-      + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`) : '')
+      + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (j.films ? '' : ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`)) : '')
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
@@ -194,6 +195,7 @@
   };
 
   /* =================== YANGI ISH =================== */
+  const filmOptions = (films, sel) => films.map((f) => `<option value="${f.id}"${f.id === sel ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('');
   async function vAdd(seq) {
     await C.loadMeta();
     const m = S.meta; const own = isOwner();
@@ -214,7 +216,7 @@
           ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA">`)}
         </div>
         <div class="group">
-          ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}"${f.id === defFilm.id ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('')}</select>`)}
+          ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
         </div>
         <div class="group">
           <label class="frow area"><span>${esc(t('f.size'))}</span><textarea name="size_expr" rows="2" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="1,25х0,90&#10;0,90х0,50"></textarea></label>
@@ -222,6 +224,8 @@
         </div>
         <p class="hint in0" id="size-info" aria-live="polite"></p>
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
+        <div id="extra-films" class="stack"></div>
+        <button type="button" class="btn tint" data-act="film-add">${esc(t('film.add'))}</button>
         <details class="more"><summary>${esc(t('add.more'))}</summary>
           <div class="group">
             ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
@@ -240,6 +244,7 @@
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: [],
+    extra_films: extraFromData(d),
   });
 
   // Hisob-kitob summa kiritilgan valyutada ko'rsatiladi (so'm yozilsa — so'mda, $ yozilsa — dollarda), yuqoridagi umumiy tugmadan qat'i nazar
@@ -262,7 +267,7 @@
     const my = ++pvSeq;
     try {
       const r = await api('POST', '/jobs/preview', { ...p, windows: [] }); if (my !== pvSeq) return; // oynalar hisobga ta'sir qilmaydi
-      box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${inCur(cur, () => resultRows(r.preview))}${r.preview.enough_stock ? '' : `<p class="form-err">${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
+      box.innerHTML = `<h3>${esc(t('add.preview'))}</h3>${inCur(cur, () => resultRows(r.preview))}${r.preview.enough_stock ? '' : `<p class="form-err">${r.preview.short_film ? esc(r.preview.short_film) + ': ' : ''}${esc(t('err.insufficient_stock', { available: T.num(r.preview.stock_m, 2) }))}</p>`}`;
     } catch (e) { if (my === pvSeq) box.innerHTML = `<p class="muted">${esc(C.errMsg(e))}</p>`; }
   }
   document.addEventListener('input', (e) => {
@@ -275,25 +280,58 @@
      sarf = yuza (kv.m) × (1 + zahira%) / plyonka eni (m). kv.m rejimida plyonka eni shartli 1 m, shuning uchun sarf = yuzaning o'zi.
      Usta sarfni qo'lda yozsa — avtomatik to'xtaydi; maydon bo'shatilsa yana yoqiladi. */
   // Har qatorda bitta o'lcham (yoki + bilan): "1,25х0,90" (m yoki sm) → jami kv.m; noto'g'ri bo'lsa bad=true
-  function sizeArea(f) {
-    const raw = (f.elements.size_expr?.value || '').trim(); if (!raw) return { area: 0, bad: false };
+  function areaOf(raw) {
+    raw = String(raw || '').trim(); if (!raw) return { area: 0, bad: false };
     let area = 0;
     for (const part of raw.split(/[+;\n]+/).map((x) => x.trim()).filter(Boolean)) { const sz = parseSize(part); if (!sz) return { area: 0, bad: true }; area += (sz[0] * sz[1]) / 10000; }
     return { area, bad: false };
   }
+  const sizeArea = (f) => areaOf(f.elements.size_expr?.value);
+  // Yuza (kv.m) + zahira % → plyonka sarfi (kv.m rejimida eni 1 m, ya'ni sarf = yuza)
+  const wasteOf = () => (T.waste > 0 ? T.waste : 0);
+  const meters = (area, film) => (area > 0 && film?.width_mm > 0 ? Math.max(0.01, Math.round(((area * (1 + wasteOf() / 100)) / (film.width_mm / 1000)) * 100) / 100) : 0);
+  const infoText = (area, bad) => (bad ? t('win.size_bad') : area <= 0 ? '' : wasteOf() > 0
+    ? t('size.info_waste', { a: T.num(area, 2), p: T.num(wasteOf(), 1), b: T.num(area * (1 + wasteOf() / 100), 2), u: t('win.sqm') }) : t('size.info', { a: T.num(area, 2), u: t('win.sqm') }));
+  // Qo'shimcha plyonkalar (xfilm_N + xsize_N) → serverga [{film_id, film_m}]; o'lchami bo'sh qatorlar tashlab yuboriladi
+  function extraFromData(d) {
+    const out = [];
+    for (const k of Object.keys(d)) {
+      const mm = /^xfilm_(\d+)$/.exec(k); if (!mm) continue;
+      const film = S.meta.films.find((x) => x.id === Number(d[k])); const v = meters(areaOf(d['xsize_' + mm[1]]).area, film);
+      if (film && v > 0) out.push({ film_id: film.id, film_m: v });
+    }
+    return out;
+  }
+  function refreshExtras(f) {
+    for (const box of f.querySelectorAll('.xfilm')) {
+      const { area, bad } = areaOf(f.elements['xsize_' + box.dataset.i].value);
+      const info = box.querySelector('.xinfo'); info.textContent = infoText(area, bad); info.classList.toggle('warn', bad);
+    }
+  }
+  let xSeq = 0;
+  actions['film-add'] = (el) => {
+    const f = el.closest('form'); const box = $('#extra-films', f); if (box.children.length >= 5) return;
+    const films = S.meta.films; const main = Number(f.elements.film_id.value); const i = ++xSeq;
+    const pick = films.find((x) => x.id !== main && !x.empty && !x.no_price) || films.find((x) => !x.no_price) || films[0];
+    box.insertAdjacentHTML('beforeend', `<div class="group xfilm" data-i="${i}">
+      ${frow(t('film.extra_title'), `<select name="xfilm_${i}">${filmOptions(films, pick.id)}</select>`)}
+      <label class="frow area"><span>${esc(t('f.size'))}</span><textarea name="xsize_${i}" rows="2" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="1,50х1,80"></textarea></label>
+      <div class="xfoot"><small class="xinfo"></small><button type="button" class="btn plain" data-act="film-del">${esc(t('film.remove'))}</button></div></div>`);
+    f.elements['xsize_' + i].focus();
+  };
+  actions['film-del'] = (el) => { const f = el.closest('form'); el.closest('.xfilm').remove(); runPreview(f); };
   function autoFilm(f) {
+    refreshExtras(f);
     const { area: base, bad } = sizeArea(f);
-    const waste = T.waste > 0 ? T.waste : 0; const withWaste = base * (1 + waste / 100);
     const info = $('#size-info', f);
     info.classList.toggle('warn', bad);
-    info.textContent = bad ? t('win.size_bad') : base > 0 ? (waste > 0 ? t('size.info_waste', { a: T.num(base, 2), p: T.num(waste, 1), b: T.num(withWaste, 2), u: t('win.sqm') }) : t('size.info', { a: T.num(base, 2), u: t('win.sqm') })) : '';
+    info.textContent = infoText(base, bad);
     const out = f.elements.film_m; if (!out || out.dataset.manual === '1') return;
     const film = S.meta.films.find((x) => x.id === Number(f.elements.film_id.value));
     const note = $('#film-auto', f);
-    if (withWaste > 0 && film?.width_mm > 0) {
-      out.value = String(Math.max(0.01, Math.round((withWaste / (film.width_mm / 1000)) * 100) / 100));
-      out.dataset.auto = '1'; if (note) note.hidden = false;
-    } else if (out.dataset.auto === '1') { out.value = ''; delete out.dataset.auto; if (note) note.hidden = true; }
+    const mv = meters(base, film);
+    if (mv > 0) { out.value = String(mv); out.dataset.auto = '1'; if (note) note.hidden = false; }
+    else if (out.dataset.auto === '1') { out.value = ''; delete out.dataset.auto; if (note) note.hidden = true; }
     runPreview(f);
   }
   document.addEventListener('input', (e) => {
@@ -302,17 +340,18 @@
     if (n === 'film_m') { // qo'lda yozildi: bo'sh bo'lsa avtomatik yana yoqiladi
       const typed = e.target.value.trim() !== ''; e.target.dataset.manual = typed ? '1' : ''; delete e.target.dataset.auto;
       const note = $('#film-auto', f); if (note) note.hidden = true; if (!typed) autoFilm(f);
-    } else if (n === 'size_expr') { e.target.style.height = 'auto'; e.target.style.height = Math.max(e.target.scrollHeight, 64) + 'px'; autoFilm(f); }
+    } else if (n === 'size_expr' || /^xsize_\d+$/.test(n)) { e.target.style.height = 'auto'; e.target.style.height = Math.max(e.target.scrollHeight, 64) + 'px'; autoFilm(f); }
   });
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
     const c = e.target;
-    if (c.name === 'film_id') autoFilm(f);
+    if (c.name === 'film_id' || /^xfilm_\d+$/.test(c.name)) autoFilm(f);
   });
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d); const cur = fieldCur(f);
     if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
     if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
+    for (const box of f.querySelectorAll('.xfilm')) { const el = f.elements['xsize_' + box.dataset.i]; if (areaOf(el.value).bad) { el.focus(); return T.toast(t('win.size_bad'), 'err'); } }
     await busy($('button[type=submit]', f), async () => {
       try {
         const r = await api('POST', '/jobs', p);

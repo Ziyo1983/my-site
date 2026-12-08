@@ -29,8 +29,9 @@ function costPerMeter(rollPrice, rollLengthMm) {
 //  - usta ulushi = sof foyda × usta foizi (butun so'mga yaxlitlanadi)
 //  - egasi ulushi = sof foyda − usta ulushi (qoldiq: yig'indi doim aniq sof foydaga teng)
 //  - sof foyda <= 0 bo'lsa: ustaga 0, zarar to'liq egasiga
-function calcJob({ revenue, filmMm, costPerM, otherExpenses, masterBp }) {
-  const filmCost = Math.round((filmMm * costPerM) / 1000);
+// filmCost berilsa (bir nechta plyonka: har birining tannarxi yig'indisi) — shu ishlatiladi, aks holda filmMm × costPerM.
+function calcJob({ revenue, filmMm, costPerM, otherExpenses, masterBp, filmCost: given }) {
+  const filmCost = given !== undefined ? given : Math.round((filmMm * costPerM) / 1000);
   const netProfit = revenue - filmCost - otherExpenses;
   const masterShare = netProfit > 0 ? Math.floor((netProfit * masterBp + 5000) / 10000) : 0;
   const ownerShare = netProfit - masterShare;

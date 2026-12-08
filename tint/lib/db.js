@@ -152,10 +152,26 @@ INSERT OR IGNORE INTO settings(key,value) VALUES ('usd_rate','12100'), ('usd_rat
 // v5: plyonka hisobi birligi (m yoki kv.m) — faqat yozuv; raqamlar o'zgarmaydi
 const SCHEMA_V5 = `INSERT OR IGNORE INTO settings(key,value) VALUES ('film_unit','m');`;
 
+// v6: ishdagi QO'SHIMCHA plyonkalar (asosiy plyonka jobs.film_id da). jobs.film_mm va jobs.film_cost — hamma plyonkalar bo'yicha JAMI,
+// shuning uchun foyda va usta ulushi doim jami tannarxdan hisoblanadi. Jadval ham o'zgarmas (jobs kabi).
+const SCHEMA_V6 = `
+CREATE TABLE job_extra_films (
+  id          INTEGER PRIMARY KEY,
+  job_id      INTEGER NOT NULL REFERENCES jobs(id),
+  film_id     INTEGER NOT NULL REFERENCES films(id),
+  film_mm     INTEGER NOT NULL,
+  cost_per_m  REAL NOT NULL,
+  cost        INTEGER NOT NULL
+);
+CREATE INDEX job_extra_films_job ON job_extra_films(job_id);
+CREATE INDEX job_extra_films_film ON job_extra_films(film_id);
+CREATE TRIGGER jobextras_no_update BEFORE UPDATE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;
+CREATE TRIGGER jobextras_no_delete BEFORE DELETE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;`;
+
 function migrate(db) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
-  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5]]) {
+  for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6]]) {
     if (v >= ver) continue;
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -189,4 +205,6 @@ const setSetting = (db, key, value) =>
 // Ishni o'chirish (faqat egasi, tranzaksiya ichida) shu triggerni vaqtincha olib tashlaydi va darhol qaytaradi
 const JOBS_NO_DELETE = "CREATE TRIGGER jobs_no_delete BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;";
 
-module.exports = { openDb, tx, getSetting, setSetting, JOBS_NO_DELETE };
+const EXTRA_NO_DELETE = "CREATE TRIGGER jobextras_no_delete BEFORE DELETE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;";
+
+module.exports = { openDb, tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE };

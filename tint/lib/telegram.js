@@ -88,7 +88,11 @@ function jobText(db, jobId, event) {
     `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.tint}: ${j.tint_name}`];
   let wins = []; try { wins = JSON.parse(j.windows || '[]'); } catch { /* bo'sh */ }
   if (wins.length) lines.push(`${L.windows}: ` + wins.map((w) => `${W[w.key] || w.key}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; '));
-  lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm) / 1000} ${filmUnitLabel(db, lang, L)}`, '',
+  const ex = db.prepare('SELECT ef.name, e.film_mm FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = ? ORDER BY e.id').all(j.id);
+  const unit = filmUnitLabel(db, lang, L); const exMm = ex.reduce((s, e) => s + e.film_mm, 0);
+  lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm - exMm) / 1000} ${unit}`);
+  for (const e of ex) lines.push(`${L.film}: ${e.name} — ${Math.abs(e.film_mm) / 1000} ${unit}`);
+  lines.push('',
     `${L.revenue}: ${money(j.revenue, L)}`, `${L.filmCost}: ${money(j.film_cost, L)}`);
   if (j.other_expenses) lines.push(`${L.other}: ${money(j.other_expenses, L)}`);
   lines.push(`${L.net}: ${money(j.net_profit, L)}`, `${L.mShare} (${j.master_bp / 100}%): ${money(j.master_share, L)}`, `${L.oShare}: ${money(j.owner_share, L)}`);
@@ -189,4 +193,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG };
+module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
