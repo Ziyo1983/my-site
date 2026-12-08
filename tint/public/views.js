@@ -310,7 +310,8 @@
         const totals = own ? '' : `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`;
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
           <div class="group kvs">${resultRows(r.job)}</div>${totals}
-          <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>`);
+          <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
+          ${own ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
     });
   };
