@@ -55,7 +55,7 @@
   const row = (a, upcoming) => `<button class="row${upcoming ? '' : ' off'}" data-act="ap-open" data-id="${a.id}">
     <div class="row-ic time">${esc(a.starts_at.slice(11))}</div>
     <div class="row-main"><b>${esc(a.car)}</b>${a.plate ? `<span class="badge gray">${esc(a.plate)}</span>` : ''}${a.seen || S.user.role !== 'master' || !upcoming ? '' : `<span class="badge red">${esc(t('ap.new'))}</span>`}${statusBadge(a, upcoming)}${a.arrived && a.status === 'new' ? `<span class="badge green">${esc(t('ap.here'))}</span>` : ''}
-      <div class="row-sub">${esc(a.service)}${isStaff() ? ' · ' + esc(a.master_name) : ''}</div></div>
+      <div class="row-sub">${esc(a.service)}${isStaff() || a.shared ? ' · ' + esc(a.master_name || t('ap.all')) : ''}</div></div>
     <div class="row-r"><b>${esc(priceText(a))}</b>${upcoming ? '' : `<small>${esc(T.date(a.starts_at.slice(0, 10)))}</small>`}</div></button>`;
 
   async function vAppointments(seq) {
@@ -87,22 +87,23 @@
     T.sheet(`${sheetHead(a.car, 'close')}<div class="group kvs">
       ${C.kv(t('f.starts_at'), esc(`${dayLabel(a.starts_at.slice(0, 10))}, ${a.starts_at.slice(11)}`))}
       ${C.kv(t('f.service'), esc(a.service))}${a.plate ? C.kv(t('f.plate'), esc(a.plate)) : ''}
-      ${priceText(a) ? C.kv(t('ap.price'), esc(priceText(a))) : ''}${isStaff() ? C.kv(t('f.master_id'), esc(a.master_name)) : ''}
+      ${priceText(a) ? C.kv(t('ap.price'), esc(priceText(a))) : ''}${isStaff() ? C.kv(t('f.master_id'), esc(a.master_name || t('ap.all'))) : ''}
       ${a.note ? C.kv(t('ap.note'), esc(a.note)) : ''}</div>
-      ${open ? `<div class="btn-row"><button class="btn primary" data-act="ap-arrived" data-id="${a.id}">${icon('check')} ${esc(t('ap.arrived'))}</button></div>` : ''}
+      ${open && a.shared && !isStaff() ? `<p class="hint">${esc(t('ap.shared_hint'))}</p>` : ''}
+      ${open && !(a.shared && isStaff()) ? `<div class="btn-row"><button class="btn primary" data-act="ap-arrived" data-id="${a.id}">${icon('check')} ${esc(t('ap.arrived'))}</button></div>` : ''}
       ${open && isStaff() ? `<div class="btn-row"><button class="btn tint" data-act="ap-edit" data-id="${a.id}">${icon('edit')} ${esc(t('ap.edit'))}</button><button class="btn danger" data-act="ap-cancel-ask" data-id="${a.id}">${esc(t('ap.cancel'))}</button></div>` : ''}`);
   };
   // "Клиент приехал" → yangi ish formasi shu yozuv ma'lumotlari bilan to'ldirilib ochiladi
   actions['ap-arrived'] = (el) => busy(el, async () => {
     const a0 = findAp(el.dataset.id); if (!a0) return;
-    try { const r = await api('POST', `/appointments/${a0.id}/arrived`); S.apPrefill = r.appointment; } catch (e) { return fail(e); } // egasiga xabar ketadi
+    try { const r = await api('POST', `/appointments/${a0.id}/arrived`); S.apPrefill = r.appointment; } catch (e) { fail(e); T.closeSheet(); C.route(); return; } // egasiga xabar ketadi; boshqa usta olgan bo'lsa — ro'yxat yangilanadi
     T.closeSheet(); if (location.hash === '#/add') C.route(); else location.hash = '#/add';
   });
 
   const apForm = (a) => {
     const m = S.meta; const d = a ? a.starts_at.slice(0, 10) : m.today; const tm = a ? a.starts_at.slice(11) : '';
     return `<form data-form="ap" class="stack" autocomplete="off" novalidate>${a ? `<input type="hidden" name="id" value="${a.id}">` : ''}
-      <div class="group">${frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), a ? a.master_id : '')}</select>`)}
+      <div class="group">${frow(t('f.master_id'), `<select name="master_id" required><option value="all"${a && !a.shared ? '' : ' selected'}>${esc(t('ap.all'))}</option>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), a ? a.master_id : '')}</select>`)}
       ${frow(t('ap.date'), `<input type="date" name="day" value="${d}" min="${a && d < m.today ? d : m.today}" required>`)}
       ${frow(t('ap.time'), `<input type="time" name="time" value="${tm}" required data-autofocus>`)}</div>
       <div class="group">${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" value="${esc(a ? a.car : '')}" placeholder="Toyota Camry">`)}
@@ -118,7 +119,7 @@
   forms.ap = (f) => busy($('button[type=submit]', f), async () => {
     const d = C.fd(f); const p = T.readMoney(d, 'price');
     if (!d.day || !d.time) return T.toast(t('err.invalid_field', { field: t('f.starts_at') }), 'err');
-    const body = { master_id: Number(d.master_id), starts_at: `${d.day}T${d.time}`, car: d.car.trim(), plate: d.plate.trim(), service: d.service.trim(), note: d.note.trim() };
+    const body = { master_id: d.master_id === 'all' ? null : Number(d.master_id), starts_at: `${d.day}T${d.time}`, car: d.car.trim(), plate: d.plate.trim(), service: d.service.trim(), note: d.note.trim() };
     if (p.usd !== null) body.price_usd = p.usd; else body.price = Number.isNaN(p.som) ? 0 : p.som;
     try {
       await api(d.id ? 'PATCH' : 'POST', d.id ? `/appointments/${d.id}` : '/appointments', body);

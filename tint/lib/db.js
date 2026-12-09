@@ -261,6 +261,49 @@ const SCHEMA_V11 = `
 ALTER TABLE appointments ADD COLUMN arrived_at TEXT;
 ALTER TABLE appointments ADD COLUMN arrived_seen_at TEXT;`;
 
+// v12: "hamma ustalarga" yozuv — master_id NULL bo'lishi mumkin (NOT NULL olib tashlanadi: jadval qayta quriladi).
+// appointment_seen: umumiy yozuvni qaysi usta ko'rgani (belgi uchun).
+function migrateV12(db) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+CREATE TABLE appointments_new (
+  id            INTEGER PRIMARY KEY,
+  master_id     INTEGER REFERENCES users(id),   -- NULL = hamma ustalar uchun (birinchi bosgan oladi)
+  starts_at     TEXT NOT NULL,
+  car           TEXT NOT NULL,
+  plate         TEXT NOT NULL DEFAULT '',
+  service       TEXT NOT NULL,
+  price         INTEGER NOT NULL DEFAULT 0,
+  price_usd_cents INTEGER,
+  note          TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','done','cancelled')),
+  job_id        INTEGER REFERENCES jobs(id),
+  seen_at       TEXT,
+  created_by    INTEGER NOT NULL REFERENCES users(id),
+  created_at    TEXT NOT NULL,
+  arrived_at    TEXT,
+  arrived_seen_at TEXT
+);
+INSERT INTO appointments_new(id,master_id,starts_at,car,plate,service,price,price_usd_cents,note,status,job_id,seen_at,created_by,created_at,arrived_at,arrived_seen_at)
+  SELECT id,master_id,starts_at,car,plate,service,price,price_usd_cents,note,status,job_id,seen_at,created_by,created_at,arrived_at,arrived_seen_at FROM appointments;
+DROP TABLE appointments;
+ALTER TABLE appointments_new RENAME TO appointments;
+CREATE INDEX appointments_start ON appointments(starts_at);
+CREATE INDEX appointments_master ON appointments(master_id);
+CREATE TABLE appointment_seen (
+  appointment_id INTEGER NOT NULL REFERENCES appointments(id),
+  user_id        INTEGER NOT NULL REFERENCES users(id),
+  PRIMARY KEY (appointment_id, user_id)
+);`);
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign_key_check failed');
+      db.exec('PRAGMA user_version = 12'); db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  } finally { db.exec('PRAGMA foreign_keys = ON'); }
+}
+
 function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
@@ -277,7 +320,9 @@ function migrate(db, maxVersion = 99) {
   if (v < 11 && maxVersion >= 11) {
     db.exec('BEGIN');
     try { db.exec(SCHEMA_V11); db.exec('PRAGMA user_version = 11'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    v = 11;
   }
+  if (v < 12 && maxVersion >= 12) migrateV12(db);
 }
 
 function migrateV1(db) {
