@@ -213,8 +213,9 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   },
   {
     "id": "keycase-zeekr",
@@ -238,8 +239,9 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   },
   {
     "id": "keycase-dongfeng-yipai",
@@ -263,8 +265,9 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   },
   {
     "id": "keycase-aion-gac",
@@ -288,8 +291,9 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   },
   {
     "id": "keycase-aito",
@@ -313,8 +317,9 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   },
   {
     "id": "keycase-byd",
@@ -338,7 +343,8 @@
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
-    "stock": 20
+    "price": 120000,
+    "stock": 20,
+    "priceFinal": true
   }
 ]

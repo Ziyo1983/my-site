@@ -269,7 +269,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
@@ -299,7 +300,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
@@ -329,7 +331,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
@@ -359,7 +362,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
@@ -389,7 +393,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
@@ -419,7 +424,8 @@ export const PRODUCTS = [
         "Чёрный, серый, коричневый, синий, зелёный (уточняйте)"
       ]
     ],
-    "price": null,
+    "priceFinal": true,
+    "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
