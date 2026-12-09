@@ -4,6 +4,7 @@
 // foiz va umumiy ko'rsatkichlar javobga umuman kirmaydi.
 const crypto = require('node:crypto');
 const PUSH = require('./push');
+const RADIO = require('./radio');
 const F = require('./finance');
 const A = require('./auth');
 const { tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE } = require('./db');
@@ -1211,4 +1212,32 @@ route('POST', '/api/push/subscribe', (ctx) => {
 route('POST', '/api/push/unsubscribe', (ctx) => {
   ctx.db.prepare('DELETE FROM push_subs WHERE endpoint=? AND user_id=?').run(String(ctx.body.endpoint || ''), ctx.user.id);
   return { ok: true };
+});
+
+/* ----- Ratsiya (ovozli xabarlar; xotirada, saqlanmaydi — lib/radio.js) ----- */
+const RADIO_TEXT = {
+  ru: { title: 'Рация', body: 'голосовое сообщение' },
+  uz: { title: 'Ratsiya', body: 'ovozli xabar' },
+  en: { title: 'Radio', body: 'voice message' },
+};
+const mmss = (ms) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`;
+
+route('POST', '/api/radio', { rawBody: RADIO.MAX_ONE }, (ctx) => {
+  const r = RADIO.add(ctx.db, ctx.user, ctx.rawBody, ctx.query.dur);
+  if (r.error === 'busy') throw new HttpError(429, 'radio_busy');
+  if (r.error) throw new HttpError(400, 'bad_audio');
+  const it = r.item;
+  // hammaga (yuboruvchidan boshqa) push — ovozning o'zi pushga kirmaydi, faqat "kim gapirdi"
+  for (const u of ctx.db.prepare("SELECT id, lang FROM users WHERE active=1 AND deleted_at IS NULL AND id<>?").all(ctx.user.id)) {
+    const L = RADIO_TEXT[u.lang] || RADIO_TEXT.ru;
+    PUSH.notifyUser(ctx.db, u.id, { title: `${L.title} · ${it.from_name}`, body: `${L.body} ${mmss(it.dur)}`, url: '/#/radio', tag: `radio-${ctx.user.id}` }, 600).catch(() => {});
+  }
+  return { id: it.id };
+});
+route('GET', '/api/radio', (ctx) => ({ messages: RADIO.list(ctx.db, ctx.user.id), max_age_min: RADIO.MAX_AGE / 60000, max_dur_s: Math.floor(RADIO.MAX_DUR / 1000) - 1 }));
+route('GET', '/api/radio/badge', (ctx) => ({ count: RADIO.unheard(ctx.db, ctx.user.id) }));
+route('GET', '/api/radio/:id', (ctx) => {
+  const it = RADIO.take(ctx.db, String(ctx.params.id), ctx.user.id);
+  if (!it) throw new HttpError(404, 'not_found');
+  return { raw: { status: 200, type: it.mime, filename: 'radio', body: it.buf } };
 });

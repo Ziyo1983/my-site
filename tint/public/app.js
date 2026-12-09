@@ -81,7 +81,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.09-book3</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.09-radio1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -119,6 +119,10 @@
         if (grew && location.hash === '#/appointments' && !$('.sheet-wrap')) route();
       }
     } catch { /* keyingi safar */ }
+    try { // ratsiya: eshitilmagan xabarlar — mikrofon tugmasida qizil belgi
+      const { count } = await api('GET', '/radio/badge'); S.radioBadge = count;
+      $$('.radio-fab').forEach((a) => a.classList.toggle('badge-dot', count > 0));
+    } catch { /* keyingi safar */ }
   }
   setInterval(pollPending, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPending(); });
@@ -151,12 +155,13 @@
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
         <div class="side-foot">${langSeg()}</div></aside>
       <div class="main"><main id="view" tabindex="-1"></main></div>
+      <a href="#/radio" class="radio-fab" data-nav="radio" aria-label="${esc(t('nav.radio'))}">${icon('mic')}</a>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'radio', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'radio', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'radio', 'stock', 'reports', 'more', 'profile'] };
 
   function route() {
     if (!S.user) return;
@@ -167,6 +172,7 @@
       const on = a.dataset.nav === k || (a.dataset.nav === 'more' && MORE_GROUP.includes(k) && S.user.role !== 'master' && a.classList.contains('tab') && k !== 'more');
       a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false');
     });
+    $('.shell')?.setAttribute('data-route', k);
     const seq = ++S.seq; const v = $('#view'); if (!v) return;
     v.className = 'view'; v.innerHTML = `<div class="loading"><i></i></div>`;
     window.scrollTo(0, 0); const sc = $('.main'); if (sc) sc.scrollTop = 0; // telefonda aylantiriladigan joy — .main

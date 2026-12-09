@@ -18,8 +18,8 @@ const MIME = {
 };
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
 function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
@@ -52,6 +52,16 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
     });
   }
 
+  // Xom (binar) tana: faqat opts.rawBody (bayt chegarasi) bor marshrutlar uchun — ovozli xabar
+  function readRaw(req, limit) {
+    return new Promise((resolve, reject) => {
+      const chunks = []; let size = 0;
+      req.on('data', (c) => { size += c.length; if (size > limit) { reject(new HttpError(413, 'too_large')); req.destroy(); } else chunks.push(c); });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
+      req.on('error', reject);
+    });
+  }
+
   async function handleApi(req, res, url) {
     const found = matchRoute(req.method, url.pathname);
     if (!found) throw new HttpError(404, 'not_found');
@@ -68,7 +78,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
     if (!r.opts.public && !user) throw new HttpError(401, 'unauthorized');
     if (r.opts.owner && user.role !== 'owner') throw new HttpError(403, 'forbidden');
     if (r.opts.staff && user.role !== 'owner' && user.role !== 'partner') throw new HttpError(403, 'forbidden'); // egasi yoki sherik (faqat ko'rish)
-    const ctx = { db, user, token, ip: clientIp(req), limiter, params, kick: tg ? tg.kick : null, query: Object.fromEntries(url.searchParams), body: mutating ? await readBody(req) : {} };
+    const ctx = { db, user, token, ip: clientIp(req), limiter, params, kick: tg ? tg.kick : null, query: Object.fromEntries(url.searchParams), body: mutating && !r.opts.rawBody ? await readBody(req) : {}, rawBody: mutating && r.opts.rawBody ? await readRaw(req, r.opts.rawBody) : null };
     const out = await r.fn(ctx); // marshrutlar async bo'lishi mumkin (Telegram)
     const cookieBase = `sid=%V; HttpOnly; SameSite=Strict; Path=/${isHttps(req) ? '; Secure' : ''}`;
     if (out?.raw) {

@@ -57,24 +57,24 @@ const setFetch = (f) => { fetchFn = f; }; // testlar uchun
 
 const SUBJECT = () => process.env.PUSH_SUBJECT || 'https://reboot-tint.uzyuz.uz';
 
-async function sendOne(db, sub, payload) {
+async function sendOne(db, sub, payload, ttl = 86400) {
   if (!isPushEndpoint(sub.endpoint)) return 0;
   const body = encrypt(JSON.stringify(payload), sub.p256dh, sub.auth);
   const res = await fetchFn(sub.endpoint, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), body,
-    headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: vapidAuth(sub.endpoint, vapidKeys(db), SUBJECT()) },
+    headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: 'high', Authorization: vapidAuth(sub.endpoint, vapidKeys(db), SUBJECT()) },
   });
   return res.status;
 }
 
 // Foydalanuvchining jonli sessiyali telefonlariga yuboradi. Xato yutiladi (asosiy amalga xalaqit bermasin); o'lik obunalar (404/410) o'chiriladi.
-async function notifyUser(db, userId, payload) {
+async function notifyUser(db, userId, payload, ttl) {
   const subs = db.prepare(`SELECT p.* FROM push_subs p JOIN sessions s ON s.token_hash = p.session_hash AND s.expires_at > ?
     JOIN users u ON u.id = p.user_id AND u.active = 1 WHERE p.user_id = ?`).all(Date.now(), userId);
   let sent = 0;
   await Promise.all(subs.map(async (sub) => {
     try {
-      const st = await sendOne(db, sub, payload);
+      const st = await sendOne(db, sub, payload, ttl);
       if (st === 404 || st === 410) db.prepare('DELETE FROM push_subs WHERE id=?').run(sub.id);
       else if (st >= 200 && st < 300) sent++;
     } catch { /* tarmoq xatosi — keyingi safar */ }
