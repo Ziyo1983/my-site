@@ -13,14 +13,14 @@
 
   async function apiRaw(path, blob, query) {
     let res;
-    try { res = await fetch('/api' + path + (query || ''), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Requested-With': 'tint' }, body: blob }); } catch { throw new C.ApiError('network', {}, 0); }
+    try { res = await fetch('/api' + path + (query || ''), { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(25000), headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-Requested-With': 'tint' }, body: blob }); } catch { throw new C.ApiError('network', {}, 0); }
     let data = {}; try { data = await res.json(); } catch { /* json emas */ }
     if (!res.ok) throw new C.ApiError(data.error || 'server_error', data, res.status);
     return data;
   }
 
   /* ---- holat (ekran ochiq bo'lgan vaqt uchun) ---- */
-  const R = { msgs: [], maxDur: 60, stream: null, rec: null, chunks: [], t0: 0, tick: 0, holding: false, cancelled: false, poll: 0, audio: null, unlocked: false, queue: [], playing: null, failed: new Set(), denied: false };
+  const R = { msgs: [], maxDur: 60, stream: null, rec: null, chunks: [], t0: 0, tick: 0, holding: false, cancelled: false, poll: 0, audio: null, unlocked: false, queue: [], playing: null, failed: new Set(), denied: false, uploads: 0, again: false };
   const live = () => location.hash.split('?')[0] === '#/radio' && !!$('#ptt');
 
   // iOS: ovoz faqat foydalanuvchi bosganidan keyin "ochiladi" — jim blob bilan ochib qo'yamiz (keyin avtomatik ijro mumkin)
@@ -52,6 +52,7 @@
       if (!res.ok) { T.toast(t('radio.gone'), 'err'); await refresh(); return playNext(); }
       url = URL.createObjectURL(await res.blob());
     } catch { return playNext(); }
+    dropStream(); // iPhone: ijrodan keyin eski mikrofon oqimi jim bo'lib qolishi mumkin
     R.playing = id; const m = R.msgs.find((x) => x.id === id); if (m) m.heard = true; renderList(); C.pollPending?.();
     a.src = url;
     const done = () => { URL.revokeObjectURL(url); a.onended = a.onerror = null; R.playing = null; renderList(); playNext(); };
@@ -59,26 +60,27 @@
     try { await a.play(); } catch (err) { // brauzer ovozga ruxsat bermadi — keyingi bosishda qayta ochiladi, xabar ro'yxatda qoladi
       URL.revokeObjectURL(url); a.onended = a.onerror = null; R.playing = null; if (err && err.name === 'NotAllowedError') { R.unlocked = false; T.toast(t('radio.tap')); } renderList(); }
   }
-  function playNext() { if (R.playing || R.holding || R.sending) return; const id = R.queue.shift(); if (id) playId(id); }
+  function playNext() { if (R.playing || R.holding) return; const id = R.queue.shift(); if (id) playId(id); }
   const enqueue = (id) => { if (!R.queue.includes(id) && R.playing !== id) R.queue.push(id); playNext(); };
 
   const autoOn = () => C.store.get('radioAuto') !== '0'; // "yangi xabar kelsa o'zi o'ynasin" (standart: yoqiq)
   async function refresh() {
     if (!S.user) return stopAll();
-    if (R.refreshing) return; R.refreshing = true;
+    if (R.refreshing) { R.again = true; return; } R.refreshing = true;
     try {
       const r = await C.api('GET', '/radio'); R.maxDur = r.max_dur_s || 60; R.msgs = r.messages;
       $$('.radio-fab').forEach((a) => a.classList.toggle('badge-dot', R.msgs.some((m) => !m.mine && !m.heard)));
       // Ilova ochiq bo'lsa — qaysi ekranda bo'lmasin — eshitilmagan xabar darrov o'ynaydi (tartib bilan)
       if (R.unlocked && autoOn()) for (const m of R.msgs) if (!m.mine && !m.heard && !R.failed.has(m.id)) enqueue(m.id);
       if (!R.playing) renderList();
-    } catch { /* keyingi safar */ } finally { R.refreshing = false; }
+    } catch { /* keyingi safar */ } finally { R.refreshing = false; if (R.again) { R.again = false; setTimeout(refresh, 0); } }
   }
   function startPolling() {
     clearInterval(R.poll);
     R.poll = setInterval(() => { if (!document.hidden) refresh(); }, 2500);
     refresh();
   }
+  const dropStream = () => { if (R.stream) { R.stream.getTracks().forEach((x) => x.stop()); R.stream = null; } };
   // Ekrandan chiqilganda faqat mikrofon bo'shatiladi (ijro va qabul davom etadi)
   function leaveScreen() {
     clearInterval(R.tick);
@@ -99,10 +101,12 @@
     const tm = $('#ptt-time'); if (tm) tm.textContent = extra;
   };
   async function pressStart(e) {
-    if (R.holding || R.sending) return; R.holding = true; R.cancelled = false; unlock();
+    if (R.holding) return; R.holding = true; R.cancelled = false; unlock();
     const b = ptt(); try { b.setPointerCapture(e.pointerId); } catch { /* ba'zi brauzerlarda yo'q */ }
     R.cx = e.clientX; R.cy = e.clientY; R.q = false; R.audio && R.audio.pause(); if (R.playing) { R.playing = null; renderList(); }
     try {
+      const tr = R.stream && R.stream.getAudioTracks()[0];
+      if (R.stream && (!tr || tr.readyState !== 'live' || tr.muted)) dropStream(); // o'lik/jim oqim — yangisini olamiz
       if (!R.stream) {
         const first = !R.stream; R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
         if (first && !R.holding) return; // ruxsat oynasi chiqdi, barmoq allaqachon qo'yib yuborilgan
@@ -128,12 +132,17 @@
   async function onStopped() {
     const dur = Date.now() - R.t0; const type = (R.rec && R.rec.mimeType) || 'audio/mp4'; const blob = new Blob(R.chunks, { type }); R.chunks = []; R.rec = null;
     if (R.cancelled) { setPtt('idle'); playNext(); return T.toast(t('radio.cancelled')); }
+    if (dur >= 500 && blob.size < 600) { dropStream(); setPtt('idle'); playNext(); return T.toast(t('radio.rec_fail'), 'err'); } // mikrofon jim bo'lgan — keyingi bosishda yangisi olinadi
     if (dur < 500 || !blob.size) { setPtt('idle'); playNext(); return T.toast(t('radio.too_short')); }
-    R.sending = true; setPtt('send');
-    try { await apiRaw('/radio', blob, `?dur=${dur}`); T.toast(t('radio.sent')); await refresh(); }
-    catch (e) { C.fail(e); }
-    finally { R.sending = false; setPtt('idle'); playNext(); }
+    R.uploads += 1; showUploading(); playNext();
+    try {
+      try { await apiRaw('/radio', blob, `?dur=${dur}`); }
+      catch (e) { if (e.code !== 'network') throw e; await new Promise((r) => setTimeout(r, 1200)); await apiRaw('/radio', blob, `?dur=${dur}`); } // tarmoq uzilsa — bir marta qayta
+      T.toast(t('radio.sent'));
+    } catch (e) { C.fail(e); }
+    finally { R.uploads -= 1; showUploading(); R.again = true; refresh(); }
   }
+  const showUploading = () => { if (!R.holding && !R.rec) { const tm = $('#ptt-time'); if (tm) tm.textContent = R.uploads > 0 ? t('radio.sending') : ''; } };
 
   /* ---- ekran ---- */
   async function vRadio(seq) {
