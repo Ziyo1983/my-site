@@ -24,4 +24,5 @@
 - Kichik qadamlar bilan ishla; har qadamdan keyin brauzerda tekshir (lokal serverda, `file://` da CSS yuklanmasligi mumkin).
 - Namuna matnlarni (mijoz fikrlari, narxlar, mahsulotlar) haqiqiydek ko'rsatma; doim "namuna" deb belgila.
 - Mavjud faylni o'chirma va ustidan yozma, avval ko'rib chiq.
+- Egasiga terminalda yozish kerak bo'lgan HAR QANDAY buyruq: har biri alohida kod blokida (bitta buyruq — bitta blok), nusxalash mumkin bo'lsin, izoh blokdan tashqarida. Egasi buni qayta-qayta eslatmasligi kerak. Qaysi terminal ekanini ayt (Vultr konsoli: qo'lda yoziladi, qo'yish ishlamaydi — buyruqlar qisqa bo'lsin; Mac Terminal: nusxalash mumkin).
 - **Parol, API kalit, token, merchant ID** va boshqa sirlarni hech qachon kodga yoki shu faylga yozma.
