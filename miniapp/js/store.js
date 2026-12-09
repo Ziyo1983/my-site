@@ -17,7 +17,7 @@ const write = (key, val) => {
 const has = (key) => { try { return localStorage.getItem(PFX + key) !== null; } catch { return key in mem; } };
 
 // Демо-избранное для первого запуска
-const SEED_FAVS = ['magnetic-holder', 'usb-c-charger', 'car-vacuum'];
+const SEED_FAVS = ['towel-40-coating', 'glove-chenille', 'towel-glass-40'];
 
 let cart = read('cart', {});         // { productId: qty }
 let favs = has('favs') ? read('favs', []) : SEED_FAVS;

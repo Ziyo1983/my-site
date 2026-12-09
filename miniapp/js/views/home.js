@@ -33,7 +33,7 @@ export function homeView(el, ctx) {
       <div class="cta-body">
         <span class="cta-kicker">Каталог · ${products.length} ${plural(products.length, ['товар', 'товара', 'товаров'])}</span>
         <h2>Подбери аксессуары для своего авто</h2>
-        <p>Держатели, зарядки, органайзеры и мелочи, которые делают поездки удобнее.</p>
+        <p>Полотенца, перчатки и другие мелочи для ухода за автомобилем.</p>
         <a class="btn btn-dark" href="#/catalog">Перейти в каталог ${raw(icon('chevron'))}</a>
       </div>
       <div class="cta-art" aria-hidden="true">${raw(icon('grid'))}</div>
@@ -55,7 +55,7 @@ export function homeView(el, ctx) {
       ${productGrid(popular)}
     </section>
 
-    <p class="demo-note">Демо-версия: товары, цены и контакты — образцы для показа интерфейса.</p>
+    <p class="demo-note">${STORE.pricesTemporary ? 'Цены предварительные. ' : ''}Оформление заказа и контакты — демо-версия.</p>
   </div>`);
 
   const form = el.querySelector('#home-search'), input = el.querySelector('#home-q');

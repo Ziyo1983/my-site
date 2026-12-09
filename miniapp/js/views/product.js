@@ -38,6 +38,7 @@ export function productView(el, ctx, id) {
       <h1>${p.title}</h1>
       <div class="product-price">${priceBlock(p)}
         ${p.oldPrice ? html`<span class="save">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
+      ${STORE.pricesTemporary ? html`<p class="price-note">Цена предварительная</p>` : ''}
       <div class="stock stock-${st.cls}"><i></i>${st.text}</div>
       <p class="lead">${p.description}</p>
 

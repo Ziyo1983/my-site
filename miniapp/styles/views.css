@@ -176,3 +176,4 @@
 
 /* якорные переходы (профиль → заказы/FAQ) не должны прятаться под шапкой */
 #orders, #faq { scroll-margin-top: calc(var(--topbar-h) + var(--safe-top)); }
+.price-note { font-size: 12px; font-weight: 700; color: var(--warn); margin-top: -4px; }

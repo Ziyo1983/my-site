@@ -37,16 +37,21 @@ export const STORE = {
   // Ожидаемые эндпоинты: GET {baseUrl}/catalog → { products, categories }, POST {baseUrl}/orders
   api: { baseUrl: null, latencyMs: 350 },
 
+  // true — цены в каталоге временные (наценка не утверждена): на сайте показывается пометка.
+  // Когда зададите окончательную наценку (private/pricing.json) и пересоберёте каталог — поставьте false.
+  pricesTemporary: true,
+
   // Подписи для фильтра по тегам (tag в products.js)
   tags: { trip: 'Полезное для поездок' },
 
   // Промо-карточки на главной. tone: lime | graphite | sky | white
   promos: [
-    { id: 'trip', title: 'Полезное для поездок', text: 'Всё для дальней дороги', tone: 'lime', icon: 'route', href: '#/catalog?tag=trip' },
+    { id: 'all', title: 'Всё для ухода за авто', text: 'Полотенца и перчатки', tone: 'lime', icon: 'route', href: '#/catalog' },
     { id: 'cheap', title: 'Товары до 50 000 сум', text: 'Мелочи по приятной цене', tone: 'graphite', icon: 'tag', href: '#/catalog?max=50000&sort=price-asc' },
-    { id: 'new', title: 'Новинки недели', text: 'Только что поступили', tone: 'sky', icon: 'spark', href: '#/catalog?new=1&sort=new' },
+    { id: 'new', title: 'Новое поступление', text: 'Последние товары в каталоге', tone: 'sky', icon: 'spark', href: '#/catalog?sort=new' },
     { id: 'info', title: 'Гарантия и доставка', text: 'Условия и ответы на вопросы', tone: 'white', icon: 'shield', href: '#/profile?open=faq' },
   ],
+
 
   // Частые вопросы (демо-тексты)
   faq: [

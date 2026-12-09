@@ -16,6 +16,7 @@ const priceLabel = (f) => (f.min !== '' && f.max !== '' ? `${money(f.min)} – $
 export function catalogView(el, ctx) {
   const { products, categories } = ctx;
   let f = filtersFromQuery(ctx.query);
+  const hasNew = products.some((p) => p.badge === 'new'), hasTrip = products.some((p) => (p.tags || []).includes('trip'));
 
   setHTML(el, html`
   <div class="catalog">
@@ -98,8 +99,8 @@ export function catalogView(el, ctx) {
           </section>
           <section><h3>Популярность</h3>
             <label class="switch"><input type="checkbox" id="s-pop" ${raw(d.pop ? 'checked' : '')}><span>Только популярные</span></label>
-            <label class="switch"><input type="checkbox" id="s-new" ${raw(d.new ? 'checked' : '')}><span>Только новинки</span></label>
-            <label class="switch"><input type="checkbox" id="s-tag" ${raw(d.tag ? 'checked' : '')}><span>${STORE.tags.trip}</span></label>
+            ${hasNew ? html`<label class="switch"><input type="checkbox" id="s-new" ${raw(d.new ? 'checked' : '')}><span>Только новинки</span></label>` : ''}
+            ${hasTrip ? html`<label class="switch"><input type="checkbox" id="s-tag" ${raw(d.tag ? 'checked' : '')}><span>${STORE.tags.trip}</span></label>` : ''}
           </section>`);
       },
       footer(foot) { setHTML(foot, html`<button class="btn btn-soft" id="s-reset">Сбросить</button><button class="btn btn-primary" id="s-apply"></button>`); },
@@ -140,7 +141,7 @@ export function catalogView(el, ctx) {
     });
     q('#s-reset').addEventListener('click', () => {
       d = { ...DEFAULT_FILTERS, q: d.q, sort: d.sort };
-      q('#s-min').value = ''; q('#s-max').value = ''; ['#s-pop', '#s-new', '#s-tag'].forEach((s) => { q(s).checked = false; });
+      q('#s-min').value = ''; q('#s-max').value = ''; ['#s-pop', '#s-new', '#s-tag'].forEach((s) => { if (q(s)) q(s).checked = false; });
       paintSheet();
     });
     q('#s-apply').addEventListener('click', () => {

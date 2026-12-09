@@ -55,6 +55,12 @@ const ART = {
     <rect x="48" y="92" width="112" height="44" rx="8" fill="none" stroke="${INK}" stroke-width="2.500" stroke-dasharray="7 6" opacity=".35"/>
     <circle cx="136" cy="80" r="8" fill="${LIME}"/>`,
 
+  glove: `<rect x="62" y="64" width="76" height="100" rx="32" fill="${INK}"/>
+    <rect x="30" y="98" width="46" height="26" rx="13" fill="${INK2}" transform="rotate(-32 53 111)"/>
+    <rect x="60" y="148" width="80" height="30" rx="10" fill="${LIME}"/>
+    <path d="M82 84v34M100 78v40M118 84v34" stroke="${INK2}" stroke-width="5" stroke-linecap="round"/>
+    <path d="M74 132h52" stroke="${SKY}" stroke-width="4" stroke-dasharray="2 7" stroke-linecap="round"/>`,
+
   hammer: `<g transform="rotate(35 100 100)"><rect x="88" y="44" width="24" height="124" rx="11" fill="${INK2}"/><rect x="88" y="104" width="24" height="14" fill="${LIME}"/>
     <rect x="62" y="30" width="76" height="26" rx="9" fill="${INK}"/><path d="M62 43 44 43 62 36z" fill="${INK}"/><path d="M138 36 160 43 138 50z" fill="${GREY}"/>
     <circle cx="100" cy="160" r="6" fill="none" stroke="${GREY}" stroke-width="3"/></g>

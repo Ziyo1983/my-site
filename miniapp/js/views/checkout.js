@@ -62,7 +62,7 @@ export function checkoutView(el, ctx) {
       ${summaryRows(t)}
     </section>
 
-    <p class="demo-banner">${raw(icon('alert'))}<span><b>Демо-режим.</b> Заказ не отправляется в магазин, оплата не проводится и деньги не списываются.</span></p>
+    <p class="demo-banner">${raw(icon('alert'))}<span><b>Демо-режим.</b> Заказ не отправляется в магазин, оплата не проводится и деньги не списываются.${STORE.pricesTemporary ? ' Цены в каталоге предварительные.' : ''}</span></p>
     <p class="form-error" id="form-error" role="alert" hidden></p>
     <button class="btn btn-primary btn-block btn-lg" id="submit" type="submit">Оформить заказ</button>
   </form>`);

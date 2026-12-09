@@ -4,18 +4,21 @@ import { icon } from '../ui/icons.js';
 import { store } from '../store.js';
 import { tg } from '../telegram.js';
 
-// Примеры для демонстрации экрана истории (не реальные заказы)
-const SAMPLE_ORDERS = [
-  { id: 'AB-0987', createdAt: '2026-11-28T12:00:00Z', status: 'Доставлен', sample: true, items: [{ title: 'Автомобильная зарядка USB-C', qty: 1, price: 119000 }, { title: 'Набор кабелей для авто', qty: 1, price: 59000 }], totals: { total: 178000 } },
-  { id: 'AB-0954', createdAt: '2026-11-09T12:00:00Z', status: 'Доставлен', sample: true, items: [{ title: 'Ароматизатор в дефлектор', qty: 2, price: 35000 }], totals: { total: 70000 } },
-];
+// Примеры для демонстрации экрана истории (не реальные заказы) — строятся из текущего каталога
+const sampleOrders = (products) => [
+  { id: 'AB-0987', createdAt: '2026-11-28T12:00:00Z', qtys: [[0, 2], [products.length - 1, 1]] },
+  { id: 'AB-0954', createdAt: '2026-11-09T12:00:00Z', qtys: [[1, 1]] },
+].map((o) => {
+  const items = o.qtys.map(([i, qty]) => ({ title: products[i].title, qty, price: products[i].price }));
+  return { id: o.id, createdAt: o.createdAt, status: 'Доставлен', sample: true, items, totals: { total: items.reduce((s, x) => s + x.qty * x.price, 0) } };
+}).filter((o) => o.items.length);
 
 export function profileView(el, ctx) {
   const user = tg.user();
   const name = user ? user.name || user.username : 'Гость';
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'G';
   const c = STORE.contacts;
-  const orders = [...store.orders(), ...SAMPLE_ORDERS];
+  const orders = [...store.orders(), ...(ctx.products.length > 1 ? sampleOrders(ctx.products) : [])];
   const open = ctx.query.get('open');
 
   setHTML(el, html`
