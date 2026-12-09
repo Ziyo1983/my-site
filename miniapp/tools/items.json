@@ -17,6 +17,10 @@
         "Назначение",
         "Нанесение керамики"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40-coating.jpg"
     ]
   },
   {
@@ -41,6 +45,10 @@
         "Окантовка",
         "«Косичка»"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-60x90-braid-double.jpg"
     ]
   },
   {
@@ -65,6 +73,10 @@
         "Окантовка",
         "«Косичка»"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-50x80-braid.jpg"
     ]
   },
   {
@@ -89,6 +101,10 @@
         "Окантовка",
         "«Косичка»"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40x60-braid.jpg"
     ]
   },
   {
@@ -109,6 +125,10 @@
         "Назначение",
         "Стёкла"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-glass-40.jpg"
     ]
   },
   {
@@ -133,7 +153,8 @@
         "Цвет",
         "Синее / жёлтое"
       ]
-    ]
+    ],
+    "brand": "Dry Monster"
   },
   {
     "id": "towel-pu-plain",
@@ -157,7 +178,8 @@
         "Цвет",
         "Синее"
       ]
-    ]
+    ],
+    "brand": "Dry Monster"
   },
   {
     "id": "towel-korean-bw",
@@ -173,17 +195,18 @@
         "Цвет",
         "Белое / чёрное"
       ]
-    ]
+    ],
+    "brand": "Dry Monster"
   },
   {
     "id": "glove-chenille",
     "source": "Перчатки синель",
-    "title": "Перчатки из синели",
+    "title": "Перчатка-«макаронка» для мытья кузова",
     "categoryId": "gloves",
     "art": "glove",
     "tint": "grey",
     "short": "Мягкая синель",
-    "description": "Мягкие перчатки из синели (chenille) для ухода за автомобилем.",
+    "description": "Мягкая перчатка-«макаронка» из синели (chenille) для мытья кузова автомобиля.",
     "specs": [
       [
         "Материал",
@@ -345,6 +368,9 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-byd.jpg"
+    ]
   }
 ]

@@ -34,7 +34,7 @@ export function productView(el, ctx, id) {
     ${p.images && p.images.length ? '' : html`<p class="photo-note">Иллюстрация-заглушка. Реальные фото добавляются в js/data/products.js.</p>`}
 
     <div class="product-main">
-      <a class="eyebrow" href="#/catalog?cat=${p.categoryId}">${cat ? cat.title : ''}</a>
+      <a class="eyebrow" href="#/catalog?cat=${p.categoryId}">${cat ? cat.title : ''}</a>${p.brand ? html` · <a class="eyebrow" href="#/catalog?brand=${encodeURIComponent(p.brand)}">${p.brand}</a>` : ''}
       <h1>${p.title}</h1>
       <div class="product-price">${priceBlock(p)}
         ${p.oldPrice ? html`<span class="save">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>

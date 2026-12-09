@@ -14,45 +14,63 @@ export function homeView(el, ctx) {
   const { products, categories } = ctx;
   const popular = [...products].sort((a, b) => b.popularity - a.popularity).slice(0, 6);
   const count = (id) => products.filter((p) => p.categoryId === id).length;
+  const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))];
+  const count2 = (br) => products.filter((p) => p.brand === br).length;
+  const tgUrl = `https://t.me/${STORE.contacts.telegram}?text=${encodeURIComponent(STORE.custom.message)}`;
 
   setHTML(el, html`
   <div class="home">
     <form class="home-search" id="home-search" role="search">${searchField({ id: 'home-q' })}</form>
 
     <section aria-label="Подборки">
-      <div class="rail promo-rail">${STORE.promos.map((p) => html`
-        <a class="promo promo-${p.tone}" href="${p.href}">
-          <span class="promo-ico">${raw(icon(p.icon))}</span>
-          <span class="promo-title">${p.title}</span>
-          <span class="promo-text">${p.text}</span>
+      <div class="rail story-rail">${STORE.stories.map((st) => html`
+        <a class="story story-${st.tone}" href="${st.tg ? tgUrl : st.href}" ${raw(st.tg ? 'data-tg target="_blank" rel="noopener"' : '')}>
+          <span class="story-ico">${raw(icon(st.icon))}</span>
+          <span class="story-title">${st.title}</span>
         </a>`)}
       </div>
     </section>
 
-    <section class="cta">
-      <div class="cta-body">
-        <span class="cta-kicker">Каталог · ${products.length} ${plural(products.length, ['товар', 'товара', 'товаров'])}</span>
-        <h2>Подбери аксессуары для своего авто</h2>
-        <p>Микрофибра, перчатки, чехлы для ключей и другие мелочи для автомобиля.</p>
-        <a class="btn btn-dark" href="#/catalog">Перейти в каталог ${raw(icon('chevron'))}</a>
-      </div>
-      <div class="cta-art" aria-hidden="true">${raw(icon('grid'))}</div>
+    <a class="banner" href="${tgUrl}" data-tg target="_blank" rel="noopener">
+      <span class="banner-kicker">${STORE.custom.kicker}</span>
+      <h2>${STORE.custom.title}</h2>
+      <p>${STORE.custom.text}</p>
+      <span class="btn btn-dark btn-sm">${STORE.custom.button}</span>
+      <span class="banner-art" aria-hidden="true">${raw(icon('truck'))}</span>
+    </a>
+
+    <section class="bento" aria-label="Быстрые действия">
+      <a class="bento-card" href="#/profile">
+        <span class="bento-ico">${raw(icon('pin'))}</span>
+        <b>Самовывоз</b><span>${STORE.pickupPoints[0].replace(/^[^—]+—\s*/, '')}</span>
+      </a>
+      <a class="bento-card" href="tel:${STORE.contacts.phoneHref}">
+        <span class="bento-ico">${raw(icon('phone'))}</span>
+        <b>Позвонить</b><span>${STORE.contacts.hours.replace(/^Ежедневно,\s*/, 'Ежедневно ')}</span>
+      </a>
+      <a class="bento-big" href="#/catalog">
+        <h2>Выбрать и заказать</h2>
+        <span class="bento-go">${raw(icon('chevron'))}</span>
+      </a>
     </section>
 
-    <section class="custom" aria-labelledby="h-custom">
-      <h2 id="h-custom">${STORE.custom.title}</h2>
-      <p>${STORE.custom.text}</p>
-      <a class="btn btn-soft" href="https://t.me/${STORE.contacts.telegram}?text=${encodeURIComponent(STORE.custom.message)}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}${STORE.custom.button}</a>
-    </section>
+    ${brands.length ? html`<section aria-labelledby="h-brands">
+      <div class="sec-head"><h2 id="h-brands">Бренды</h2></div>
+      <div class="rail">${brands.map((br) => html`
+        <a class="brand-tile" href="#/catalog?brand=${encodeURIComponent(br)}">
+          <b>${br}</b><span>${count2(br)} ${plural(count2(br), ['товар', 'товара', 'товаров'])}</span>
+        </a>`)}
+      </div>
+    </section>` : ''}
 
     <section aria-labelledby="h-cats">
       <div class="sec-head"><h2 id="h-cats">Категории</h2><a href="#/catalog">Все</a></div>
-      <div class="rail cat-rail">${categories.map((c) => html`
-        <a class="cat-card" href="#/catalog?cat=${c.id}">
-          <span class="cat-ico">${raw(icon(c.icon))}</span>
-          <span class="cat-title">${c.title}</span>
-          <span class="cat-count">${count(c.id)} ${plural(count(c.id), ['товар', 'товара', 'товаров'])}</span>
-        </a>`)}
+      <div class="cat-pills">${categories.map((c) => {
+        const ph = products.find((p) => p.categoryId === c.id && p.images && p.images[0]);
+        return html`<a class="cat-pill" href="#/catalog?cat=${c.id}">
+          <span class="cat-thumb">${ph ? html`<img src="${ph.images[0]}" alt="" loading="lazy">` : raw(icon(c.icon))}</span>
+          <span class="cat-name">${c.title}<small>${count(c.id)} ${plural(count(c.id), ['товар', 'товара', 'товаров'])}</small></span>
+        </a>`; })}
       </div>
     </section>
 

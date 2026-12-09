@@ -49,6 +49,7 @@ export function catalogView(el, ctx) {
     dot.hidden = !n; dot.textContent = n;
 
     const tags = [];
+    if (f.brand) tags.push(['brand', f.brand]);
     if (f.tag) tags.push(['tag', STORE.tags[f.tag] || f.tag]);
     if (f.new) tags.push(['new', 'Новинки']);
     if (f.pop) tags.push(['pop', 'Популярные']);
@@ -76,7 +77,7 @@ export function catalogView(el, ctx) {
     const clr = e.target.closest('[data-clear]');
     if (clr) {
       const k = clr.dataset.clear;
-      if (k === 'price') { f.min = ''; f.max = ''; } else f[k] = k === 'tag' ? '' : false;
+      if (k === 'price') { f.min = ''; f.max = ''; } else f[k] = k === 'tag' || k === 'brand' ? '' : false;
       sync(); return;
     }
     if (e.target.closest('[data-act="reset-filters"]')) reset();
