@@ -9,6 +9,11 @@
 
   const S = { user: null, meta: null, theme: 'auto', range: { preset: 'month', from: null, to: null }, group: 'day', jobQ: '', jobMaster: '', seq: 0, installEvt: null, langTouched: false, jobs: new Map() };
   const isOwner = () => S.user?.role === 'owner';
+  const isStaff = () => S.user?.role === 'owner' || S.user?.role === 'partner'; // egasi yoki sherik: barcha raqamlar ko'rinadi
+  // Ulush nomlari: sherik uchun "Mening ulushim / Egasi ulushi", egasi uchun eski nom + "Sherik ulushi"
+  const hasPartner = () => !!S.meta?.partner;
+  const mineL = (oldKey) => (S.user.role === 'partner' ? t('sh.mine') : t(oldKey));
+  const otherL = () => (S.user.role === 'partner' ? t('sh.owner') : t('sh.partner'));
 
   /* ================= API ================= */
   class ApiError extends Error { constructor(code, data, status) { super(code); this.code = code; this.data = data || {}; this.status = status; } }
@@ -76,7 +81,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.08-join5</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.08-join6</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -123,12 +128,16 @@
       { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 },
       { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
     ],
+    partner: [
+      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1, short: 1 },
+      { id: 'stock', icon: 'stock', tab: 1, side: 1 }, { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
+    ],
   };
   const MORE_GROUP = ['more', 'masters', 'settings', 'audit', 'profile'];
 
   function renderShell() {
     const items = NAV[S.user.role];
-    const navBtn = (n, cls) => `<a href="#/${n.id}" class="${cls}${n.accent ? ' accent' : ''}" data-nav="${n.id}" data-group="${n.group || ''}">${icon(n.icon)}<span>${esc(t('nav.' + n.id))}</span></a>`;
+    const navBtn = (n, cls) => `<a href="#/${n.id}" class="${cls}${n.accent ? ' accent' : ''}" data-nav="${n.id}" data-group="${n.group || ''}">${icon(n.icon)}<span>${esc(t(n.short ? 'nav.add_short' : 'nav.' + n.id))}</span></a>`;
     app.innerHTML = `<div class="shell">
       <aside class="side"><div class="brand"><img src="icon.svg" alt="" width="36" height="36"><div><b>${esc(t('app.name'))}</b><small>${esc(S.user.full_name)}</small></div></div>
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
@@ -139,7 +148,7 @@
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'reports', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'stock', 'reports', 'profile'] };
 
   function route() {
     if (!S.user) return;
@@ -184,7 +193,7 @@
   const pageHead = (title, right = '', eyebrow = '') => `<header class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1></div>${right}</header>`;
   const kv = (label, value, cls = '') => `<div class="kv ${cls}"><span>${label}</span><b>${value}</b></div>`;
   const stat = (o) => `<article class="stat ${o.tone || ''}"><div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}</article>`;
-  const lowBanner = (films) => (films.length ? `<a class="banner warn" href="${isOwner() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}</b><span>${films.map((f) => `${esc(f.name)}: ${esc(T.meters(f.stock_m))}`).join(' · ')}</span></div></a>` : '');
+  const lowBanner = (films) => (films.length ? `<a class="banner warn" href="${isStaff() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}</b><span>${films.map((f) => `${esc(f.name)}: ${esc(T.meters(f.stock_m))}`).join(' · ')}</span></div></a>` : '');
   const opts = (list, sel, label = (x) => x.name) => list.map((x) => `<option value="${x.id}"${String(x.id) === String(sel) ? ' selected' : ''}>${esc(label(x))}</option>`).join('');
   const fd = (form) => Object.fromEntries(new FormData(form));
   const frow = (label, input, hint = '') => `<label class="frow"><span>${esc(label)}</span>${input}</label>${hint ? `<p class="hint in">${esc(hint)}</p>` : ''}`;
@@ -193,6 +202,6 @@
   async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
 
   // ====== quyidagi bo'limlar views.js ichida: ======
-  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending };
+  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending };
   T.boot = boot;
 })(window.TINT);

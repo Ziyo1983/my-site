@@ -49,6 +49,19 @@ function text(v, field, { min = 0, max = 100, multiline = false } = {}) {
 const needOwner = (ctx) => { if (ctx.user.role !== 'owner') throw new HttpError(403, 'forbidden'); };
 const bpToPct = (bp) => bp / 100;
 
+// Sherik: egasi ulushining (owner_share) bir qismi. Har bir ish bo'yicha butun so'mga yaxlitlanadi (SQL ROUND bilan bir xil: .5 noldan uzoqqa),
+// bekor qilish (manfiy) aynan teskari bo'ladi. Egasida qolgani = owner_share − sherik ulushi, shuning uchun yig'indi hech qachon o'zgarmaydi.
+const isStaff = (u) => u.role === 'owner' || u.role === 'partner';
+const partnerUser = (db) => db.prepare("SELECT id, full_name FROM users WHERE role='partner' AND active=1 AND deleted_at IS NULL ORDER BY id LIMIT 1").get();
+const partnerBpSetting = (db) => { const v = getSetting(db, 'partner_bp'); return v === undefined || v === null || v === '' ? 5000 : Number(v); };
+const partnerBp = (ctx) => (ctx.pbp ??= (partnerUser(ctx.db) ? partnerBpSetting(ctx.db) : 0));
+const splitOf = (ownerShare, bp) => { const r = Math.round((Math.abs(ownerShare) * bp) / 10000); return ownerShare < 0 ? -r : r; };
+// Ko'ruvchi nuqtai nazari: owner_share = "mening ulushim", other_share = ikkinchi tomon (egasi uchun — sherik, sherik uchun — egasi)
+function shareView(ctx, ownerShare, partnerShare) {
+  const rest = ownerShare - partnerShare;
+  return ctx.user.role === 'partner' ? { owner_share: partnerShare, other_share: rest } : { owner_share: rest, other_share: partnerShare };
+}
+
 function audit(ctx, action, entity = '', entityId = null, details = {}) {
   const u = ctx.user;
   ctx.db.prepare('INSERT INTO audit_log(ts,user_id,username,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?,?)')
@@ -102,14 +115,14 @@ function filmLines(j) {
 }
 const filmName = (lines) => lines.map((l) => l.name).join(' + ');
 
-function jobOwner(j) {
+function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
   return {
     id: j.id, kind: j.kind, reversal_of: j.reversal_of, reversed: !!j.reversed_by, master_id: j.master_id, master_name: j.master_name,
     work_date: j.work_date, car: j.car, plate: j.plate, tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm), film_cost: l.cost })) : undefined,
     film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
-    owner_share: j.owner_share, note: j.note, windows: winOf(j), created_at: j.created_at,
+    owner_share: v.owner_share, other_share: v.other_share, note: j.note, windows: winOf(j), created_at: j.created_at,
   };
 }
 function jobMaster(j) {
@@ -121,7 +134,7 @@ function jobMaster(j) {
     note: j.kind === 'work' ? j.note : '', windows: winOf(j), created_at: j.created_at,
   };
 }
-const jobDto = (ctx, j) => (ctx.user.role === 'owner' ? jobOwner(j) : jobMaster(j));
+const jobDto = (ctx, j) => (isStaff(ctx.user) ? jobOwner(j, shareView(ctx, j.owner_share, splitOf(j.owner_share, partnerBp(ctx)))) : jobMaster(j));
 
 // Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
 const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
@@ -139,7 +152,7 @@ function resolveBp(db, masterUser) {
 function prepareJob(ctx, b) {
   const { db, user } = ctx;
   let master = user;
-  if (user.role === 'owner') {
+  if (isStaff(user)) {
     master = db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND active=1").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
     if (!master) throw new HttpError(400, 'invalid_field', { field: 'master_id' });
   }
@@ -191,41 +204,43 @@ function previewDto(ctx, p) {
   const base = { film_m: m(p.filmMm), revenue: p.revenue, other_expenses: p.other, master_share: p.calc.masterShare,
     enough_stock: !p.lines.some((l) => l.film.stock_mm < l.mm), stock_m: m((p.lines.find((l) => l.film.stock_mm < l.mm) || p.lines[0]).film.stock_mm),
     short_film: p.lines.length > 1 ? p.lines.find((l) => l.film.stock_mm < l.mm)?.film.name : undefined };
-  if (ctx.user.role !== 'owner') return base;
-  return { ...base, film_cost: p.calc.filmCost, net_profit: p.calc.netProfit, owner_share: p.calc.ownerShare, master_percent: bpToPct(p.masterBp), master_name: p.master.full_name };
+  if (!isStaff(ctx.user)) return base;
+  const v = shareView(ctx, p.calc.ownerShare, splitOf(p.calc.ownerShare, partnerBp(ctx)));
+  return { ...base, film_cost: p.calc.filmCost, net_profit: p.calc.netProfit, owner_share: v.owner_share, other_share: v.other_share, master_percent: bpToPct(p.masterBp), master_name: p.master.full_name };
 }
 
 /* ---------- Agregatlar ---------- */
-const SUM_COLS = `COALESCE(SUM(CASE j.kind WHEN 'work' THEN 1 ELSE -1 END),0) AS cars,
+const sumCols = (bp) => `COALESCE(SUM(CASE j.kind WHEN 'work' THEN 1 ELSE -1 END),0) AS cars,
   COALESCE(SUM(j.revenue),0) AS revenue, COALESCE(SUM(j.film_cost),0) AS film_cost, COALESCE(SUM(j.other_expenses),0) AS other_expenses,
   COALESCE(SUM(j.net_profit),0) AS net_profit, COALESCE(SUM(j.owner_share),0) AS owner_share, COALESCE(SUM(j.master_share),0) AS master_share,
+  COALESCE(SUM(CAST(ROUND(j.owner_share * ${bp} / 10000.0) AS INTEGER)),0) AS partner_share,
   COALESCE(SUM(j.film_mm),0) AS film_mm`;
 
-function totals(db, from, to, masterId) {
-  const r = db.prepare(`SELECT ${SUM_COLS} FROM jobs j WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''}`)
+function totals(db, from, to, masterId, bp = 0) {
+  const r = db.prepare(`SELECT ${sumCols(bp)} FROM jobs j WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''}`)
     .get(...(masterId ? [from, to, masterId] : [from, to]));
   return { cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses,
-    net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) };
+    net_profit: r.net_profit, owner_share: r.owner_share, partner_share: r.partner_share, master_share: r.master_share, film_m: m(r.film_mm) };
 }
 // Ustaga: faqat o'ziga tegishli maydonlar
 const totalsMaster = (t) => ({ cars: t.cars, revenue: t.revenue, other_expenses: t.other_expenses, master_share: t.master_share, film_m: t.film_m });
 
 const GROUP_SQL = { day: 'j.work_date', week: "date(j.work_date,'-6 days','weekday 1')", month: 'substr(j.work_date,1,7)' };
 
-function series(db, from, to, group, masterId) {
-  const rows = db.prepare(`SELECT ${GROUP_SQL[group]} AS period, ${SUM_COLS} FROM jobs j
+function series(db, from, to, group, masterId, bp = 0) {
+  const rows = db.prepare(`SELECT ${GROUP_SQL[group]} AS period, ${sumCols(bp)} FROM jobs j
     WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''} GROUP BY period ORDER BY period`)
     .all(...(masterId ? [from, to, masterId] : [from, to]));
   const map = new Map(rows.map((r) => [r.period, r]));
   let list = rows;
   if (group === 'day' && daysBetween(from, to) <= 92) { // bo'sh kunlarni to'ldirish
     list = [];
-    for (let d = from; d <= to; d = addDays(d, 1)) list.push(map.get(d) || { period: d, cars: 0, revenue: 0, film_cost: 0, other_expenses: 0, net_profit: 0, owner_share: 0, master_share: 0, film_mm: 0 });
+    for (let d = from; d <= to; d = addDays(d, 1)) list.push(map.get(d) || { period: d, cars: 0, revenue: 0, film_cost: 0, other_expenses: 0, net_profit: 0, owner_share: 0, partner_share: 0, master_share: 0, film_mm: 0 });
   }
   return list;
 }
-const seriesDto = (ctx, r) => (ctx.user.role === 'owner'
-  ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, owner_share: r.owner_share, master_share: r.master_share, film_m: m(r.film_mm) }
+const seriesDto = (ctx, r) => (isStaff(ctx.user)
+  ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, ...shareView(ctx, r.owner_share, r.partner_share), master_share: r.master_share, film_m: m(r.film_mm) }
   : { period: r.period, cars: r.cars, revenue: r.revenue, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
 
 function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
@@ -237,13 +252,14 @@ function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
 
 /* ---------- Excel matnlari ---------- */
 const XL = {
-  ru: { summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', rate: 'Курс, сум за $1', totalUsd: 'Итого в $ (по текущему курсу)', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', win: { windshield: 'Лобовое', front_left: 'Переднее левое', front_right: 'Переднее правое', rear_left: 'Заднее левое', rear_right: 'Заднее правое', rear_window: 'Заднее стекло', sunroof: 'Люк / крыша', other: 'Другое' }, windows: 'Окна', cm: 'см', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
-  uz: { summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', rate: "Kurs, 1 $ = so'm", totalUsd: 'Jami $ da (joriy kurs bo\'yicha)', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', win: { windshield: 'Old oyna', front_left: "Old chap", front_right: "Old o'ng", rear_left: 'Orqa chap', rear_right: "Orqa o'ng", rear_window: 'Orqa oyna', sunroof: 'Lyuk / tom', other: 'Boshqa' }, windows: 'Oynalar', cm: 'sm', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
-  en: { summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', rate: 'Rate, UZS per $1', totalUsd: 'Total in $ (at current rate)', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', win: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' }, windows: 'Windows', cm: 'cm', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
+  ru: { partner: 'Партнёр', summary: 'Итоги', jobs: 'Работы', stock: 'Склад', period: 'Период', cars: 'Авто', revenue: 'Выручка', film: 'Плёнка (себестоимость)', other: 'Другие расходы', net: 'Чистая прибыль', owner: 'Владельцу', master: 'Мастерам', myShare: 'Моя доля', total: 'Итого', rate: 'Курс, сум за $1', totalUsd: 'Итого в $ (по текущему курсу)', date: 'Дата', masterName: 'Мастер', car: 'Автомобиль', plate: 'Номер', type: 'Тип тонировки', filmName: 'Плёнка', m: 'Метры', kind: 'Запись', win: { windshield: 'Лобовое', front_left: 'Переднее левое', front_right: 'Переднее правое', rear_left: 'Заднее левое', rear_right: 'Заднее правое', rear_window: 'Заднее стекло', sunroof: 'Люк / крыша', other: 'Другое' }, windows: 'Окна', cm: 'см', work: 'Работа', reversal: 'Отмена', mShare: 'Доля мастера', oShare: 'Доля владельца', note: 'Заметка', done: 'Что сделано', fkind: 'Тип', width: 'Ширина, мм', stockM: 'Остаток, м', rolls: 'Рулонов', cpm: 'Себестоимость 1 м', value: 'Стоимость остатка', title: 'Отчёт' },
+  uz: { partner: 'Sherik', summary: 'Jami', jobs: 'Ishlar', stock: 'Ombor', period: 'Davr', cars: 'Avto', revenue: 'Tushum', film: 'Plyonka (tannarx)', other: 'Boshqa xarajat', net: 'Sof foyda', owner: 'Egasiga', master: 'Ustalarga', myShare: 'Mening ulushim', total: 'Jami', rate: "Kurs, 1 $ = so'm", totalUsd: 'Jami $ da (joriy kurs bo\'yicha)', date: 'Sana', masterName: 'Usta', car: 'Avtomobil', plate: 'Raqam', type: 'Tonirovka turi', filmName: 'Plyonka', m: 'Metr', kind: 'Yozuv', win: { windshield: 'Old oyna', front_left: "Old chap", front_right: "Old o'ng", rear_left: 'Orqa chap', rear_right: "Orqa o'ng", rear_window: 'Orqa oyna', sunroof: 'Lyuk / tom', other: 'Boshqa' }, windows: 'Oynalar', cm: 'sm', work: 'Ish', reversal: 'Bekor', mShare: 'Usta ulushi', oShare: 'Egasi ulushi', note: 'Izoh', done: 'Nima qilindi', fkind: 'Turi', width: 'Eni, mm', stockM: 'Qoldiq, m', rolls: 'Rulon', cpm: '1 m tannarxi', value: 'Qoldiq qiymati', title: 'Hisobot' },
+  en: { partner: 'Partner', summary: 'Summary', jobs: 'Jobs', stock: 'Stock', period: 'Period', cars: 'Cars', revenue: 'Revenue', film: 'Film (cost)', other: 'Other expenses', net: 'Net profit', owner: 'Owner', master: 'Masters', myShare: 'My share', total: 'Total', rate: 'Rate, UZS per $1', totalUsd: 'Total in $ (at current rate)', date: 'Date', masterName: 'Master', car: 'Car', plate: 'Plate', type: 'Tint type', filmName: 'Film', m: 'Meters', kind: 'Entry', win: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' }, windows: 'Windows', cm: 'cm', work: 'Job', reversal: 'Reversal', mShare: 'Master share', oShare: 'Owner share', note: 'Note', done: 'Work done', fkind: 'Type', width: 'Width, mm', stockM: 'Stock, m', rolls: 'Rolls', cpm: 'Cost per m', value: 'Stock value', title: 'Report' },
 };
 
 function exportXlsx(ctx) {
   const { db, user } = ctx;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden'); // sherikka Excel berilmaydi
   const { from, to } = range(ctx, db);
   const group = GROUP_SQL[ctx.query.group] ? ctx.query.group : 'day';
   const file = reportFile(db, user, from, to, group);
@@ -258,12 +274,13 @@ function reportFile(db, user, from, to, group = 'day') {
   const owner = user.role === 'owner';
   const masterId = owner ? null : user.id;
   const H = (arr) => arr.map((v) => ({ v, s: 1 }));
-  const periods = series(db, from, to, group, masterId);
+  const pbp = owner && partnerUser(db) ? partnerBpSetting(db) : 0; const pOn = pbp > 0;
+  const periods = series(db, from, to, group, masterId, pbp);
 
-  const sumRows = [[{ v: `${L.title}: ${from} — ${to}`, s: 6 }], [], H(owner ? [L.period, L.cars, L.revenue, L.film, L.other, L.net, L.owner, L.master] : [L.period, L.cars, L.revenue, L.other, L.myShare])];
-  const tot = owner ? [0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0];
+  const sumRows = [[{ v: `${L.title}: ${from} — ${to}`, s: 6 }], [], H(owner ? [L.period, L.cars, L.revenue, L.film, L.other, L.net, L.owner, ...(pOn ? [L.partner] : []), L.master] : [L.period, L.cars, L.revenue, L.other, L.myShare])];
+  const tot = owner ? Array(pOn ? 8 : 7).fill(0) : [0, 0, 0, 0];
   for (const r of periods) {
-    const vals = owner ? [r.cars, r.revenue, r.film_cost, r.other_expenses, r.net_profit, r.owner_share, r.master_share] : [r.cars, r.revenue, r.other_expenses, r.master_share];
+    const vals = owner ? [r.cars, r.revenue, r.film_cost, r.other_expenses, r.net_profit, r.owner_share - r.partner_share, ...(pOn ? [r.partner_share] : []), r.master_share] : [r.cars, r.revenue, r.other_expenses, r.master_share];
     vals.forEach((v, i) => { tot[i] += v; });
     sumRows.push([r.period, ...vals.map((v) => ({ v, s: 2 }))]);
   }
@@ -277,17 +294,17 @@ function reportFile(db, user, from, to, group = 'day') {
   const winL = (j) => (j.kind === 'work' ? winOf(j).map((w) => `${L.win[w.key]}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; ') : '');
   const kindL = (j) => (j.kind === 'work' ? L.work : L.reversal);
   const jobRows = [H(owner
-    ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, L.kind, L.note, L.windows]
+    ? [L.date, L.masterName, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.film, L.other, L.net, L.mShare, L.oShare, ...(pOn ? [L.partner] : []), L.kind, L.note, L.windows]
     : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.other, L.myShare, L.kind, L.done, L.windows])];
   for (const j of jobs) {
     jobRows.push(owner
-      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share, s: 2 }, kindL(j), j.note, winL(j)]
+      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share - splitOf(j.owner_share, pbp), s: 2 }, ...(pOn ? [{ v: splitOf(j.owner_share, pbp), s: 2 }] : []), kindL(j), j.note, winL(j)]
       : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j), j.kind === 'work' ? j.note : '', winL(j)]);
   }
 
   const sheets = [
-    { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, 16] : [14, 8, 16, 16, 16] },
-    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, 10, 28, 46] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40, 46] },
+    { name: L.summary, rows: sumRows, widths: owner ? [14, 8, 16, 20, 16, 16, 16, ...(pOn ? [16] : []), 16] : [14, 8, 16, 16, 16] },
+    { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, ...(pOn ? [14] : []), 10, 28, 46] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40, 46] },
   ];
   if (owner) {
     const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);
@@ -383,7 +400,7 @@ route('POST', '/api/me/password', (ctx) => {
 });
 
 route('GET', '/api/meta', (ctx) => {
-  const { db, user } = ctx; const owner = user.role === 'owner';
+  const { db, user } = ctx; const owner = isStaff(user);
   const films = db.prepare('SELECT * FROM films WHERE active=1 ORDER BY name').all();
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
@@ -395,6 +412,7 @@ route('GET', '/api/meta', (ctx) => {
   if (owner) {
     out.masters = db.prepare("SELECT id, full_name FROM users WHERE role='master' AND active=1 ORDER BY full_name").all();
     out.default_low_stock_m = Number(getSetting(db, 'low_stock_mm')) / 1000;
+    const pu = partnerUser(db); if (pu) out.partner = { name: pu.full_name, pct: bpToPct(partnerBpSetting(db)) };
   }
   return out;
 });
@@ -476,7 +494,7 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
     return rid;
   });
   ctx.kick?.();
-  return { job: jobOwner(db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(id)) };
+  return { job: jobDto(ctx, db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(id)) };
 });
 
 route('GET', '/api/jobs', (ctx) => {
@@ -499,7 +517,8 @@ route('GET', '/api/summary', (ctx) => {
   }
   const masterId = ctx.query.master ? Number(ctx.query.master) : null;
   const films = db.prepare('SELECT * FROM films WHERE active=1').all().map(filmOwner);
-  const byMaster = db.prepare(`SELECT u.id, u.full_name, ${SUM_COLS} FROM jobs j JOIN users u ON u.id=j.master_id
+  const pbp = partnerBp(ctx);
+  const byMaster = db.prepare(`SELECT u.id, u.full_name, ${sumCols(pbp)} FROM jobs j JOIN users u ON u.id=j.master_id
     WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id=?' : ''} GROUP BY u.id ORDER BY revenue DESC`).all(...(masterId ? [from, to, masterId] : [from, to]));
   const mWhere = masterId ? 'AND j.master_id=?' : ''; const mArgs = masterId ? [from, to, masterId] : [from, to];
   const EX = '(SELECT COALESCE(SUM(e.%c),0) FROM job_extra_films e WHERE e.job_id=j.id)';
@@ -511,9 +530,9 @@ route('GET', '/api/summary', (ctx) => {
         WHERE j.work_date BETWEEN ? AND ? ${mWhere}
     ) GROUP BY id HAVING film_mm <> 0 ORDER BY film_mm DESC`).all(...mArgs, ...mArgs);
   return {
-    from, to, totals: totals(db, from, to, masterId),
+    from, to, totals: (({ partner_share, ...t }) => ({ ...t, ...shareView(ctx, t.owner_share, partner_share) }))(totals(db, from, to, masterId, pbp)),
     stock: { total_m: films.reduce((s, f) => s + f.stock_m, 0), rolls: Math.round(films.reduce((s, f) => s + f.rolls_equiv, 0) * 100) / 100, value: films.reduce((s, f) => s + f.stock_value, 0), low: films.filter((f) => f.low) },
-    by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, owner_share: r.owner_share })),
+    by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, ...shareView(ctx, r.owner_share, r.partner_share) })),
     by_film: byFilm.map((r) => ({ id: r.id, name: r.name, film_m: m(r.film_mm), film_cost: r.film_cost })),
   };
 });
@@ -522,14 +541,14 @@ route('GET', '/api/series', (ctx) => {
   const { from, to } = range(ctx, ctx.db);
   const group = GROUP_SQL[ctx.query.group] ? ctx.query.group : 'day';
   const masterId = ctx.user.role === 'master' ? ctx.user.id : (ctx.query.master ? Number(ctx.query.master) : null);
-  return { group, series: series(ctx.db, from, to, group, masterId).map((r) => seriesDto(ctx, r)) };
+  return { group, series: series(ctx.db, from, to, group, masterId, isStaff(ctx.user) ? partnerBp(ctx) : 0).map((r) => seriesDto(ctx, r)) };
 });
 
 route('GET', '/api/export', exportXlsx);
 
 /* ----- Faqat egasi: plyonka ----- */
 const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
-route('GET', '/api/films', { owner: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
+route('GET', '/api/films', { staff: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
 
 /* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */
 const filmUnit = (db) => (getSetting(db, 'film_unit') === 'm2' ? 'm2' : 'm');
@@ -665,7 +684,7 @@ route('POST', '/api/films/:id/adjust', { owner: true }, (ctx) => {
   return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)) };
 });
 
-route('GET', '/api/films/:id/history', { owner: true }, (ctx) => {
+route('GET', '/api/films/:id/history', { staff: true }, (ctx) => {
   const id = Number(ctx.params.id);
   const rows = ctx.db.prepare(`SELECT * FROM (
       SELECT 'movement' AS src, mv.id AS id, mv.kind AS kind, mv.delta_mm AS delta_mm, mv.total_cost AS total_cost, mv.note AS note, mv.created_at AS created_at, u.full_name AS who
@@ -771,19 +790,21 @@ route('POST', '/api/devices/:id/revoke', { owner: true }, (ctx) => {
 route('POST', '/api/users/invite', { owner: true }, (ctx) => {
   const b = ctx.body;
   const full_name = text(b.full_name, 'full_name', { min: 1, max: 80 });
-  const bp = b.master_percent === undefined || b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
-  if (b.master_percent !== undefined && b.master_percent !== null && b.master_percent !== '' && bp === null) throw bad('master_percent');
-  let username; do { username = 'usta-' + crypto.randomBytes(3).toString('hex'); } while (ctx.db.prepare('SELECT 1 FROM users WHERE username=?').get(username));
+  const role = b.role === 'partner' ? 'partner' : 'master';
+  if (role === 'partner' && partnerUser(ctx.db)) throw new HttpError(409, 'partner_exists'); // sherik bitta
+  const bp = role === 'partner' || b.master_percent === undefined || b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
+  if (role === 'master' && b.master_percent !== undefined && b.master_percent !== null && b.master_percent !== '' && bp === null) throw bad('master_percent');
+  let username; do { username = (role === 'partner' ? 'sherik-' : 'usta-') + crypto.randomBytes(3).toString('hex'); } while (ctx.db.prepare('SELECT 1 FROM users WHERE username=?').get(username));
   const out = tx(ctx.db, () => {
-    const id = Number(ctx.db.prepare("INSERT INTO users(username,full_name,role,pass_hash,master_bp,lang,created_at) VALUES(?,?,'master',?,?,?,?)")
-      .run(username, full_name, A.hashPassword(crypto.randomBytes(24).toString('base64url')), bp, ctx.user.lang, now()).lastInsertRowid); // parol tasodifiy — kirish faqat havola orqali
+    const id = Number(ctx.db.prepare("INSERT INTO users(username,full_name,role,pass_hash,master_bp,lang,created_at) VALUES(?,?,?,?,?,?,?)")
+      .run(username, full_name, role, A.hashPassword(crypto.randomBytes(24).toString('base64url')), bp, ctx.user.lang, now()).lastInsertRowid); // parol tasodifiy — kirish faqat havola orqali
     return { id, invite: makeInvite(ctx.db, id) };
   });
-  audit(ctx, 'user_create', 'user', out.id, { username, full_name, master_percent: bp === null ? null : bpToPct(bp), invite: true });
+  audit(ctx, 'user_create', 'user', out.id, { username, full_name, role, master_percent: bp === null ? null : bpToPct(bp), invite: true });
   return { user: masterRow(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(out.id), Number(getSetting(ctx.db, 'master_bp'))), invite: out.invite };
 });
 route('POST', '/api/users/:id/invite', { owner: true }, (ctx) => {
-  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND active=1 AND deleted_at IS NULL").get(Number(ctx.params.id));
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role IN ('master','partner') AND active=1 AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
   audit(ctx, 'invite_create', 'user', u.id, {});
   return { invite: makeInvite(ctx.db, u.id) };
@@ -792,7 +813,7 @@ route('POST', '/api/users/:id/invite', { owner: true }, (ctx) => {
 route('GET', '/api/users', { owner: true }, (ctx) => {
   const def = Number(getSetting(ctx.db, 'master_bp'));
   const devs = ctx.db.prepare("SELECT id,user_id,label,status,created_at,decided_at FROM devices WHERE status='approved' ORDER BY id DESC").all();
-  const users = ctx.db.prepare("SELECT * FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all()
+  const users = ctx.db.prepare("SELECT * FROM users WHERE role IN ('master','partner') AND deleted_at IS NULL ORDER BY role DESC, active DESC, full_name").all()
     .map((u) => ({ ...masterRow(u, def), devices: devs.filter((d) => d.user_id === u.id).map(({ user_id, ...d }) => d) }));
   return { users, pending: pendingDevices(ctx.db) };
 });
@@ -813,12 +834,12 @@ route('POST', '/api/users', { owner: true }, (ctx) => {
 });
 
 route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
-  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(Number(ctx.params.id));
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role IN ('master','partner') AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
   const b = ctx.body; const sets = []; const args = []; const ch = {}; let killSessions = false;
   if (b.full_name !== undefined) { const n = text(b.full_name, 'full_name', { min: 1, max: 80 }); sets.push('full_name=?'); args.push(n); ch.full_name = n; }
   if (b.active !== undefined) { sets.push('active=?'); args.push(b.active ? 1 : 0); ch.active = !!b.active; if (!b.active) killSessions = true; }
-  if (b.master_percent !== undefined) {
+  if (b.master_percent !== undefined && u.role === 'master') {
     const bp = b.master_percent === null || b.master_percent === '' ? null : F.percentToBp(b.master_percent);
     if (bp === null && b.master_percent !== null && b.master_percent !== '') throw bad('master_percent');
     sets.push('master_bp=?'); args.push(bp); ch.master_percent = bp === null ? null : bpToPct(bp); // faqat kelgusi ishlarga
@@ -838,7 +859,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -863,6 +884,12 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const p = Math.round(num(ctx.body.film_waste_pct, 'film_waste_pct', { min: 0, max: 50 }) * 10) / 10;
     if (p !== wastePct(ctx.db)) ch.film_waste_pct = { from: wastePct(ctx.db), to: p };
     setSetting(ctx.db, 'film_waste_pct', p);
+  }
+  if (ctx.body.partner_pct !== undefined) {
+    const bp = F.percentToBp(ctx.body.partner_pct);
+    if (bp === null) throw bad('partner_pct');
+    if (bp !== partnerBpSetting(ctx.db)) ch.partner_pct = { from: before.partner_pct, to: bpToPct(bp) };
+    setSetting(ctx.db, 'partner_bp', bp);
   }
   if (ctx.body.usd_rate !== undefined) {
     const r = parseRate(ctx.body.usd_rate);
@@ -986,7 +1013,7 @@ module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS, buildOwner
 // Ustani o'chirish (svayp). Ishi/harakati yo'q bo'lsa — bazadan butunlay; bor bo'lsa — tarix (hisobot, Excel) buzilmasligi uchun
 // faqat ro'yxatdan yashiriladi va kira olmaydi (ism hisobotlarda qoladi).
 route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
-  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(Number(ctx.params.id));
+  const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role IN ('master','partner') AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
   const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) c').get({ i: u.id }).c > 0;
   tx(ctx.db, () => {

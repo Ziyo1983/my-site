@@ -67,6 +67,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
     const { r, params } = found;
     if (!r.opts.public && !user) throw new HttpError(401, 'unauthorized');
     if (r.opts.owner && user.role !== 'owner') throw new HttpError(403, 'forbidden');
+    if (r.opts.staff && user.role !== 'owner' && user.role !== 'partner') throw new HttpError(403, 'forbidden'); // egasi yoki sherik (faqat ko'rish)
     const ctx = { db, user, token, ip: clientIp(req), limiter, params, kick: tg ? tg.kick : null, query: Object.fromEntries(url.searchParams), body: mutating ? await readBody(req) : {} };
     const out = await r.fn(ctx); // marshrutlar async bo'lishi mumkin (Telegram)
     const cookieBase = `sid=%V; HttpOnly; SameSite=Strict; Path=/${isHttps(req) ? '; Secure' : ''}`;

@@ -2,7 +2,7 @@
 // Ekranlar (2-qism): ombor, hisobotlar, ustalar, sozlamalar, jurnal, profil + umumiy hodisalar.
 (function (T) {
   const { t, esc, icon } = T;
-  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, autoGroup, curSwitch, pageHead, kv, opts, fd, frow, sw, busy, isOwner } = C;
+  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, autoGroup, curSwitch, pageHead, kv, opts, fd, frow, sw, busy, isOwner, isStaff, hasPartner, mineL, otherL } = C;
   const { actions, forms } = T;
   const closeBtn = (k = 'close') => `<button class="btn plain" data-act="sheet-close" type="button">${esc(t(k))}</button>`;
   const sheetHead = (title, k) => `<div class="sheet-head"><h2>${esc(title)}</h2>${closeBtn(k || 'cancel')}</div>`;
@@ -15,13 +15,13 @@
     const row = (f) => {
       const pct = Math.min(100, (f.stock_m / (f.roll_length_m * 3)) * 100);
       const tone = f.empty ? 'red' : f.low ? 'orange' : 'green';
-      return `<button class="row film${f.active ? '' : ' off'}" data-act="film" data-id="${f.id}"><div class="row-main"><b>${esc(f.name)}</b>${f.kind ? `<span class="badge gray">${esc(f.kind)}</span>` : ''}${f.no_price ? `<span class="badge red">${esc(t('film.no_price'))}</span>` : ''}${f.empty ? `<span class="badge red">${esc(t('b.empty'))}</span>` : f.low ? `<span class="badge orange">${esc(t('b.low'))}</span>` : ''}${f.active ? '' : `<span class="badge gray">${esc(t('b.archived'))}</span>`}</div>
+      return `<button class="row film${f.active ? '' : ' off'}"${isOwner() ? ` data-act="film" data-id="${f.id}"` : ''}><div class="row-main"><b>${esc(f.name)}</b>${f.kind ? `<span class="badge gray">${esc(f.kind)}</span>` : ''}${f.no_price ? `<span class="badge red">${esc(t('film.no_price'))}</span>` : ''}${f.empty ? `<span class="badge red">${esc(t('b.empty'))}</span>` : f.low ? `<span class="badge orange">${esc(t('b.low'))}</span>` : ''}${f.active ? '' : `<span class="badge gray">${esc(t('b.archived'))}</span>`}</div>
         <div class="row-sub">${esc(t('film.sub', { w: T.num(f.width_mm / 10, 1), l: T.num(f.roll_length_m, 1), c: T.money(f.cost_per_m) }))}</div>
         <div class="bar"><i class="${tone}" style="width:${pct.toFixed(1)}%"></i></div></div>
         <div class="row-r"><b>${esc(T.meters(f.stock_m))}</b><small>${esc(t('film.rolls', { n: T.num(f.rolls_equiv, 1) }))}</small></div></button>`;
     };
-    setView(seq, `${pageHead(t('nav.stock'), `<div class="head-r">${curSwitch()}<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button></div>`)}
-      <div class="btn-row"><button class="btn tint" data-act="film-import">${esc(t('film.import'))}</button></div>
+    setView(seq, `${pageHead(t('nav.stock'), `<div class="head-r">${curSwitch()}${isOwner() ? `<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button>` : ''}</div>`)}
+      ${isOwner() ? `<div class="btn-row"><button class="btn tint" data-act="film-import">${esc(t('film.import'))}</button></div>` : ''}
       <section class="stats three">${[['stock', t('s.stock'), T.meters(tot), ''], ['stock', t('film.rolls_total'), T.num(rolls, 1), ''], ['coins', t('film.value'), T.money(val), '']].map(([i, l, v]) => `<article class="stat gray"><p class="stat-l">${esc(l)}</p><p class="stat-v">${esc(v)}</p></article>`).join('')}</section>
       ${films.length ? `<div class="list">${films.map(row).join('')}</div>` : `<div class="empty">${icon('stock')}<p>${esc(t('film.none'))}</p></div>`}`);
   }
@@ -124,14 +124,14 @@
   async function vReports(seq) {
     const g = S.group;
     const r = await api('GET', `/series?${qs()}&group=${g}`); lastSeries = r.series;
-    const own = isOwner();
-    const cols = own ? ['cars', 'revenue', 'film_cost', 'other_expenses', 'net_profit', 'owner_share', 'master_share'] : ['cars', 'revenue', 'other_expenses', 'master_share'];
-    const head = (k) => ({ cars: t('s.cars'), revenue: t('s.revenue'), film_cost: t('r.film_cost'), other_expenses: t('r.other'), net_profit: t('s.net'), owner_share: t('s.owner'), master_share: own ? t('s.master') : t('r.my_share') }[k]);
+    const own = isStaff();
+    const cols = own ? ['cars', 'revenue', 'film_cost', 'other_expenses', 'net_profit', 'owner_share', ...(hasPartner() ? ['other_share'] : []), 'master_share'] : ['cars', 'revenue', 'other_expenses', 'master_share'];
+    const head = (k) => ({ cars: t('s.cars'), revenue: t('s.revenue'), film_cost: t('r.film_cost'), other_expenses: t('r.other'), net_profit: t('s.net'), owner_share: mineL('s.owner'), other_share: otherL(), master_share: own ? t('s.master') : t('r.my_share') }[k]);
     const tot = Object.fromEntries(cols.map((k) => [k, r.series.reduce((a, x) => a + x[k], 0)]));
     const label = (p) => (g === 'month' ? T.month(p) : g === 'week' ? `${T.date(p)} – ${T.date(T.addDays(p, 6))}` : T.date(p));
-    const cell = (k, v) => `<td class="${k === 'cars' ? '' : 'n '}${['net_profit', 'owner_share', 'master_share'].includes(k) ? T.cls(v) : ''}">${esc(k === 'cars' ? T.num(v) : T.money(v))}</td>`;
+    const cell = (k, v) => `<td class="${k === 'cars' ? '' : 'n '}${['net_profit', 'owner_share', 'other_share', 'master_share'].includes(k) ? T.cls(v) : ''}">${esc(k === 'cars' ? T.num(v) : T.money(v))}</td>`;
     const rows = r.series.filter((x) => x.cars !== 0 || x.revenue !== 0);
-    setView(seq, `${pageHead(t('nav.reports'), `<div class="head-r">${curSwitch()}<button class="btn tint sm" data-act="export">${icon('download')} ${esc(t('export'))}</button></div>`)}${rangeBar()}
+    setView(seq, `${pageHead(t('nav.reports'), `<div class="head-r">${curSwitch()}${isOwner() ? `<button class="btn tint sm" data-act="export">${icon('download')} ${esc(t('export'))}</button>` : ''}</div>`)}${rangeBar()}
       <div class="seg" role="group">${['day', 'week', 'month'].map((x) => `<button data-act="group" data-v="${x}" class="${g === x ? 'on' : ''}">${esc(t('g.' + x))}</button>`).join('')}</div>
       <section class="card flush">${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('f.period'))}</th>${cols.map((k) => `<th class="${k === 'cars' ? '' : 'n'}">${esc(head(k))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((x) => `<tr><th>${esc(label(x.period))}</th>${cols.map((k) => cell(k, x[k])).join('')}</tr>`).join('')}</tbody>
@@ -164,8 +164,8 @@
     const r = await api('GET', '/users'); users = r.users; pending = r.pending; C.setPending?.(pending.length);
     setView(seq, `${pageHead(t('nav.masters'), `<button class="btn tint sm" data-act="user-new">${icon('plus')} ${esc(t('master.add'))}</button>`)}
       ${reqCards()}
-      ${users.length ? `<div class="list">${users.map((u) => `<div class="swipe"><button type="button" class="swipe-del" data-act="user-del-ask" data-id="${u.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button><button class="row${u.active ? '' : ' off'}" data-act="user" data-id="${u.id}"><span class="avatar">${esc(T.initials(u.full_name))}</span><div class="row-main"><b>${esc(u.full_name)}</b>${u.active ? '' : `<span class="badge gray">${esc(t('b.disabled'))}</span>`}<div class="row-sub">@${esc(u.username)}</div></div><div class="row-r"><b>${esc(T.num(u.effective_percent, 2))}%</b><small>${esc(t(u.master_percent === null ? 'master.default' : 'master.personal'))}</small></div></button></div>`).join('')}</div>` : `<div class="empty">${icon('users')}<p>${esc(t('master.none'))}</p></div>`}
-      <p class="hint">${esc(t('master.hint'))}</p>`);
+      ${users.length ? `<div class="list">${users.map((u) => `<div class="swipe"><button type="button" class="swipe-del" data-act="user-del-ask" data-id="${u.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button><button class="row${u.active ? '' : ' off'}" data-act="user" data-id="${u.id}"><span class="avatar">${esc(T.initials(u.full_name))}</span><div class="row-main"><b>${esc(u.full_name)}</b>${u.role === 'partner' ? `<span class="badge">${esc(t('role.partner'))}</span>` : ''}${u.active ? '' : `<span class="badge gray">${esc(t('b.disabled'))}</span>`}<div class="row-sub">@${esc(u.username)}</div></div>${u.role === 'partner' ? '' : `<div class="row-r"><b>${esc(T.num(u.effective_percent, 2))}%</b><small>${esc(t(u.master_percent === null ? 'master.default' : 'master.personal'))}</small></div>`}</button></div>`).join('')}</div>` : `<div class="empty">${icon('users')}<p>${esc(t('master.none'))}</p></div>`}
+      <p class="hint">${esc(t('master.hint'))}</p><p class="hint">${esc(t('master.partner_hint'))}</p>`);
   }
   const decide = (kind) => (el) => busy(el, async () => {
     try { await api('POST', `/devices/${el.dataset.id}/${kind}`, {}); T.toast(t(kind === 'approve' ? 'master.approved_ok' : 'master.rejected_ok')); C.route(); } catch (e) { fail(e); C.route(); }
@@ -189,7 +189,7 @@
   };
   actions['invite-share'] = () => { const inp = $('#invite-url'); if (inp) navigator.share({ url: inp.value }).catch(() => {}); };
   actions['user-new'] = () => T.sheet(sheetHead(t('master.add')) + `<form data-form="user-new" class="stack" autocomplete="off"><div class="group">
-    ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" data-autofocus>`)}${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}</div>
+    ${frow(t('master.role'), `<select name="role"><option value="master">${esc(t('master.role_master'))}</option><option value="partner">${esc(t('master.role_partner'))}</option></select>`)}${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" data-autofocus>`)}${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}</div>
     <details class="more"><summary>${esc(t('master.pwd_opt'))}</summary><div class="group">
     ${frow(t('f.username'), `<input name="username" maxlength="32" autocapitalize="none" pattern="[A-Za-z0-9._\\-]*">`)}${frow(t('f.password'), `<input name="password" type="text" minlength="8" autocomplete="new-password" autocapitalize="none">`, t('master.pwd_opt_hint'))}</div></details>
     <button class="btn primary big" type="submit">${esc(t('master.create'))}</button></form>`);
@@ -206,7 +206,7 @@
     const u = users.find((x) => x.id === +el.dataset.id);
     T.sheet(sheetHead(u.full_name) + `<form data-form="user-edit" class="stack" autocomplete="off"><input type="hidden" name="id" value="${u.id}"><div class="group">
       ${frow(t('f.full_name'), `<input name="full_name" required maxlength="80" value="${esc(u.full_name)}">`)}
-      ${frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" value="${u.master_percent ?? ''}" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}
+      ${u.role === 'partner' ? '' : frow(t('f.master_percent'), `<input name="master_percent" inputmode="decimal" value="${u.master_percent ?? ''}" placeholder="${esc(t('master.default'))}">`, t('master.pct_hint'))}
       ${frow(t('f.active'), sw('active', u.active))}</div>
       <section class="card"><h3>${esc(t('master.devices'))}</h3>${u.devices.length ? u.devices.map((d) => `<div class="req-row"><div class="row-main"><b>${esc(d.label || '—')}</b><div class="row-sub">${esc(T.date((d.decided_at || d.created_at).slice(0, 10)))}</div></div><button type="button" class="btn plain sm" data-act="dev-revoke" data-id="${d.id}">${esc(t('master.dev_revoke'))}</button></div>`).join('') : `<p class="hint">${esc(t('master.dev_none'))}</p>`}
       ${u.active ? `<button type="button" class="btn tint" data-act="user-link" data-id="${u.id}">${esc(t('master.new_link'))}</button>` : ''}</section>
@@ -220,13 +220,14 @@
   forms['user-new'] = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f); const pct = d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent);
     try {
-      if (d.username.trim() || d.password) { await api('POST', '/users', { full_name: d.full_name, username: d.username, password: d.password, master_percent: pct }); await filmDone(t('saved')); return; }
-      const r = await api('POST', '/users/invite', { full_name: d.full_name, master_percent: pct });
+      if (d.role === 'master' && (d.username.trim() || d.password)) { await api('POST', '/users', { full_name: d.full_name, username: d.username, password: d.password, master_percent: pct }); await filmDone(t('saved')); return; }
+      const r = await api('POST', '/users/invite', { full_name: d.full_name, master_percent: pct, role: d.role });
       T.closeSheet(); linkSheet(r.user.full_name, r.invite.token); C.route();
     } catch (e) { fail(e); }
   });
   forms['user-edit'] = (f) => busy($('button[type=submit]', f), async () => {
-    const d = fd(f); const body = { full_name: d.full_name, active: !!f.active.checked, master_percent: d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent) };
+    const d = fd(f); const body = { full_name: d.full_name, active: !!f.active.checked };
+    if (d.master_percent !== undefined) body.master_percent = d.master_percent.trim() === '' ? null : T.parseDec(d.master_percent);
     if (d.password) body.password = d.password;
     try { await api('PATCH', `/users/${d.id}`, body); await filmDone(t('saved')); } catch (e) { fail(e); }
   });
@@ -291,6 +292,9 @@
   forms.waste = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_waste_pct: T.parseDec(fd(f).film_waste_pct) }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  forms.partner = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { partner_pct: T.parseDec(fd(f).partner_pct) }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.rate = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { usd_rate: T.parseDec(fd(f).usd_rate) }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
@@ -311,6 +315,9 @@
       <form data-form="waste" class="card stack"><h2>${esc(t('set.waste'))}</h2><p class="hint">${esc(t('set.waste_hint'))}</p>
         <div class="group">${frow(t('f.waste'), `<input name="film_waste_pct" inputmode="decimal" value="${s.film_waste_pct}">`)}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="partner" class="card stack"><h2>${esc(t('set.partner'))}</h2>${s.has_partner ? `<p class="hint">${esc(t('set.partner_hint'))}</p>
+        <div class="group">${frow(t('f.partner_pct'), `<input name="partner_pct" inputmode="decimal" value="${s.partner_pct}">`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button>` : `<p class="hint">${esc(t('set.partner_none'))}</p>`}</form>
       <form data-form="split" class="card stack"><h2>${esc(t('set.split'))}</h2><p class="hint">${esc(t('set.split_hint'))}</p>
         <div class="split"><div class="split-bar"><i id="sp-owner" style="width:${s.owner_percent}%"></i></div><div class="split-lab"><span>${esc(t('s.owner'))} <b id="sp-o">${esc(T.num(s.owner_percent, 2))}%</b></span><span>${esc(t('s.master'))} <b id="sp-m">${esc(T.num(s.master_percent, 2))}%</b></span></div></div>
         <input type="range" name="range" min="0" max="100" step="1" value="${Math.round(s.master_percent)}" aria-label="${esc(t('f.master_percent'))}">

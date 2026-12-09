@@ -3,13 +3,13 @@
 (function (T) {
   const { t, esc, icon } = T;
   const C = T.core;
-  const { S, api, fail, $, $$, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner } = C;
+  const { S, api, fail, $, $$, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL } = C;
   const actions = {}; const forms = {};
   T.actions = actions; T.forms = forms;
 
   /* =================== BOSH SAHIFA =================== */
   async function vHome(seq) {
-    return isOwner() ? homeOwner(seq) : homeMaster(seq);
+    return isStaff() ? homeOwner(seq) : homeMaster(seq);
   }
 
   async function homeOwner(seq) {
@@ -22,7 +22,8 @@
       stat({ icon: 'coins', label: t('s.revenue'), value: T.money(tt.revenue), sub: esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) })), tone: 'blue' }),
       stat({ icon: 'minus', label: t('s.expenses'), value: T.money(tt.expenses), sub: esc(t('s.exp_split', { f: T.money(tt.film_cost), o: T.money(tt.other_expenses) })), tone: 'orange' }),
       stat({ icon: 'trend', label: t('s.net'), value: T.money(tt.net_profit), cls: T.cls(tt.net_profit), sub: esc(t('s.net_sub')), tone: 'green hero' }),
-      stat({ icon: 'shield', label: t('s.owner'), value: T.money(tt.owner_share), cls: T.cls(tt.owner_share), sub: esc(t('s.of_net', { p: share(tt.owner_share, tt.net_profit) })), tone: 'indigo' }),
+      stat({ icon: 'shield', label: mineL('s.owner'), value: T.money(tt.owner_share), cls: T.cls(tt.owner_share), sub: esc(t('s.of_net', { p: share(tt.owner_share, tt.net_profit) })), tone: 'indigo' }),
+      ...(hasPartner() ? [stat({ icon: 'user', label: otherL(), value: T.money(tt.other_share), cls: T.cls(tt.other_share), sub: esc(t('s.of_net', { p: share(tt.other_share, tt.net_profit) })), tone: 'orange' })] : []),
       stat({ icon: 'user', label: t('s.master'), value: T.money(tt.master_share), sub: esc(t('s.of_net', { p: share(tt.master_share, tt.net_profit) })), tone: 'purple' }),
       stat({ icon: 'stock', label: t('s.stock'), value: T.meters(sum.stock.total_m), sub: esc(t('s.stock_sub', { r: T.num(sum.stock.rolls, 1), v: T.money(sum.stock.value) })) + (lowN ? ` · <span class="neg">${esc(t('s.low_n', { n: lowN }))}</span>` : ''), tone: lowN ? 'red' : 'teal' }),
       stat({ icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
@@ -31,7 +32,7 @@
     setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
       <section class="stats">${cards}</section>
       <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
-      <div class="grid2"><section class="card"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: t('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
+      <div class="grid2"><section class="card"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: mineL('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, ...(hasPartner() ? [{ label: otherL(), value: tt.other_share, color: 'var(--c-partner)' }] : []), { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
       <section class="card"><h2>${esc(t('h.film_use'))}</h2>${T.hbars(sum.by_film.map((f) => ({ label: f.name, value: f.film_m, text: `${T.meters(f.film_m)} · ${T.money(f.film_cost)}` })))}</section></div>${byMaster}`);
   }
 
@@ -68,10 +69,10 @@
   function jobRow(j) {
     S.jobs.set(j.id, j);
     const rev = j.kind === 'reversal';
-    const amount = isOwner() ? j.net_profit : j.master_share;
+    const amount = isStaff() ? j.net_profit : j.master_share;
     const sum = rev ? '' : winSum(j);
     const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
-      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isOwner() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
+      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isStaff() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
     // Egasi: yozuvni chapga surib "O'chirish" tugmasini ochadi (iPhone'dagidek)
     return isOwner() ? `<div class="swipe"><button type="button" class="swipe-del" data-act="delete-ask" data-id="${j.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button>${row}</div>` : row;
@@ -117,7 +118,7 @@
 
   async function vJobs(seq) {
     const right = `<div class="head-r">${curSwitch()}<a class="btn tint sm" href="#/add">${icon('plus')} ${esc(t('add.short'))}</a></div>`;
-    const masterSel = isOwner() ? `<select data-act="job-master" aria-label="${esc(t('f.master_id'))}"><option value="">${esc(t('all_masters'))}</option>${opts(S.meta.masters.map((m) => ({ id: m.id, name: m.full_name })), S.jobMaster)}</select>` : '';
+    const masterSel = isStaff() ? `<select data-act="job-master" aria-label="${esc(t('f.master_id'))}"><option value="">${esc(t('all_masters'))}</option>${opts(S.meta.masters.map((m) => ({ id: m.id, name: m.full_name })), S.jobMaster)}</select>` : '';
     setView(seq, `${pageHead(t('nav.jobs'), right)}${rangeBar()}
       <div class="searchbar">${icon('search')}<input type="search" id="job-q" placeholder="${esc(t('search.ph'))}" value="${esc(S.jobQ)}" autocomplete="off">${masterSel}</div>
       <div id="jobs-list"></div>`);
@@ -127,7 +128,7 @@
   async function loadJobs(seq, reset) {
     if (reset) jobOffset = 0;
     const box = $('#jobs-list'); if (!box) return;
-    const r = await api('GET', `/jobs?${qs()}&limit=50&offset=${jobOffset}&q=${encodeURIComponent(S.jobQ)}${isOwner() && S.jobMaster ? `&master=${S.jobMaster}` : ''}`);
+    const r = await api('GET', `/jobs?${qs()}&limit=50&offset=${jobOffset}&q=${encodeURIComponent(S.jobQ)}${isStaff() && S.jobMaster ? `&master=${S.jobMaster}` : ''}`);
     if (stale(seq)) return;
     jobOffset += r.jobs.length;
     let html = ''; let cur = null;
@@ -150,21 +151,21 @@
   /* ----- Ish kartochkasi ----- */
   actions.job = (el) => {
     const j = S.jobs.get(+el.dataset.id); if (!j) return;
-    const own = isOwner(); const rev = j.kind === 'reversal';
+    const own = isStaff(); const adm = isOwner(); const rev = j.kind === 'reversal';
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
       + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name))
       + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : kv(t('f.film_id'), esc(j.film_name)))
       + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
       + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (j.films ? '' : ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`)) : '')
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
-    if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(t('r.owner_share'), esc(T.money(j.owner_share)));
+    if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(mineL('r.owner_share'), esc(T.money(j.owner_share))) + (hasPartner() ? kv(otherL(), esc(T.money(j.other_share))) : '');
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
     if (j.windows?.length) rows += `<div class="kv col"><span>${esc(t('win.title'))}</span><ul class="win-show">${j.windows.map((w) => `<li>${esc(winText(w))}</li>`).join('')}</ul></div>`;
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
-    const canReverse = own && j.kind === 'work' && !j.reversed;
+    const canReverse = adm && j.kind === 'work' && !j.reversed;
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
-      ${own ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
+      ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
   };
   actions['reverse-ask'] = (el) => {
@@ -198,7 +199,7 @@
   const filmOptions = (films, sel) => films.map((f) => `<option value="${f.id}"${f.id === sel ? ' selected' : ''}${f.no_price ? ' disabled' : ''}>${esc(`${f.name} — ${T.meters(f.stock_m)}${f.no_price ? ' · ' + t('film.no_price') : f.empty ? ' ⛔' : f.low ? ' ⚠' : ''}`)}</option>`).join('');
   async function vAdd(seq) {
     await C.loadMeta();
-    const m = S.meta; const own = isOwner();
+    const m = S.meta; const own = isStaff();
     const films = m.films;
     if (!films.length || !m.tint_types.length) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t(films.length ? 'add.no_tint' : 'add.no_film'))}</p></div>`);
     if (films.every((f) => f.no_price)) return setView(seq, `${pageHead(t('add.title'))}<div class="empty">${icon('stock')}<p>${esc(t('err.film_no_price'))}</p></div>`);
@@ -253,9 +254,9 @@
   // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
   function resultRows(p) {
     let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue)));
-    if (isOwner()) h += kv(t('r.film_cost'), esc(T.money(p.film_cost)));
+    if (isStaff()) h += kv(t('r.film_cost'), esc(T.money(p.film_cost)));
     if (p.other_expenses) h += kv(t('r.other'), esc(T.money(p.other_expenses)));
-    if (isOwner()) return h + kv(t('r.net'), esc(T.money(p.net_profit)), 'strong ' + T.cls(p.net_profit)) + kv(t('r.master_share', { p: T.num(p.master_percent, 2) }), esc(T.money(p.master_share))) + kv(t('r.owner_share'), esc(T.money(p.owner_share)), 'big');
+    if (isStaff()) return h + kv(t('r.net'), esc(T.money(p.net_profit)), 'strong ' + T.cls(p.net_profit)) + kv(t('r.master_share', { p: T.num(p.master_percent, 2) }), esc(T.money(p.master_share))) + kv(mineL('r.owner_share'), esc(T.money(p.owner_share)), 'big') + (hasPartner() ? kv(otherL(), esc(T.money(p.other_share))) : '');
     return h + kv(t('r.my_share'), esc(T.money(p.master_share)), 'big');
   }
 
@@ -357,12 +358,12 @@
         const r = await api('POST', '/jobs', p);
         C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
-        const own = isOwner();
+        const own = isStaff(); const adm = isOwner();
         const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
           <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
-          ${own ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
+          ${adm ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
     });
   };

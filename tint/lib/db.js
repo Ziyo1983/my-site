@@ -195,14 +195,45 @@ CREATE TABLE devices (
 );
 CREATE INDEX devices_user ON devices(user_id);`;
 
-function migrate(db) {
+// v9: users.role ga 'partner' qo'shiladi. SQLite CHECK'ni o'zgartirib bo'lmaydi — jadval qayta quriladi (rasmiy tartib: foreign_keys o'chiq).
+function migrateV9(db) {
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+CREATE TABLE users_new (
+  id          INTEGER PRIMARY KEY,
+  username    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name   TEXT NOT NULL,
+  role        TEXT NOT NULL CHECK (role IN ('owner','master','partner')),
+  pass_hash   TEXT NOT NULL,
+  active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  master_bp   INTEGER CHECK (master_bp IS NULL OR master_bp BETWEEN 0 AND 10000),
+  lang        TEXT NOT NULL DEFAULT 'ru' CHECK (lang IN ('ru','uz','en')),
+  created_at  TEXT NOT NULL,
+  deleted_at  TEXT
+);
+INSERT INTO users_new(id,username,full_name,role,pass_hash,active,master_bp,lang,created_at,deleted_at)
+  SELECT id,username,full_name,role,pass_hash,active,master_bp,lang,created_at,deleted_at FROM users;
+DROP TABLE users;
+ALTER TABLE users_new RENAME TO users;`);
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign_key_check failed');
+      db.exec('PRAGMA user_version = 9');
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  } finally { db.exec('PRAGMA foreign_keys = ON'); }
+}
+
+function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
   for (const [ver, sql] of [[2, SCHEMA_V2], [3, SCHEMA_V3], [4, SCHEMA_V4], [5, SCHEMA_V5], [6, SCHEMA_V6], [7, SCHEMA_V7], [8, SCHEMA_V8]]) {
-    if (v >= ver) continue;
+    if (v >= ver || ver > maxVersion) continue;
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  if (v < 9 && maxVersion >= 9) migrateV9(db);
 }
 
 function migrateV1(db) {
@@ -234,4 +265,4 @@ const JOBS_NO_DELETE = "CREATE TRIGGER jobs_no_delete BEFORE DELETE ON jobs BEGI
 
 const EXTRA_NO_DELETE = "CREATE TRIGGER jobextras_no_delete BEFORE DELETE ON job_extra_films BEGIN SELECT RAISE(ABORT, 'immutable'); END;";
 
-module.exports = { openDb, tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE };
+module.exports = { migrate, openDb, tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE };
