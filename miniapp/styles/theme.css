@@ -1,0 +1,74 @@
+/* Токены темы. Все цвета и размеры — только здесь; в остальных файлах используются переменные. */
+:root {
+  --font: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* акцент и графит */
+  --accent: #C2F542;
+  --accent-press: #AEE02A;
+  --on-accent: #14171C;
+  --graphite: #1B1F26;
+  --on-graphite: #F4F6F8;
+
+  /* светлая тема */
+  --bg: #F2F4F7;
+  --surface: #FFFFFF;
+  --surface-2: #F7F8FA;
+  --text: #14171C;
+  --muted: #667085;
+  --line: #E4E7EC;
+  --sky: #E3F1FD;
+  --sky-ink: #1D5E9C;
+  --lime-soft: #F1FBCB;
+  --fav: #F2455D;
+  --danger: #D92D20;
+  --ok: #2E9E4F;
+  --warn: #C77700;
+  --overlay: rgba(20, 23, 28, .45);
+  --shadow-1: 0 1px 2px rgba(20, 23, 28, .04), 0 6px 20px rgba(20, 23, 28, .06);
+  --shadow-2: 0 2px 4px rgba(20, 23, 28, .06), 0 14px 36px rgba(20, 23, 28, .14);
+
+  /* плейсхолдеры товаров */
+  --tint-sky: #E3F1FD;
+  --tint-lime: #F1FBCB;
+  --tint-grey: #ECEFF3;
+
+  /* геометрия */
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 26px;
+  --h-size: 22px;      /* единый размер заголовков разделов */
+  --gap: 16px;
+  --topbar-h: 56px;
+  --nav-h: 64px;
+  --col: 520px;        /* максимальная ширина «телефонной» колонки на десктопе */
+
+  /* безопасные области: вырез экрана + safe-area Telegram (fullscreen / нижняя панель) */
+  --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+}
+
+/* тёмная тема — включается, если Telegram (или система) в тёмной теме */
+:root[data-theme="dark"] {
+  --bg: #0E1013;
+  --surface: #1A1D22;
+  --surface-2: #14171B;
+  --text: #F2F4F7;
+  --muted: #98A2B3;
+  --line: #2A2F36;
+  --sky: #17293A;
+  --sky-ink: #8CC4F5;
+  --lime-soft: #26300F;
+  --fav: #FF6B82;
+  --danger: #FF7A70;
+  --ok: #5FD07F;
+  --warn: #F2A93B;
+  --overlay: rgba(0, 0, 0, .6);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+  --shadow-2: 0 2px 4px rgba(0, 0, 0, .4), 0 14px 36px rgba(0, 0, 0, .5);
+  --tint-sky: #1B2F42;
+  --tint-lime: #2B3512;
+  --tint-grey: #262A31;
+  --graphite: #262A32;
+}
