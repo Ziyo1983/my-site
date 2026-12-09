@@ -73,7 +73,7 @@
     S.range = presetRange('month');
     if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
     renderShell(); route();
-    if (user.role === 'owner') pollPending();
+    pollPending(); T.onEnter?.();
   }
   const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; T.unit = S.meta.film_unit === 'm2' ? 'm2' : 'm'; const w = Number(S.meta.film_waste_pct); T.waste = Number.isFinite(w) ? w : 0; };
 
@@ -81,7 +81,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.08-join6</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.09-book1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -107,10 +107,16 @@
   /* ================= Tasdiqlash kutayotgan ustalar (egasi uchun belgi) ================= */
   const setPending = (n) => { S.pending = n; $$('[data-nav=more],[data-nav=masters]').forEach((a) => a.classList.toggle('badge-dot', n > 0)); };
   async function pollPending() {
-    if (!S.user || S.user.role !== 'owner' || document.hidden) return;
+    if (!S.user || document.hidden) return;
     try {
-      const { count } = await api('GET', '/pending'); const grew = count > (S.pending || 0); setPending(count);
-      if (grew && location.hash === '#/masters' && !$('.sheet-wrap')) route(); // ro'yxat yangilanadi
+      if (S.user.role === 'owner') {
+        const { count } = await api('GET', '/pending'); const grew = count > (S.pending || 0); setPending(count);
+        if (grew && location.hash === '#/masters' && !$('.sheet-wrap')) route(); // ro'yxat yangilanadi
+      } else if (S.user.role === 'master') { // yangi mijoz yozuvi — "Записи" tugmasida qizil belgi
+        const { count } = await api('GET', '/appointments/badge'); const grew = count > (S.apBadge || 0); S.apBadge = count;
+        $$('[data-nav=appointments]').forEach((a) => a.classList.toggle('badge-dot', count > 0));
+        if (grew && location.hash === '#/appointments' && !$('.sheet-wrap')) route();
+      }
     } catch { /* keyingi safar */ }
   }
   setInterval(pollPending, 20000);
@@ -119,21 +125,22 @@
   /* ================= Qobiq (sidebar / tabbar) ================= */
   const NAV = {
     owner: [
-      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 }, { id: 'stock', icon: 'stock', tab: 1, side: 1 },
+      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 }, { id: 'appointments', icon: 'clock', tab: 1, side: 1 }, { id: 'stock', icon: 'stock', tab: 1, side: 1 },
       { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'more', icon: 'more', tab: 1, side: 0 },
       { id: 'masters', icon: 'users', tab: 0, side: 1, group: 'more' }, { id: 'settings', icon: 'gear', tab: 0, side: 1, group: 'more' },
       { id: 'audit', icon: 'clock', tab: 0, side: 1, group: 'more' }, { id: 'profile', icon: 'user', tab: 0, side: 1, group: 'more' },
     ],
     master: [
-      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 },
-      { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
+      { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1, short: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 },
+      { id: 'appointments', icon: 'clock', tab: 1, side: 1 }, { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
     ],
     partner: [
       { id: 'home', icon: 'home', tab: 1, side: 1 }, { id: 'jobs', icon: 'list', tab: 1, side: 1 }, { id: 'add', icon: 'plus', tab: 1, side: 1, accent: 1, short: 1 },
-      { id: 'stock', icon: 'stock', tab: 1, side: 1 }, { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'profile', icon: 'user', tab: 1, side: 1 },
+      { id: 'appointments', icon: 'clock', tab: 1, side: 1 }, { id: 'reports', icon: 'chart', tab: 1, side: 1 }, { id: 'more', icon: 'more', tab: 1, side: 0 },
+      { id: 'stock', icon: 'stock', tab: 0, side: 1, group: 'more' }, { id: 'profile', icon: 'user', tab: 0, side: 1, group: 'more' },
     ],
   };
-  const MORE_GROUP = ['more', 'masters', 'settings', 'audit', 'profile'];
+  const MORE_GROUP = ['more', 'masters', 'settings', 'audit', 'profile', 'stock'];
 
   function renderShell() {
     const items = NAV[S.user.role];
@@ -148,7 +155,7 @@
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'stock', 'reports', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'profile'] };
 
   function route() {
     if (!S.user) return;
@@ -156,7 +163,7 @@
     const k = ALLOWED[S.user.role].includes(key) ? key : 'home';
     if (k !== key) history.replaceState(null, '', '#/' + k); // ruxsat yo'q sahifa — bosh sahifaga
     $$('[data-nav]').forEach((a) => {
-      const on = a.dataset.nav === k || (a.dataset.nav === 'more' && MORE_GROUP.includes(k) && S.user.role === 'owner' && a.classList.contains('tab') && k !== 'more');
+      const on = a.dataset.nav === k || (a.dataset.nav === 'more' && MORE_GROUP.includes(k) && S.user.role !== 'master' && a.classList.contains('tab') && k !== 'more');
       a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false');
     });
     const seq = ++S.seq; const v = $('#view'); if (!v) return;
@@ -202,6 +209,6 @@
   async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
 
   // ====== quyidagi bo'limlar views.js ichida: ======
-  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending };
+  T.core = { S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending, pollPending };
   T.boot = boot;
 })(window.TINT);

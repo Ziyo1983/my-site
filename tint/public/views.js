@@ -207,14 +207,17 @@
     const usable = (f) => !f.empty && !f.no_price;
     const defFilm = films.find((f) => f.id === lastFilm && usable(f)) || films.find(usable) || films.find((f) => !f.no_price) || films[0];
     const minDate = own ? '' : ` min="${T.addDays(m.today, -7)}"`;
+    const ap = T.apPrefill?.(); // "Клиент приехал": yozuvdan to'ldiriladi
+    const revF = ap && (ap.price_usd !== null || ap.price) ? { required: true, ...(ap.price_usd !== null ? { startUsd: true, usd: ap.price_usd } : { som: ap.price }) } : { required: true };
     setView(seq, `${pageHead(t('add.title'))}
       <form data-form="job" class="stack" autocomplete="off" novalidate>
-        <div class="group">${frow(t('f.revenue'), T.curField('revenue', { required: true }))}</div>
+        ${ap ? T.apBanner(ap) : ''}
+        <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}</div>
         <div class="group">
-          ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })))}</select>`) : ''}
-          ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" data-autofocus>`)}
+          ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), ap ? ap.master_id : '')}</select>`) : ''}
+          ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" value="${esc(ap ? ap.car : '')}" data-autofocus>`)}
           <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-          ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA">`)}
+          ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA" value="${esc(ap ? ap.plate : '')}">`)}
         </div>
         <div class="group">
           ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
@@ -245,7 +248,7 @@
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: [],
-    extra_films: extraFromData(d),
+    extra_films: extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,
   });
 
   // Hisob-kitob summa kiritilgan valyutada ko'rsatiladi (so'm yozilsa — so'mda, $ yozilsa — dollarda), yuqoridagi umumiy tugmadan qat'i nazar
@@ -355,7 +358,7 @@
     for (const box of f.querySelectorAll('.xfilm')) { const el = f.elements['xsize_' + box.dataset.i]; if (areaOf(el.value).bad) { el.focus(); return T.toast(t('win.size_bad'), 'err'); } }
     await busy($('button[type=submit]', f), async () => {
       try {
-        const r = await api('POST', '/jobs', p);
+        const r = await api('POST', '/jobs', p); S.apPrefill = null;
         C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isStaff(); const adm = isOwner();

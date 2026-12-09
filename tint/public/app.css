@@ -253,3 +253,8 @@ details.more[open] > .group, details.more[open] > .card { margin-top: 8px; }
 .nav-item.badge-dot::after { top: 50%; right: 14px; transform: translateY(-50%); }
 .auth-card .logo-brand { width: 132px; height: 132px; border-radius: 50%; box-shadow: 0 8px 28px rgba(255,90,0,.28); }
 .auth-card h1.bism { font-size: 24px; letter-spacing: 0; }
+
+/* Mijoz yozuvlari */
+.badge.green { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.banner.ok { background: color-mix(in srgb, var(--green) 14%, var(--card)); }
+.row-ic.time { width: auto; min-width: 52px; padding: 0 8px; height: 34px; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }

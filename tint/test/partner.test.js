@@ -18,7 +18,7 @@ test('migratsiya v8 → v9: ma\'lumotlar, FK va o\'zgarmaslik trigger\'lari saql
   db.prepare("INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES('h',?,1,2)").run(mst);
   assert.throws(() => ins.run('x', 'X', 'partner'), /CHECK/); // eski sxemada partner yo'q
 
-  migrate(db);
+  migrate(db, 9);
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, 9);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM users').get().c, 2);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM jobs').get().c, 1);

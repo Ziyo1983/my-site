@@ -195,6 +195,37 @@ CREATE TABLE devices (
 );
 CREATE INDEX devices_user ON devices(user_id);`;
 
+// v10: mijoz yozuvlari (qabul) va push obunalari
+const SCHEMA_V10 = `
+CREATE TABLE appointments (
+  id            INTEGER PRIMARY KEY,
+  master_id     INTEGER NOT NULL REFERENCES users(id),
+  starts_at     TEXT NOT NULL,            -- 'YYYY-MM-DDTHH:MM' (ustaxona vaqti)
+  car           TEXT NOT NULL,
+  plate         TEXT NOT NULL DEFAULT '',
+  service       TEXT NOT NULL,
+  price         INTEGER NOT NULL DEFAULT 0,
+  price_usd_cents INTEGER,                -- $ da kiritilgan bo'lsa
+  note          TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','done','cancelled')),
+  job_id        INTEGER REFERENCES jobs(id),
+  seen_at       TEXT,                     -- usta ko'rgan vaqt (belgi uchun)
+  created_by    INTEGER NOT NULL REFERENCES users(id),
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX appointments_start ON appointments(starts_at);
+CREATE INDEX appointments_master ON appointments(master_id);
+CREATE TABLE push_subs (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  endpoint     TEXT NOT NULL UNIQUE,
+  p256dh       TEXT NOT NULL,
+  auth         TEXT NOT NULL,
+  session_hash TEXT NOT NULL,              -- obuna qaysi sessiyaga tegishli (sessiya yopilsa — push to'xtaydi)
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX push_subs_user ON push_subs(user_id);`;
+
 // v9: users.role ga 'partner' qo'shiladi. SQLite CHECK'ni o'zgartirib bo'lmaydi — jadval qayta quriladi (rasmiy tartib: foreign_keys o'chiq).
 function migrateV9(db) {
   db.exec('PRAGMA foreign_keys = OFF');
@@ -233,7 +264,11 @@ function migrate(db, maxVersion = 99) {
     db.exec('BEGIN');
     try { db.exec(sql); db.exec(`PRAGMA user_version = ${ver}`); db.exec('COMMIT'); v = ver; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
-  if (v < 9 && maxVersion >= 9) migrateV9(db);
+  if (v < 9 && maxVersion >= 9) { migrateV9(db); v = 9; }
+  if (v < 10 && maxVersion >= 10) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V10); db.exec('PRAGMA user_version = 10'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
 }
 
 function migrateV1(db) {

@@ -3,6 +3,7 @@
 // MUHIM: huquq serverda tekshiriladi. Usta uchun alohida DTO — egasining ulushi, sof foyda,
 // foiz va umumiy ko'rsatkichlar javobga umuman kirmaydi.
 const crypto = require('node:crypto');
+const PUSH = require('./push');
 const F = require('./finance');
 const A = require('./auth');
 const { tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE } = require('./db');
@@ -197,7 +198,13 @@ function prepareJob(ctx, b) {
   const windows = parseWindows(b.windows);
   const masterBp = resolveBp(db, master);
   const calc = F.calcJob({ revenue, filmMm: totalMm, costPerM: film.cost_per_m, otherExpenses: other, masterBp, filmCost: lines.reduce((s, l) => s + l.cost, 0) });
-  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, note, windows, masterBp, calc };
+  let appointmentId = null;
+  if (b.appointment_id !== undefined && b.appointment_id !== null && b.appointment_id !== '') {
+    appointmentId = num(b.appointment_id, 'appointment_id', { int: true, min: 1 });
+    const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
+    if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
+  }
+  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
@@ -375,7 +382,7 @@ route('POST', '/api/login', { public: true }, (ctx) => {
 });
 
 route('POST', '/api/logout', { public: true }, (ctx) => {
-  if (ctx.token) A.destroySession(ctx.db, ctx.token);
+  if (ctx.token) { ctx.db.prepare('DELETE FROM push_subs WHERE session_hash=?').run(A.sha256(ctx.token)); A.destroySession(ctx.db, ctx.token); }
   if (ctx.user) audit(ctx, 'logout', 'user', ctx.user.id);
   return { ok: true, clearCookie: true };
 });
@@ -433,6 +440,7 @@ route('POST', '/api/jobs', (ctx) => {
       VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
     for (const l of p.lines.slice(1)) db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(id, l.film.id, l.mm, l.film.cost_per_m, l.cost);
+    if (p.appointmentId) db.prepare("UPDATE appointments SET status='done', job_id=? WHERE id=?").run(id, p.appointmentId);
     TG.enqueueJob(db, id, 'create');
     audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, films: p.lines.length, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
     return { id, p };
@@ -710,6 +718,7 @@ const pendingDevices = (db) => db.prepare(`SELECT d.id, d.user_id, d.label, d.cr
 // Foydalanuvchining barcha sessiyalari yopiladi va telefonlari "o'chirilgan" deb belgilanadi
 function killUser(db, id) {
   A.destroyUserSessions(db, id);
+  db.prepare('DELETE FROM push_subs WHERE user_id=?').run(id);
   db.prepare("UPDATE devices SET status='revoked', decided_at=? WHERE user_id=? AND status IN ('approved','pending')").run(now(), id);
 }
 function makeInvite(db, userId) {
@@ -1015,7 +1024,7 @@ module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS, buildOwner
 route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
   const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role IN ('master','partner') AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
-  const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) c').get({ i: u.id }).c > 0;
+  const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) + (SELECT COUNT(*) FROM appointments WHERE master_id=@i OR created_by=@i) c').get({ i: u.id }).c > 0;
   tx(ctx.db, () => {
     killUser(ctx.db, u.id);
     if (used) ctx.db.prepare('UPDATE users SET active=0, deleted_at=?, username=? WHERE id=?').run(now(), `${u.username}~${u.id}`, u.id);
@@ -1023,4 +1032,127 @@ route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
     audit(ctx, 'user_delete', 'user', u.id, { username: u.username, full_name: u.full_name, hidden_only: used });
   });
   return { ok: true, removed: !used };
+});
+
+/* ----- Mijoz yozuvlari (qabul): egasi/sherik yozadi, tayinlangan usta ko'radi va push oladi ----- */
+const AP_TEXT = {
+  ru: { new: 'Новая запись', upd: 'Запись изменена', del: 'Запись отменена', today: 'сегодня', tomorrow: 'завтра', cur: 'сум' },
+  uz: { new: 'Yangi yozuv', upd: "Yozuv o'zgartirildi", del: 'Yozuv bekor qilindi', today: 'bugun', tomorrow: 'ertaga', cur: "so'm" },
+  en: { new: 'New appointment', upd: 'Appointment changed', del: 'Appointment cancelled', today: 'today', tomorrow: 'tomorrow', cur: 'UZS' },
+};
+const STARTS_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+const apDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, starts_at: r.starts_at, car: r.car, plate: r.plate, service: r.service,
+  price: r.price, price_usd: r.price_usd_cents === null ? null : r.price_usd_cents / 100, note: r.note, status: r.status, job_id: r.job_id, seen: !!r.seen_at, created_at: r.created_at });
+const AP_SELECT = 'SELECT a.*, u.full_name AS master_name FROM appointments a JOIN users u ON u.id = a.master_id';
+
+function apPush(ctx, row, kind) {
+  const target = ctx.db.prepare('SELECT id, lang FROM users WHERE id=? AND active=1').get(row.master_id);
+  if (!target) return;
+  const L = AP_TEXT[target.lang] || AP_TEXT.ru; const t0 = today(ctx.db);
+  const day = row.starts_at.slice(0, 10);
+  const dayL = day === t0 ? L.today : day === addDays(t0, 1) ? L.tomorrow : `${day.slice(8, 10)}.${day.slice(5, 7)}`;
+  const price = row.price_usd_cents !== null ? `$${row.price_usd_cents / 100}` : row.price ? `${String(row.price).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}` : '';
+  const body = [`${row.car}${row.plate ? ' ' + row.plate : ''}`, `${dayL} ${row.starts_at.slice(11)}`, row.service, price].filter(Boolean).join(' · ');
+  PUSH.notifyUser(ctx.db, target.id, { title: L[kind], body, url: '/#/appointments', tag: `ap-${row.id}` }).catch(() => {});
+}
+
+function apFields(ctx, b, cur = {}) {
+  const db = ctx.db; const out = {};
+  const pick = (k) => b[k] !== undefined;
+  if (pick('master_id') || !cur.id) {
+    const mu = db.prepare("SELECT id FROM users WHERE id=? AND role='master' AND active=1 AND deleted_at IS NULL").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
+    if (!mu) throw bad('master_id');
+    out.master_id = mu.id;
+  }
+  if (pick('starts_at') || !cur.id) {
+    const s = String(b.starts_at || '');
+    if (!STARTS_RE.test(s) || !isDate(s.slice(0, 10))) throw bad('starts_at');
+    out.starts_at = s;
+  }
+  if (pick('car') || !cur.id) out.car = text(b.car, 'car', { min: 1, max: 80 });
+  if (pick('plate')) out.plate = text(b.plate, 'plate', { max: 20 }).toUpperCase(); else if (!cur.id) out.plate = '';
+  if (pick('service') || !cur.id) out.service = text(b.service, 'service', { min: 1, max: 120 });
+  if (pick('note')) out.note = text(b.note, 'note', { max: 500, multiline: true }); else if (!cur.id) out.note = '';
+  if (pick('price') || pick('price_usd') || !cur.id) {
+    if (b.price_usd !== undefined && b.price_usd !== null && b.price_usd !== '') {
+      const usd = num(b.price_usd, 'price_usd', { min: 0, max: 1e7 });
+      out.price_usd_cents = Math.round(usd * 100); out.price = Math.round(usd * usdRate(db));
+      if (out.price > F.MAX_MONEY) throw bad('price_usd');
+    } else {
+      out.price = b.price === undefined || b.price === null || b.price === '' ? 0 : num(b.price, 'price', { int: true, min: 0, max: F.MAX_MONEY });
+      out.price_usd_cents = null;
+    }
+  }
+  return out;
+}
+
+route('GET', '/api/appointments', (ctx) => {
+  const { db, user } = ctx; const t0 = today(db);
+  const own = user.role === 'master'; const w = own ? 'AND a.master_id = ?' : ''; const args = own ? [user.id] : [];
+  const upcoming = db.prepare(`${AP_SELECT} WHERE a.status='new' AND substr(a.starts_at,1,10) >= ? ${w} ORDER BY a.starts_at, a.id`).all(t0, ...args);
+  const past = db.prepare(`${AP_SELECT} WHERE NOT (a.status='new' AND substr(a.starts_at,1,10) >= ?) ${w} ORDER BY a.starts_at DESC, a.id DESC LIMIT 60`).all(t0, ...args);
+  return { upcoming: upcoming.map(apDto), past: past.map(apDto) };
+});
+
+route('GET', '/api/appointments/badge', (ctx) => ({
+  count: ctx.user.role === 'master'
+    ? ctx.db.prepare("SELECT COUNT(*) c FROM appointments WHERE master_id=? AND status='new' AND seen_at IS NULL").get(ctx.user.id).c : 0,
+}));
+
+route('POST', '/api/appointments/seen', (ctx) => {
+  if (ctx.user.role === 'master') ctx.db.prepare("UPDATE appointments SET seen_at=? WHERE master_id=? AND seen_at IS NULL").run(now(), ctx.user.id);
+  return { ok: true };
+});
+
+route('POST', '/api/appointments', { staff: true }, (ctx) => {
+  const f = apFields(ctx, ctx.body);
+  const id = Number(ctx.db.prepare('INSERT INTO appointments(master_id,starts_at,car,plate,service,price,price_usd_cents,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run(f.master_id, f.starts_at, f.car, f.plate, f.service, f.price, f.price_usd_cents, f.note, ctx.user.id, now()).lastInsertRowid);
+  audit(ctx, 'appointment_create', 'appointment', id, { master_id: f.master_id, starts_at: f.starts_at, car: f.car, service: f.service, price: f.price });
+  const row = ctx.db.prepare(`${AP_SELECT} WHERE a.id=?`).get(id);
+  apPush(ctx, row, 'new');
+  return { appointment: apDto(row) };
+});
+
+route('PATCH', '/api/appointments/:id', { staff: true }, (ctx) => {
+  const cur = ctx.db.prepare('SELECT * FROM appointments WHERE id=?').get(Number(ctx.params.id));
+  if (!cur) throw new HttpError(404, 'not_found');
+  if (cur.status !== 'new') throw new HttpError(409, 'conflict');
+  const f = apFields(ctx, ctx.body, cur); const keys = Object.keys(f);
+  if (keys.length) {
+    ctx.db.prepare(`UPDATE appointments SET ${keys.map((k) => `${k}=?`).join(',')}, seen_at=NULL WHERE id=?`).run(...keys.map((k) => f[k]), cur.id);
+    audit(ctx, 'appointment_update', 'appointment', cur.id, f);
+  }
+  const row = ctx.db.prepare(`${AP_SELECT} WHERE a.id=?`).get(cur.id);
+  if (f.master_id && f.master_id !== cur.master_id) { apPush(ctx, { ...cur, id: cur.id }, 'del'); apPush(ctx, row, 'new'); } else if (keys.length) apPush(ctx, row, 'upd');
+  return { appointment: apDto(row) };
+});
+
+route('POST', '/api/appointments/:id/cancel', { staff: true }, (ctx) => {
+  const cur = ctx.db.prepare('SELECT * FROM appointments WHERE id=?').get(Number(ctx.params.id));
+  if (!cur) throw new HttpError(404, 'not_found');
+  if (cur.status !== 'new') throw new HttpError(409, 'conflict');
+  ctx.db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(cur.id);
+  audit(ctx, 'appointment_cancel', 'appointment', cur.id, { car: cur.car });
+  apPush(ctx, cur, 'del');
+  return { ok: true };
+});
+
+/* ----- Push obunalari (har bir foydalanuvchi o'zining telefoni uchun) ----- */
+route('GET', '/api/push/key', (ctx) => ({ key: PUSH.vapidKeys(ctx.db).pub }));
+
+route('POST', '/api/push/subscribe', (ctx) => {
+  const b = ctx.body; const k = b.keys || {};
+  if (!PUSH.isPushEndpoint(b.endpoint) || typeof k.p256dh !== 'string' || typeof k.auth !== 'string' || k.p256dh.length > 200 || k.auth.length > 100) throw new HttpError(400, 'invalid_field', { field: 'endpoint' });
+  const cnt = ctx.db.prepare('SELECT COUNT(*) c FROM push_subs WHERE user_id=? AND endpoint<>?').get(ctx.user.id, b.endpoint).c;
+  if (cnt >= 10) ctx.db.prepare('DELETE FROM push_subs WHERE id=(SELECT MIN(id) FROM push_subs WHERE user_id=?)').run(ctx.user.id);
+  ctx.db.prepare(`INSERT INTO push_subs(user_id,endpoint,p256dh,auth,session_hash,created_at) VALUES(?,?,?,?,?,?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, session_hash=excluded.session_hash`)
+    .run(ctx.user.id, b.endpoint, k.p256dh, k.auth, A.sha256(ctx.token), now());
+  return { ok: true };
+});
+
+route('POST', '/api/push/unsubscribe', (ctx) => {
+  ctx.db.prepare('DELETE FROM push_subs WHERE endpoint=? AND user_id=?').run(String(ctx.body.endpoint || ''), ctx.user.id);
+  return { ok: true };
 });
