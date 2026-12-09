@@ -52,7 +52,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
     });
   }
 
-  // Xom (binar) tana: faqat opts.rawBody (bayt chegarasi) bor marshrutlar uchun — ovozli xabar
+  // Xom (binar) tana: faqat opts.rawBody (bayt chegarasi) bor marshrutlar uchun — mashina surati
   function readRaw(req, limit) {
     return new Promise((resolve, reject) => {
       const chunks = []; let size = 0;
@@ -82,7 +82,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
     const out = await r.fn(ctx); // marshrutlar async bo'lishi mumkin (Telegram)
     const cookieBase = `sid=%V; HttpOnly; SameSite=Strict; Path=/${isHttps(req) ? '; Secure' : ''}`;
     if (out?.raw) {
-      return send(res, out.raw.status, out.raw.body, { 'Content-Type': out.raw.type, 'Content-Disposition': `attachment; filename="${out.raw.filename}"`, 'Cache-Control': 'no-store' });
+      return send(res, out.raw.status, out.raw.body, { 'Content-Type': out.raw.type, 'Content-Disposition': `${out.raw.inline ? 'inline' : 'attachment'}; filename="${out.raw.filename}"`, 'Cache-Control': out.raw.cache || 'no-store' });
     }
     const headers = {};
     if (out?.setCookie) headers['Set-Cookie'] = cookieBase.replace('%V', out.setCookie) + `; Max-Age=${(out.cookieDays || A.SESSION_DAYS) * 86400}`;

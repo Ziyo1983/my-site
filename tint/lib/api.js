@@ -120,7 +120,7 @@ const filmName = (lines) => lines.map((l) => l.name).join(' + ');
 function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
   return {
     id: j.id, kind: j.kind, reversal_of: j.reversal_of, reversed: !!j.reversed_by, master_id: j.master_id, master_name: j.master_name,
-    work_date: j.work_date, car: j.car, plate: j.plate, tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
+    work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm), film_cost: l.cost })) : undefined,
     film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
@@ -129,18 +129,22 @@ function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
 }
 function jobMaster(j) {
   return {
-    id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate,
+    id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null,
     tint_name: j.tint_name, film_name: filmName(filmLines(j)), film_m: m(j.film_mm), revenue: j.revenue,
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm) })) : undefined,
     other_expenses: j.other_expenses, master_share: j.master_share,
     note: j.kind === 'work' ? j.note : '', windows: winOf(j), created_at: j.created_at,
   };
 }
-const jobDto = (ctx, j) => (isStaff(ctx.user) ? jobOwner(j, shareView(ctx, j.owner_share, splitOf(j.owner_share, partnerBp(ctx)))) : jobMaster(j));
+const jobDto = (ctx, j) => {
+  const d = isStaff(ctx.user) ? jobOwner(j, shareView(ctx, j.owner_share, splitOf(j.owner_share, partnerBp(ctx)))) : jobMaster(j);
+  if (ctx.user.role === 'partner') d.photo_id = null; // sherik mijoz suratlarini ko'rmaydi
+  return d;
+};
 
 // Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
 const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
-const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by,
+const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
   (SELECT json_group_array(json_object('film_id', x.film_id, 'name', x.name, 'film_mm', x.film_mm, 'cost', x.cost))
      FROM (SELECT e.film_id, ef.name, e.film_mm, e.cost FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = j.id ORDER BY e.id) x) AS extras_json
   FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id`;
@@ -193,7 +197,9 @@ function prepareJob(ctx, b) {
   let workDate = b.work_date === undefined || b.work_date === '' ? t : b.work_date;
   if (!isDate(workDate) || workDate > t) throw bad('work_date');
   if (user.role === 'master' && daysBetween(workDate, t) > 7) throw bad('work_date');
-  const car = text(b.car, 'car', { min: 1, max: 80 });
+  const car = text(b.car, 'car', { max: 80 }); // endi ixtiyoriy: asosiy hujjat — mashina surati
+  const photoId = b.photo_id === undefined || b.photo_id === null || b.photo_id === '' ? null : Number(b.photo_id);
+  if (photoId !== null && !(Number.isInteger(photoId) && photoId > 0)) throw bad('photo_id');
   const plate = text(b.plate, 'plate', { max: 20 }).toUpperCase();
   const note = text(b.note, 'note', { max: 1000, multiline: true });
   const windows = parseWindows(b.windows);
@@ -205,7 +211,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, note, windows, masterBp, calc, appointmentId };
+  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
@@ -251,10 +257,11 @@ const seriesDto = (ctx, r) => (isStaff(ctx.user)
   ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, ...shareView(ctx, r.owner_share, r.partner_share), master_share: r.master_share, film_m: m(r.film_mm) }
   : { period: r.period, cars: r.cars, revenue: r.revenue, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
 
-function listJobs(ctx, { from, to, masterId, q, limit, offset }) {
+function listJobs(ctx, { from, to, masterId, q, photo, limit, offset }) {
   const where = ['j.work_date BETWEEN ? AND ?']; const args = [from, to];
   if (masterId) { where.push('j.master_id = ?'); args.push(masterId); }
-  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; where.push("(j.car LIKE ? ESCAPE '\\' OR j.plate LIKE ? ESCAPE '\\')"); args.push(like, like); }
+  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; where.push("(j.car LIKE ? ESCAPE '\\' OR j.plate LIKE ? ESCAPE '\\' OR j.note LIKE ? ESCAPE '\\')"); args.push(like, like, like); }
+  if (photo) where.push('EXISTS (SELECT 1 FROM job_photos p WHERE p.job_id = j.id)');
   return ctx.db.prepare(`${JOB_SELECT} WHERE ${where.join(' AND ')} ORDER BY j.work_date DESC, j.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
 }
 
@@ -442,8 +449,13 @@ route('POST', '/api/jobs', (ctx) => {
       .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now()).lastInsertRowid);
     for (const l of p.lines.slice(1)) db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(id, l.film.id, l.mm, l.film.cost_per_m, l.cost);
     if (p.appointmentId) db.prepare("UPDATE appointments SET status='done', job_id=? WHERE id=?").run(id, p.appointmentId);
+    if (p.photoId) { // surat faqat o'zi yuklagan, hali bog'lanmagan bo'lsa ishga ulanadi
+      const ph = db.prepare('SELECT user_id, job_id FROM job_photos WHERE id=?').get(p.photoId);
+      if (!ph || ph.job_id !== null || ph.user_id !== ctx.user.id) throw bad('photo_id');
+      db.prepare('UPDATE job_photos SET job_id=? WHERE id=?').run(id, p.photoId);
+    }
     TG.enqueueJob(db, id, 'create');
-    audit(ctx, 'job_create', 'job', id, { car: p.car, master_id: p.master.id, film_id: p.film.id, films: p.lines.length, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
+    audit(ctx, 'job_create', 'job', id, { car: p.car, photo: !!p.photoId, master_id: p.master.id, film_id: p.film.id, films: p.lines.length, film_m: m(p.filmMm), windows: p.windows.length, revenue: p.revenue, net_profit: p.calc.netProfit, master_share: p.calc.masterShare, owner_share: p.calc.ownerShare });
     return { id, p };
   });
   ctx.kick?.(); // Telegram navbatini darhol yuborish (javobni kutdirmaydi)
@@ -472,7 +484,7 @@ route('POST', '/api/jobs/:id/delete', { owner: true }, (ctx) => {
     setSetting(db, 'job_id_floor', nextJobId(db) - 1); // eng katta ishlatilgan raqamni saqlab qo'yamiz
     db.exec('DROP TRIGGER jobs_no_delete'); db.exec('DROP TRIGGER jobextras_no_delete');
     try {
-      for (const id of ids) { db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
+      for (const id of ids) { db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM job_photos WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
     } finally { db.exec(JOBS_NO_DELETE); db.exec(EXTRA_NO_DELETE); }
     audit(ctx, 'job_delete', 'job', work.id, { car: work.car, plate: work.plate, master: work.master_name, work_date: work.work_date, film_m: m(work.film_mm), revenue: work.revenue, net_profit: work.net_profit, was_reversed: !!rev, reason });
     TG.enqueueDeleted(db, { id: work.id, car: work.car, plate: work.plate, master_name: work.master_name, work_date: work.work_date, revenue: work.revenue, reason });
@@ -513,8 +525,28 @@ route('GET', '/api/jobs', (ctx) => {
   let masterId = user.role === 'master' ? user.id : (ctx.query.master ? Number(ctx.query.master) : null);
   if (masterId !== null && !Number.isInteger(masterId)) throw bad('master');
   const q = String(ctx.query.q || '').trim().slice(0, 40);
-  const rows = listJobs(ctx, { from, to, masterId, q, limit: limit + 1, offset });
+  const rows = listJobs(ctx, { from, to, masterId, q, photo: ctx.query.photo === '1', limit: limit + 1, offset });
   return { jobs: rows.slice(0, limit).map((r) => jobDto(ctx, r)), has_more: rows.length > limit };
+});
+
+/* ----- Mashina surati: old tomondan (mijozlar bazasi). Ish bilan birga bazada saqlanadi ----- */
+const PHOTO_MAX = 3_000_000;
+const isJpeg = (b) => b && b.length > 1000 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF; // JPEG imzosi; boshqa fayl turi qabul qilinmaydi
+route('POST', '/api/job-photos', { rawBody: PHOTO_MAX }, (ctx) => {
+  const { db, user } = ctx;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  if (!isJpeg(ctx.rawBody)) throw new HttpError(400, 'bad_photo');
+  db.prepare('DELETE FROM job_photos WHERE job_id IS NULL AND created_at < ?').run(new Date(Date.now() - 864e5).toISOString()); // ishga ulanmay qolganlar
+  if (db.prepare('SELECT COUNT(*) c FROM job_photos WHERE job_id IS NULL AND user_id=?').get(user.id).c >= 10) throw new HttpError(429, 'photo_busy');
+  const id = Number(db.prepare('INSERT INTO job_photos(user_id,mime,size,data,created_at) VALUES(?,?,?,?,?)').run(user.id, 'image/jpeg', ctx.rawBody.length, ctx.rawBody, now()).lastInsertRowid);
+  return { id };
+});
+route('GET', '/api/job-photos/:id', (ctx) => {
+  const row = ctx.db.prepare('SELECT p.id, p.user_id, p.job_id, p.mime, p.data, j.master_id FROM job_photos p LEFT JOIN jobs j ON j.id = p.job_id WHERE p.id=?').get(Number(ctx.params.id));
+  const u = ctx.user;
+  const ok = row && (u.role === 'owner' || (u.role === 'master' && (row.job_id ? row.master_id === u.id : row.user_id === u.id)));
+  if (!ok) throw new HttpError(404, 'not_found'); // mavjudligi ham oshkor bo'lmaydi
+  return { raw: { status: 200, type: row.mime, inline: true, cache: 'private, max-age=86400', filename: `car-${row.id}.jpg`, body: row.data } };
 });
 
 route('GET', '/api/summary', (ctx) => {

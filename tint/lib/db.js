@@ -304,6 +304,20 @@ CREATE TABLE appointment_seen (
   } finally { db.exec('PRAGMA foreign_keys = ON'); }
 }
 
+// v13: mashinaning old tomondan surati (mijozlar bazasi). Ish bilan bog'lanadi; jobs jadvaliga tegilmaydi.
+const SCHEMA_V13 = `
+CREATE TABLE job_photos (
+  id         INTEGER PRIMARY KEY,
+  job_id     INTEGER REFERENCES jobs(id),
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  mime       TEXT NOT NULL DEFAULT 'image/jpeg',
+  size       INTEGER NOT NULL,
+  data       BLOB NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX job_photos_job ON job_photos(job_id) WHERE job_id IS NOT NULL;
+CREATE INDEX job_photos_user ON job_photos(user_id);`;
+
 function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
@@ -322,7 +336,11 @@ function migrate(db, maxVersion = 99) {
     try { db.exec(SCHEMA_V11); db.exec('PRAGMA user_version = 11'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
     v = 11;
   }
-  if (v < 12 && maxVersion >= 12) migrateV12(db);
+  if (v < 12 && maxVersion >= 12) { migrateV12(db); v = 12; }
+  if (v < 13 && maxVersion >= 13) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V13); db.exec('PRAGMA user_version = 13'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
 }
 
 function migrateV1(db) {

@@ -135,7 +135,7 @@ test('plyonka yetmasa — ish rad etiladi, qoldiq manfiy bo\'lmaydi', async () =
 
 test('kiritish tekshiruvi', async () => {
   const ok = { car: 'X', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 1000 };
-  for (const bad of [{ film_m: 0 }, { film_m: -1 }, { film_m: 'abc' }, { revenue: -5 }, { revenue: 1.5 }, { other_expenses: -1 }, { car: '' }, { work_date: '2999-01-01' }, { work_date: '2000-01-01' }, { film_id: 9999 }, { tint_type_id: 9999 }]) {
+  for (const bad of [{ film_m: 0 }, { film_m: -1 }, { film_m: 'abc' }, { revenue: -5 }, { revenue: 1.5 }, { other_expenses: -1 }, { photo_id: 'x' }, { work_date: '2999-01-01' }, { work_date: '2000-01-01' }, { film_id: 9999 }, { tint_type_id: 9999 }]) {
     const r = await master.post('/api/jobs', { ...ok, ...bad });
     assert.equal(r.status, 400, JSON.stringify(bad));
   }

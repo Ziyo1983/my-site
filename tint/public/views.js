@@ -71,7 +71,7 @@
     const rev = j.kind === 'reversal';
     const amount = isStaff() ? j.net_profit : j.master_share;
     const sum = rev ? '' : winSum(j);
-    const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}"><div class="row-main"><b>${esc(j.car)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
+    const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
       <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isStaff() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
     // Egasi: yozuvni chapga surib "O'chirish" tugmasini ochadi (iPhone'dagidek)
@@ -153,7 +153,7 @@
     const j = S.jobs.get(+el.dataset.id); if (!j) return;
     const own = isStaff(); const adm = isOwner(); const rev = j.kind === 'reversal';
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
-      + kv(t('f.car'), esc(j.car) + (j.plate ? ` · ${esc(j.plate)}` : '')) + kv(t('f.tint_type_id'), esc(j.tint_name))
+      + (j.car || j.plate ? kv(t('f.car'), esc(j.car) + (j.car && j.plate ? ' · ' : '') + esc(j.plate)) : '') + kv(t('f.tint_type_id'), esc(j.tint_name))
       + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : kv(t('f.film_id'), esc(j.film_name)))
       + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
       + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (j.films ? '' : ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`)) : '')
@@ -164,6 +164,7 @@
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = adm && j.kind === 'work' && !j.reversed;
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
+      ${j.photo_id ? `<img class="job-photo" alt="" src="/api/job-photos/${j.photo_id}">` : ''}
       <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
       ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
@@ -215,9 +216,9 @@
         <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}</div>
         <div class="group">
           ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), ap ? ap.master_id : '')}</select>`) : ''}
-          ${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" placeholder="Chevrolet Malibu" value="${esc(ap ? ap.car : '')}" data-autofocus>`)}
-          <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-          ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" placeholder="01 A 123 AA" value="${esc(ap ? ap.plate : '')}">`)}
+          <input type="hidden" name="car" value="${esc(ap ? ap.car : '')}"><input type="hidden" name="plate" value="${esc(ap ? ap.plate : '')}"><input type="hidden" name="photo_id" value="">
+          <input type="file" id="photo-file" accept="image/*" capture="environment" hidden>
+          <button type="button" class="photo-pick" id="photo-pick" data-act="photo-pick"><span class="photo-ph">${icon('camera')}</span><span class="photo-tx"><b>${esc(t('photo.take'))}</b><small>${esc(t('photo.hint'))}</small></span></button>
         </div>
         <div class="group">
           ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
@@ -244,7 +245,7 @@
   }
 
   const jobPayload = (d) => ({
-    master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '-', plate: d.plate || '',
+    master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined,
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: [],
@@ -353,7 +354,8 @@
   });
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d); const cur = fieldCur(f);
-    if (!d.car.trim()) { f.car.focus(); return T.toast(t('err.invalid_field', { field: t('f.car') }), 'err'); }
+    if (f.dataset.uploading) return T.toast(t('photo.uploading'), 'err');
+    if (!d.photo_id) { $('#photo-pick', f)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return T.toast(t('photo.required'), 'err'); }
     if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
     for (const box of f.querySelectorAll('.xfilm')) { const el = f.elements['xsize_' + box.dataset.i]; if (areaOf(el.value).bad) { el.focus(); return T.toast(t('win.size_bad'), 'err'); } }
     await busy($('button[type=submit]', f), async () => {
@@ -363,16 +365,68 @@
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isStaff(); const adm = isOwner();
         const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
-        T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc(r.job.car)}${r.job.plate ? ' · ' + esc(r.job.plate) : ''}</p></div>
+        T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc([r.job.car, r.job.plate].filter(Boolean).join(' · '))}</p></div>
           <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
           ${adm ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
     });
   };
+  /* ----- Mashina surati: telefonda kichraytiriladi (~200 KB), darhol yuklanadi ----- */
+  async function shrinkPhoto(file, max = 1280) {
+    let src, w, h;
+    try { src = await createImageBitmap(file); w = src.width; h = src.height; } catch {
+      src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); w = src.naturalWidth; h = src.naturalHeight;
+    }
+    const k = Math.min(1, max / Math.max(w, h)); const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height); src.close?.();
+    return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/jpeg', 0.82));
+  }
+  actions['photo-pick'] = () => $('#photo-file')?.click();
+  document.addEventListener('change', async (e) => {
+    if (e.target.id !== 'photo-file') return;
+    const f = e.target.closest('form[data-form="job"]'); const file = e.target.files?.[0]; if (!f || !file) return;
+    const btn = $('#photo-pick', f); const old = f.elements.photo_id.value; f.dataset.uploading = '1'; btn.classList.add('busy'); btn.querySelector('b').textContent = t('photo.uploading');
+    try {
+      const blob = await shrinkPhoto(file);
+      const res = await fetch('/api/job-photos', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'tint', 'Content-Type': 'image/jpeg' }, body: blob });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new C.ApiError(j.error || 'server_error', j, res.status);
+      f.elements.photo_id.value = String(j.id);
+      const url = URL.createObjectURL(blob); const prev = btn.querySelector('img'); if (prev) URL.revokeObjectURL(prev.src);
+      btn.querySelector('.photo-ph').innerHTML = `<img alt="" src="${url}">`; btn.classList.add('done');
+      btn.querySelector('b').textContent = t('photo.ready'); btn.querySelector('small').textContent = t('photo.retake');
+      T.toast(t('photo.ready'));
+    } catch (err) { f.elements.photo_id.value = old; btn.querySelector('b').textContent = t(old ? 'photo.ready' : 'photo.take'); fail(err.code ? err : new C.ApiError('bad_photo', {}, 400)); }
+    finally { delete f.dataset.uploading; btn.classList.remove('busy'); e.target.value = ''; }
+  });
+
+  /* =================== MIJOZLAR (faqat egasi): ishlardagi mashina suratlari =================== */
+  let clOffset = 0; let clQ = '';
+  async function vClients(seq) {
+    setView(seq, `${pageHead(t('clients.title'))}<p class="hint in0">${esc(t('clients.hint'))}</p>
+      <div class="searchbar">${icon('search')}<input type="search" id="client-q" placeholder="${esc(t('clients.search'))}" value="${esc(clQ)}" autocomplete="off"></div><div id="clients-list"></div>`);
+    await loadClients(seq, true);
+  }
+  async function loadClients(seq, reset) {
+    if (reset) clOffset = 0;
+    const box = $('#clients-list'); if (!box) return;
+    const r = await api('GET', `/jobs?from=${T.addDays(S.meta.today, -3650)}&to=${S.meta.today}&photo=1&limit=24&offset=${clOffset}&q=${encodeURIComponent(clQ)}`);
+    if (stale(seq)) return;
+    clOffset += r.jobs.length;
+    const card = (j) => { S.jobs.set(j.id, j); return `<button class="pcard" data-act="job" data-id="${j.id}"><img loading="lazy" alt="" src="/api/job-photos/${j.photo_id}"><span><b>${esc(T.date(j.work_date))}</b><small>${esc([j.master_name, j.tint_name].filter(Boolean).join(' · '))}</small></span></button>`; };
+    if (!reset) box.querySelector('.more')?.remove();
+    let html = r.jobs.length ? `<div class="photo-grid">${r.jobs.map(card).join('')}</div>` : '';
+    if (reset && !r.jobs.length) html = `<div class="empty">${icon('camera')}<p>${esc(t('clients.empty'))}</p></div>`;
+    if (r.has_more) html += `<button class="btn tint more" data-act="more-clients">${esc(t('load_more'))}</button>`;
+    if (reset) box.innerHTML = html; else box.insertAdjacentHTML('beforeend', html);
+  }
+  actions['more-clients'] = (el) => busy(el, () => loadClients(S.seq, false));
+  let cq; document.addEventListener('input', (e) => { if (e.target.id === 'client-q') { clearTimeout(cq); cq = setTimeout(() => { clQ = e.target.value.trim(); loadClients(S.seq, true).catch(fail); }, 250); } });
+
   actions['add-another'] = () => { T.closeSheet(); C.route(); };
   actions['go-home'] = () => { T.closeSheet(); location.hash = '#/home'; };
 
-  Object.assign(C.ROUTES, { home: vHome, jobs: vJobs, add: vAdd });
+  Object.assign(C.ROUTES, { home: vHome, jobs: vJobs, add: vAdd, clients: vClients });
   T.views = { jobRow, resultRows };
 })(window.TINT);

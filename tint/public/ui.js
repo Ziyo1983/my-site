@@ -103,6 +103,7 @@ window.TINT = window.TINT || {};
     gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     logout: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
+    camera: '<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4Z"/><circle cx="12" cy="13.500" r="3.500"/>',
     car: '<path d="M4 17v-5l2-5h12l2 5v5M2.500 17h19M7 17v2.500M17 17v2.500"/><path d="M4 12h16"/>',
     coins: '<circle cx="9" cy="9" r="6"/><path d="M15.500 7.500A6 6 0 1 1 7.500 15.500"/>',
     minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',

@@ -70,9 +70,9 @@ const WIN = {
   en: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' },
 };
 const MSG = {
-  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', deleted: 'Работа удалена', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за', backup: '💾 Резервная копия базы Reboot Tint', backupHint: 'Сохраните файл. Восстановление: deploy/DEPLOY.md', backupBig: '⚠️ Копия базы слишком большая для Telegram — скачайте её в приложении: Ещё → Настройки → «Скачать копию данных».' },
-  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', deleted: "Ish o'chirildi", reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr', backup: '💾 Reboot Tint bazasining zaxira nusxasi', backupHint: 'Faylni saqlab qo\'ying. Tiklash: deploy/DEPLOY.md', backupBig: "⚠️ Baza nusxasi Telegram uchun juda katta — ilovadan yuklab oling: Yana → Sozlamalar → «Ma'lumot nusxasini yuklab olish»." },
-  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', deleted: 'Job deleted', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for', backup: '💾 Reboot Tint database backup', backupHint: 'Keep this file. Restore steps: deploy/DEPLOY.md', backupBig: '⚠️ The database copy is too big for Telegram — download it in the app: More → Settings → “Download data copy”.' },
+  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', deleted: 'Работа удалена', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за', backup: '💾 Резервная копия базы Reboot Tint', backupHint: 'Сохраните файл. Восстановление: deploy/DEPLOY.md', backupBig: '⚠️ Копия базы слишком большая для Telegram — скачайте её в приложении: Ещё → Настройки → «Скачать копию данных».', backupNoPhotos: '⚠️ Фото машин в этом файле нет (с ними он слишком большой для Telegram). Полную копию с фото скачайте в приложении: Ещё → Настройки → «Скачать копию данных».' },
+  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', deleted: "Ish o'chirildi", reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr', backup: '💾 Reboot Tint bazasining zaxira nusxasi', backupHint: 'Faylni saqlab qo\'ying. Tiklash: deploy/DEPLOY.md', backupBig: "⚠️ Baza nusxasi Telegram uchun juda katta — ilovadan yuklab oling: Yana → Sozlamalar → «Ma'lumot nusxasini yuklab olish».", backupNoPhotos: "⚠️ Bu faylda mashina suratlari yo'q (ular bilan Telegram uchun juda katta). Suratlar bilan to'liq nusxani ilovadan yuklab oling: Yana → Sozlamalar → «Ma'lumot nusxasini yuklab olish»." },
+  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', deleted: 'Job deleted', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for', backup: '💾 Reboot Tint database backup', backupHint: 'Keep this file. Restore steps: deploy/DEPLOY.md', backupBig: '⚠️ The database copy is too big for Telegram — download it in the app: More → Settings → “Download data copy”.', backupNoPhotos: '⚠️ This file has no car photos (with them it is too big for Telegram). Download the full copy with photos in the app: More → Settings → “Download data copy”.' },
 };
 const money = (n, L) => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}`;
 const ownerLang = (db) => db.prepare("SELECT lang FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1").get()?.lang || 'ru';
@@ -85,7 +85,7 @@ function jobText(db, jobId, event) {
   if (!j) return null;
   const lang = ownerLang(db); const L = MSG[lang] || MSG.ru; const W = WIN[lang] || WIN.ru;
   const rev = event === 'reverse';
-  const lines = [`${rev ? '↩️' : '🚗'} ${rev ? L.reversed : L.created} #${rev ? j.reversal_of : j.id}`, `${j.car}${j.plate ? ' · ' + j.plate : ''}`,
+  const lines = [`${rev ? '↩️' : '🚗'} ${rev ? L.reversed : L.created} #${rev ? j.reversal_of : j.id}`, ...(j.car || j.plate ? [`${j.car}${j.car && j.plate ? ' · ' : ''}${j.plate}`] : []),
     `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.tint}: ${j.tint_name}`];
   let wins = []; try { wins = JSON.parse(j.windows || '[]'); } catch { /* bo'sh */ }
   if (wins.length) lines.push(`${L.windows}: ` + wins.map((w) => `${W[w.key] || w.key}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; '));
@@ -115,7 +115,7 @@ function enqueueDeleted(db, j) {
   const c = config(db);
   if (!(ready(c) && c.notifyJobs)) return false;
   const L = MSG[ownerLang(db)] || MSG.ru;
-  const text = [`🗑 ${L.deleted} #${j.id}`, `${j.car}${j.plate ? ' · ' + j.plate : ''}`, `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.revenue}: ${money(j.revenue, L)}`, `${L.reason}: ${j.reason}`].join('\n');
+  const text = [`🗑 ${L.deleted} #${j.id}`, ...(j.car || j.plate ? [`${j.car}${j.car && j.plate ? ' · ' : ''}${j.plate}`] : []), `${L.master}: ${j.master_name} · ${j.work_date}`, `${L.revenue}: ${money(j.revenue, L)}`, `${L.reason}: ${j.reason}`].join('\n');
   enqueue(db, 'text', { text: text.slice(0, 4000) });
   return true;
 }
@@ -141,9 +141,20 @@ function sendDocument(c, filename, body, caption, mime = 'application/vnd.openxm
   return tgCall(c.token, 'sendDocument', form);
 }
 async function sendBackup(db, c) {
-  const L = MSG[ownerLang(db)] || MSG.ru; const f = makeSnapshot(db);
-  if (f.tooBig) return sendText(c, L.backupBig);
-  return sendDocument(c, f.filename, f.body, `${L.backup}\n${L.backupHint}`, 'application/gzip');
+  const L = MSG[ownerLang(db)] || MSG.ru; let f = makeSnapshot(db);
+  let note = L.backupHint;
+  if (f.tooBig) { // suratlar bilan juda katta — suratsiz yuboramiz va aytamiz
+    f = makeSnapshot(db, new Date(), { photos: false }); note = L.backupNoPhotos;
+    if (f.tooBig) return sendText(c, L.backupBig);
+  }
+  return sendDocument(c, f.filename, f.body, `${L.backup}\n${note}`, 'application/gzip');
+}
+// Mashina surati bilan ish nusxasi: matn suratning izohi (Telegram izohi 1024 belgigacha)
+function sendPhoto(c, body, caption) {
+  const form = new FormData();
+  form.append('chat_id', c.chat); if (caption) form.append('caption', caption.slice(0, 1000));
+  form.append('photo', new Blob([body], { type: 'image/jpeg' }), 'car.jpg');
+  return tgCall(c.token, 'sendPhoto', form);
 }
 async function sendReport(db, c, from, to, buildReport) {
   const L = MSG[ownerLang(db)] || MSG.ru; const f = buildReport(db, from, to);
@@ -160,7 +171,11 @@ async function flush(db, { buildReport } = {}) {
       if (r.next_try > Date.now()) break; // eng eskisi kutmoqda — keyingilari uni quvib o'tmaydi (tartib saqlanadi)
       try {
         const p = JSON.parse(r.payload);
-        if (r.kind === 'job') { const text = jobText(db, p.job_id, p.event); if (text) await sendText(c, text); }
+        if (r.kind === 'job') {
+          const text = jobText(db, p.job_id, p.event);
+          const ph = p.event === 'create' ? db.prepare('SELECT data FROM job_photos WHERE job_id=?').get(p.job_id) : null;
+          if (text && ph) await sendPhoto(c, ph.data, text); else if (text) await sendText(c, text);
+        }
         else if (r.kind === 'report') await sendReport(db, c, p.from, p.to, buildReport);
         else if (r.kind === 'backup') await sendBackup(db, c);
         else if (r.kind === 'text') await sendText(c, p.text);
