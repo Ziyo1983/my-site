@@ -51,7 +51,7 @@ export const STORE = {
 
   // Промо-карточки на главной. tone: lime | graphite | sky | white
   promos: [
-    { id: 'all', title: 'Всё для ухода за авто', text: 'Полотенца и перчатки', tone: 'lime', icon: 'route', href: '#/catalog' },
+    { id: 'all', title: 'Всё для ухода за авто', text: 'Перчатки и чехлы для ключей', tone: 'lime', icon: 'route', href: '#/catalog' },
     { id: 'cheap', title: 'Товары до 50 000 сум', text: 'Мелочи по приятной цене', tone: 'graphite', icon: 'tag', href: '#/catalog?max=50000&sort=price-asc' },
     { id: 'new', title: 'Новое поступление', text: 'Последние товары в каталоге', tone: 'sky', icon: 'spark', href: '#/catalog?sort=new' },
     { id: 'info', title: 'Гарантия и доставка', text: 'Условия и ответы на вопросы', tone: 'white', icon: 'shield', href: '#/profile?open=faq' },

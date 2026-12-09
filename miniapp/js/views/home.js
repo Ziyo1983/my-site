@@ -33,7 +33,7 @@ export function homeView(el, ctx) {
       <div class="cta-body">
         <span class="cta-kicker">Каталог · ${products.length} ${plural(products.length, ['товар', 'товара', 'товаров'])}</span>
         <h2>Подбери аксессуары для своего авто</h2>
-        <p>Полотенца, перчатки и другие мелочи для ухода за автомобилем.</p>
+        <p>Перчатки, чехлы для ключей и другие мелочи для автомобиля.</p>
         <a class="btn btn-dark" href="#/catalog">Перейти в каталог ${raw(icon('chevron'))}</a>
       </div>
       <div class="cta-art" aria-hidden="true">${raw(icon('grid'))}</div>
