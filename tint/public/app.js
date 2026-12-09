@@ -81,7 +81,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.09-book1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.09-book2</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -112,7 +112,8 @@
       if (S.user.role === 'owner') {
         const { count } = await api('GET', '/pending'); const grew = count > (S.pending || 0); setPending(count);
         if (grew && location.hash === '#/masters' && !$('.sheet-wrap')) route(); // ro'yxat yangilanadi
-      } else if (S.user.role === 'master') { // yangi mijoz yozuvi — "Записи" tugmasida qizil belgi
+      }
+      if (S.user.role !== 'partner') { // usta: yangi yozuv; egasi: "mijoz keldi" — "Записи" tugmasida qizil belgi
         const { count } = await api('GET', '/appointments/badge'); const grew = count > (S.apBadge || 0); S.apBadge = count;
         $$('[data-nav=appointments]').forEach((a) => a.classList.toggle('badge-dot', count > 0));
         if (grew && location.hash === '#/appointments' && !$('.sheet-wrap')) route();

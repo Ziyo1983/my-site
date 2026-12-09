@@ -143,6 +143,27 @@ test('yozuvlar: faqat tayinlangan usta ko\'radi, push keladi, ish bilan bog\'lan
   assert.equal((await m2.post('/api/jobs', { ...jobBody, appointment_id: ap.id })).status, 400); // ikkinchi marta emas
   assert.equal((await owner.post(`/api/appointments/${ap.id}/cancel`)).status, 409);
 
+  // "Клиент приехал": faqat o'z yozuvi bo'yicha usta bosadi; egasiga bir marta push + belgi
+  const apA = (await owner.post('/api/appointments', { ...body, master_id: id2, starts_at: `${day}T18:00` })).body.appointment; await tick();
+  const oua = crypto.createECDH('prime256v1'); oua.generateKeys(); const oauth = crypto.randomBytes(16);
+  assert.equal((await owner.post('/api/push/subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/owner-ep', keys: { p256dh: oua.getPublicKey().toString('base64url'), auth: oauth.toString('base64url') } })).status, 200);
+  assert.equal((await owner.get('/api/appointments/badge')).body.count, 0);
+  sent.length = 0;
+  assert.equal((await m1.post(`/api/appointments/${apA.id}/arrived`)).status, 404); // begona ustaning yozuvi
+  assert.equal((await m2.post('/api/appointments/99999/arrived')).status, 404);
+  const arr = await m2.post(`/api/appointments/${apA.id}/arrived`);
+  assert.equal(arr.status, 200); assert.equal(arr.body.appointment.arrived, true);
+  await tick(); assert.equal(sent.length, 1); assert.equal(sent[0].url, 'https://fcm.googleapis.com/fcm/send/owner-ep');
+  const an = JSON.parse(decrypt(sent[0].opts.body, oua, oauth)); assert.equal(an.title, 'Клиент приехал'); assert.match(an.body, /Toyota Camry 01A123AA · Usta Ikki · 18:00/);
+  await m2.post(`/api/appointments/${apA.id}/arrived`); await tick(); assert.equal(sent.length, 1); // qayta bosilsa xabar takrorlanmaydi
+  assert.equal((await owner.get('/api/appointments/badge')).body.count, 1);
+  assert.equal((await m2.get('/api/appointments/badge')).body.count, 1); // ustaning belgisi alohida (yangi yozuv)
+  await owner.post('/api/appointments/seen');
+  assert.equal((await owner.get('/api/appointments/badge')).body.count, 0);
+  assert.equal((await owner.get('/api/appointments')).body.upcoming.find((x) => x.id === apA.id).arrived, true);
+  await owner.post(`/api/appointments/${apA.id}/cancel`); await tick();
+  assert.equal((await m2.post(`/api/appointments/${apA.id}/arrived`)).status, 409); // bekor qilingan yozuvga emas
+
   // bekor qilish
   const ap2 = (await owner.post('/api/appointments', { ...body, master_id: id1, starts_at: `${day}T21:00` })).body.appointment; await tick(); sent.length = 0;
   assert.equal((await owner.post(`/api/appointments/${ap2.id}/cancel`)).status, 200);
@@ -154,7 +175,7 @@ test('yozuvlar: faqat tayinlangan usta ko\'radi, push keladi, ish bilan bog\'lan
   await m1.post('/api/logout');
   await owner.post('/api/appointments', { ...body, master_id: id1, starts_at: `${day}T23:00` }); await tick();
   assert.equal(sent.length, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) c FROM push_subs').get().c, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM push_subs WHERE user_id=?').get(id1).c, 0);
 
   // yozuvi bor ustani o'chirish — yashiriladi (FK buzilmaydi)
   const r = await owner.post(`/api/users/${id1}/delete`); assert.equal(r.status, 200); assert.equal(r.body.removed, false);

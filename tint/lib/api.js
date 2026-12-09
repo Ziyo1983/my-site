@@ -1036,13 +1036,13 @@ route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
 
 /* ----- Mijoz yozuvlari (qabul): egasi/sherik yozadi, tayinlangan usta ko'radi va push oladi ----- */
 const AP_TEXT = {
-  ru: { new: 'Новая запись', upd: 'Запись изменена', del: 'Запись отменена', today: 'сегодня', tomorrow: 'завтра', cur: 'сум' },
-  uz: { new: 'Yangi yozuv', upd: "Yozuv o'zgartirildi", del: 'Yozuv bekor qilindi', today: 'bugun', tomorrow: 'ertaga', cur: "so'm" },
-  en: { new: 'New appointment', upd: 'Appointment changed', del: 'Appointment cancelled', today: 'today', tomorrow: 'tomorrow', cur: 'UZS' },
+  ru: { arrived: 'Клиент приехал', new: 'Новая запись', upd: 'Запись изменена', del: 'Запись отменена', today: 'сегодня', tomorrow: 'завтра', cur: 'сум' },
+  uz: { arrived: 'Mijoz keldi', new: 'Yangi yozuv', upd: "Yozuv o'zgartirildi", del: 'Yozuv bekor qilindi', today: 'bugun', tomorrow: 'ertaga', cur: "so'm" },
+  en: { arrived: 'Client arrived', new: 'New appointment', upd: 'Appointment changed', del: 'Appointment cancelled', today: 'today', tomorrow: 'tomorrow', cur: 'UZS' },
 };
 const STARTS_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const apDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, starts_at: r.starts_at, car: r.car, plate: r.plate, service: r.service,
-  price: r.price, price_usd: r.price_usd_cents === null ? null : r.price_usd_cents / 100, note: r.note, status: r.status, job_id: r.job_id, seen: !!r.seen_at, created_at: r.created_at });
+  price: r.price, price_usd: r.price_usd_cents === null ? null : r.price_usd_cents / 100, note: r.note, status: r.status, job_id: r.job_id, seen: !!r.seen_at, arrived: !!r.arrived_at, arrived_at: r.arrived_at, created_at: r.created_at });
 const AP_SELECT = 'SELECT a.*, u.full_name AS master_name FROM appointments a JOIN users u ON u.id = a.master_id';
 
 function apPush(ctx, row, kind) {
@@ -1054,6 +1054,15 @@ function apPush(ctx, row, kind) {
   const price = row.price_usd_cents !== null ? `$${row.price_usd_cents / 100}` : row.price ? `${String(row.price).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}` : '';
   const body = [`${row.car}${row.plate ? ' ' + row.plate : ''}`, `${dayL} ${row.starts_at.slice(11)}`, row.service, price].filter(Boolean).join(' · ');
   PUSH.notifyUser(ctx.db, target.id, { title: L[kind], body, url: '/#/appointments', tag: `ap-${row.id}` }).catch(() => {});
+}
+
+// Usta "Клиент приехал" bosganda — egasiga push (o'z tilida)
+function apArrivedPush(ctx, row) {
+  const L0 = (lang) => AP_TEXT[lang] || AP_TEXT.ru;
+  for (const o of ctx.db.prepare("SELECT id, lang FROM users WHERE role='owner' AND active=1").all()) {
+    const body = [`${row.car}${row.plate ? ' ' + row.plate : ''}`, row.master_name, row.starts_at.slice(11), row.service].filter(Boolean).join(' · ');
+    PUSH.notifyUser(ctx.db, o.id, { title: L0(o.lang).arrived, body, url: '/#/appointments', tag: `ap-arrived-${row.id}` }).catch(() => {});
+  }
 }
 
 function apFields(ctx, b, cur = {}) {
@@ -1094,14 +1103,31 @@ route('GET', '/api/appointments', (ctx) => {
   return { upcoming: upcoming.map(apDto), past: past.map(apDto) };
 });
 
+// Belgi: usta uchun — yangi yozuvlar; egasi uchun — "mijoz keldi" bosilgan, hali ko'rilmaganlar
 route('GET', '/api/appointments/badge', (ctx) => ({
   count: ctx.user.role === 'master'
-    ? ctx.db.prepare("SELECT COUNT(*) c FROM appointments WHERE master_id=? AND status='new' AND seen_at IS NULL").get(ctx.user.id).c : 0,
+    ? ctx.db.prepare("SELECT COUNT(*) c FROM appointments WHERE master_id=? AND status='new' AND seen_at IS NULL").get(ctx.user.id).c
+    : ctx.user.role === 'owner'
+      ? ctx.db.prepare("SELECT COUNT(*) c FROM appointments WHERE status='new' AND arrived_at IS NOT NULL AND arrived_seen_at IS NULL").get().c : 0,
 }));
 
 route('POST', '/api/appointments/seen', (ctx) => {
   if (ctx.user.role === 'master') ctx.db.prepare("UPDATE appointments SET seen_at=? WHERE master_id=? AND seen_at IS NULL").run(now(), ctx.user.id);
+  else if (ctx.user.role === 'owner') ctx.db.prepare("UPDATE appointments SET arrived_seen_at=? WHERE arrived_at IS NOT NULL AND arrived_seen_at IS NULL").run(now());
   return { ok: true };
+});
+
+// "Клиент приехал": usta (o'zining yozuvi) yoki egasi/sherik bosadi. Xabar egasiga faqat birinchi bosishda ketadi.
+route('POST', '/api/appointments/:id/arrived', (ctx) => {
+  const cur = ctx.db.prepare(`${AP_SELECT} WHERE a.id=?`).get(Number(ctx.params.id));
+  if (!cur || (ctx.user.role === 'master' && cur.master_id !== ctx.user.id)) throw new HttpError(404, 'not_found');
+  if (cur.status !== 'new') throw new HttpError(409, 'conflict');
+  if (!cur.arrived_at) {
+    ctx.db.prepare('UPDATE appointments SET arrived_at=? WHERE id=?').run(now(), cur.id);
+    audit(ctx, 'appointment_arrived', 'appointment', cur.id, { car: cur.car, master_id: cur.master_id });
+    apArrivedPush(ctx, cur);
+  }
+  return { appointment: apDto(ctx.db.prepare(`${AP_SELECT} WHERE a.id=?`).get(cur.id)) };
 });
 
 route('POST', '/api/appointments', { staff: true }, (ctx) => {

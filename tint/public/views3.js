@@ -54,7 +54,7 @@
       : upcoming ? '' : `<span class="badge orange">${esc(t('ap.s_missed'))}</span>`);
   const row = (a, upcoming) => `<button class="row${upcoming ? '' : ' off'}" data-act="ap-open" data-id="${a.id}">
     <div class="row-ic time">${esc(a.starts_at.slice(11))}</div>
-    <div class="row-main"><b>${esc(a.car)}</b>${a.plate ? `<span class="badge gray">${esc(a.plate)}</span>` : ''}${a.seen || S.user.role !== 'master' || !upcoming ? '' : `<span class="badge red">${esc(t('ap.new'))}</span>`}${statusBadge(a, upcoming)}
+    <div class="row-main"><b>${esc(a.car)}</b>${a.plate ? `<span class="badge gray">${esc(a.plate)}</span>` : ''}${a.seen || S.user.role !== 'master' || !upcoming ? '' : `<span class="badge red">${esc(t('ap.new'))}</span>`}${statusBadge(a, upcoming)}${a.arrived && a.status === 'new' ? `<span class="badge green">${esc(t('ap.here'))}</span>` : ''}
       <div class="row-sub">${esc(a.service)}${isStaff() ? ' · ' + esc(a.master_name) : ''}</div></div>
     <div class="row-r"><b>${esc(priceText(a))}</b>${upcoming ? '' : `<small>${esc(T.date(a.starts_at.slice(0, 10)))}</small>`}</div></button>`;
 
@@ -75,7 +75,7 @@
       ${up || `<div class="empty">${icon('clock')}<p>${esc(t(isStaff() ? 'ap.none' : 'ap.none_master'))}</p></div>`}
       ${r.past.length ? `<h3 class="date-head">${esc(t('ap.past'))}</h3><div class="list">${r.past.map((a) => row(a, false)).join('')}</div>` : ''}
       ${st === 'on' ? pushCard(st) : ''}`);
-    if (S.user.role === 'master' && r.upcoming.some((a) => !a.seen)) { // ochildi — belgi o'chadi (ro'yxat avval chizildi, "Новая" yorlig'i ko'rinib turadi)
+    if (S.user.role === 'master' ? r.upcoming.some((a) => !a.seen) : S.user.role === 'owner' && r.upcoming.some((a) => a.arrived)) { // ochildi — belgi o'chadi (ro'yxat avval chizildi, "Новая" yorlig'i ko'rinib turadi)
       api('POST', '/appointments/seen').then(() => { S.apBadge = 0; $$('[data-nav=appointments]').forEach((x) => x.classList.remove('badge-dot')); }).catch(() => {});
     }
   }
@@ -93,7 +93,11 @@
       ${open && isStaff() ? `<div class="btn-row"><button class="btn tint" data-act="ap-edit" data-id="${a.id}">${icon('edit')} ${esc(t('ap.edit'))}</button><button class="btn danger" data-act="ap-cancel-ask" data-id="${a.id}">${esc(t('ap.cancel'))}</button></div>` : ''}`);
   };
   // "Клиент приехал" → yangi ish formasi shu yozuv ma'lumotlari bilan to'ldirilib ochiladi
-  actions['ap-arrived'] = (el) => { const a = findAp(el.dataset.id); if (!a) return; S.apPrefill = a; T.closeSheet(); if (location.hash === '#/add') C.route(); else location.hash = '#/add'; };
+  actions['ap-arrived'] = (el) => busy(el, async () => {
+    const a0 = findAp(el.dataset.id); if (!a0) return;
+    try { const r = await api('POST', `/appointments/${a0.id}/arrived`); S.apPrefill = r.appointment; } catch (e) { return fail(e); } // egasiga xabar ketadi
+    T.closeSheet(); if (location.hash === '#/add') C.route(); else location.hash = '#/add';
+  });
 
   const apForm = (a) => {
     const m = S.meta; const d = a ? a.starts_at.slice(0, 10) : m.today; const tm = a ? a.starts_at.slice(11) : '';

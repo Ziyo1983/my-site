@@ -256,6 +256,11 @@ ALTER TABLE users_new RENAME TO users;`);
   } finally { db.exec('PRAGMA foreign_keys = ON'); }
 }
 
+// v11: usta "mijoz keldi" tugmasini bosgan vaqt (egasiga xabar uchun)
+const SCHEMA_V11 = `
+ALTER TABLE appointments ADD COLUMN arrived_at TEXT;
+ALTER TABLE appointments ADD COLUMN arrived_seen_at TEXT;`;
+
 function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
@@ -268,6 +273,10 @@ function migrate(db, maxVersion = 99) {
   if (v < 10 && maxVersion >= 10) {
     db.exec('BEGIN');
     try { db.exec(SCHEMA_V10); db.exec('PRAGMA user_version = 10'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  if (v < 11 && maxVersion >= 11) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V11); db.exec('PRAGMA user_version = 11'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
 }
 
