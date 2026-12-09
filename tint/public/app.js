@@ -119,10 +119,6 @@
         if (grew && location.hash === '#/appointments' && !$('.sheet-wrap')) route();
       }
     } catch { /* keyingi safar */ }
-    try { // ratsiya: eshitilmagan xabarlar — mikrofon tugmasida qizil belgi
-      const { count } = await api('GET', '/radio/badge'); S.radioBadge = count;
-      $$('.radio-fab').forEach((a) => a.classList.toggle('badge-dot', count > 0));
-    } catch { /* keyingi safar */ }
   }
   setInterval(pollPending, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPending(); });
@@ -155,13 +151,12 @@
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
         <div class="side-foot">${langSeg()}</div></aside>
       <div class="main"><main id="view" tabindex="-1"></main></div>
-      <a href="#/radio" class="radio-fab" data-nav="radio" aria-label="${esc(t('nav.radio'))}">${icon('mic')}</a>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'radio', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'radio', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'radio', 'stock', 'reports', 'more', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'profile'] };
 
   function route() {
     if (!S.user) return;
