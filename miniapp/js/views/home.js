@@ -39,6 +39,12 @@ export function homeView(el, ctx) {
       <div class="cta-art" aria-hidden="true">${raw(icon('grid'))}</div>
     </section>
 
+    <section class="custom" aria-labelledby="h-custom">
+      <h2 id="h-custom">${STORE.custom.title}</h2>
+      <p>${STORE.custom.text}</p>
+      <a class="btn btn-soft" href="https://t.me/${STORE.contacts.telegram}?text=${encodeURIComponent(STORE.custom.message)}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}${STORE.custom.button}</a>
+    </section>
+
     <section aria-labelledby="h-cats">
       <div class="sec-head"><h2 id="h-cats">Категории</h2><a href="#/catalog">Все</a></div>
       <div class="rail cat-rail">${categories.map((c) => html`

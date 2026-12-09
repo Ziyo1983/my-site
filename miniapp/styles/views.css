@@ -33,6 +33,10 @@
 .cta h2 { font-size: 26px; line-height: 1.12; font-weight: 800; letter-spacing: -.02em; }
 .cta p { font-size: 14px; opacity: .8; }
 .cta .btn { margin-top: 6px; }
+.custom { margin-top: 16px; padding: 20px 22px; display: grid; gap: 8px; justify-items: start; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
+.custom h2 { font-size: var(--h-size); line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+.custom p { font-size: 14px; color: var(--muted); }
+.custom .btn { margin-top: 6px; }
 .cta-art { position: absolute; right: -26px; bottom: -34px; width: 150px; height: 150px; color: rgba(20, 23, 28, .09); }
 .cta-art svg { width: 100%; height: 100%; stroke-width: 1.4; }
 
