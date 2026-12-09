@@ -448,6 +448,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-byd.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
