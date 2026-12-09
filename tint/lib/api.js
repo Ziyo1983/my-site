@@ -10,6 +10,7 @@ const A = require('./auth');
 const { tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE } = require('./db');
 const { buildXlsx } = require('./xlsx');
 const TG = require('./telegram');
+const SNAP = require('./snapshot');
 
 class HttpError extends Error {
   constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
@@ -964,7 +965,7 @@ route('GET', '/api/telegram', { owner: true }, (ctx) => TG.publicConfig(ctx.db))
 route('PUT', '/api/telegram', { owner: true }, (ctx) => {
   const b = ctx.body; const ch = [];
   if (b.clear === true) {
-    for (const k of ['tg_token', 'tg_chat', 'tg_notify_jobs', 'tg_daily']) setSetting(ctx.db, k, '');
+    for (const k of ['tg_token', 'tg_chat', 'tg_notify_jobs', 'tg_daily', 'tg_backup']) setSetting(ctx.db, k, '');
     audit(ctx, 'telegram_config', 'telegram', null, { cleared: true });
     return TG.publicConfig(ctx.db);
   }
@@ -979,11 +980,19 @@ route('PUT', '/api/telegram', { owner: true }, (ctx) => {
   }
   if (b.notify_jobs !== undefined) { setSetting(ctx.db, 'tg_notify_jobs', b.notify_jobs ? '1' : '0'); ch.push('notify_jobs'); }
   if (b.daily_excel !== undefined) { setSetting(ctx.db, 'tg_daily', b.daily_excel ? '1' : '0'); ch.push('daily_excel'); }
+  if (b.daily_backup !== undefined) { setSetting(ctx.db, 'tg_backup', b.daily_backup ? '1' : '0'); ch.push('daily_backup'); }
   if (ch.length) ctx.db.prepare("UPDATE telegram_outbox SET next_try=0 WHERE status='pending'").run(); // sozlama tuzatilsa, kutayotganlar darhol yuboriladi
   const cfg = TG.config(ctx.db);
-  audit(ctx, 'telegram_config', 'telegram', null, { changed: ch, chat_id: cfg.chat, notify_jobs: cfg.notifyJobs, daily_excel: cfg.daily }); // token jurnalga TUSHMAYDI
+  audit(ctx, 'telegram_config', 'telegram', null, { changed: ch, chat_id: cfg.chat, notify_jobs: cfg.notifyJobs, daily_excel: cfg.daily, daily_backup: cfg.backup }); // token jurnalga TUSHMAYDI
   ctx.kick?.();
   return TG.publicConfig(ctx.db);
+});
+
+// Ma'lumotlar nusxasi (sirlarsiz, gzip) — faqat egasi; qo'lda yuklab olish
+route('GET', '/api/backup', { owner: true }, (ctx) => {
+  const f = SNAP.makeSnapshot(ctx.db);
+  audit(ctx, 'backup_download', 'backup', null, { bytes: f.size });
+  return { raw: { status: 200, type: 'application/gzip', filename: f.filename, body: f.body } };
 });
 
 route('POST', '/api/telegram/test', { owner: true }, async (ctx) => {

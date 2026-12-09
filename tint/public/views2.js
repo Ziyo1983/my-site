@@ -328,11 +328,13 @@
         <p class="hint in0">${esc(t('tg.intro'))}</p><p class="hint steps">${esc(t('tg.steps'))}</p>
         <div class="group">${frow(t('tg.token'), `<input name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(tg.has_token ? t('tg.token_saved', { h: tg.token_hint }) : t('tg.token_ph'))}">`)}
         ${frow(t('tg.chat'), `<input name="chat_id" autocapitalize="none" spellcheck="false" value="${esc(tg.chat_id)}" placeholder="-100…">`)}
-        ${frow(t('tg.notify'), sw('notify_jobs', tg.notify_jobs))}${frow(t('tg.daily'), sw('daily_excel', tg.daily_excel))}</div>
+        ${frow(t('tg.notify'), sw('notify_jobs', tg.notify_jobs))}${frow(t('tg.daily'), sw('daily_excel', tg.daily_excel))}${frow(t('tg.backup'), sw('daily_backup', tg.daily_backup))}</div>
+        ${tg.last_backup ? `<p class="hint">${esc(t('tg.backup_last', { d: tg.last_backup }))}</p>` : ''}
         ${tg.pending ? `<p class="hint">${esc(t('tg.pending', { n: tg.pending }))}${tg.last_error ? ' · ' + esc(t('tg.last_error', { e: t('err.' + tg.last_error) })) : ''}</p>` : ''}
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="tg-detect">${esc(t('tg.detect'))}</button></div>
         <div class="btn-row"><button class="btn tint" type="button" data-act="tg-test">${esc(t('tg.test'))}</button><button class="btn tint" type="button" data-act="tg-report">${esc(t('tg.report'))}</button>${tg.has_token ? `<button class="btn danger" type="button" data-act="tg-clear">${esc(t('tg.clear'))}</button>` : ''}</div>
         <p class="hint">${esc(t('tg.privacy'))}</p></form>
+      <section class="card stack"><h2>${esc(t('bk.title'))}</h2><p class="hint in0">${esc(t('bk.intro'))}</p><div class="btn-row"><button class="btn tint" type="button" data-act="backup-download">${icon('download')} ${esc(t('bk.download'))}</button></div></section>
       <section class="card"><h2>${esc(t('set.tint'))}</h2><div class="list inner">${s.tint_types.map((x) => `<div class="row static${x.active ? '' : ' off'}"><div class="row-main"><b>${esc(x.name)}</b></div><button class="btn plain sm" data-act="tint-edit" data-id="${x.id}">${esc(t('edit'))}</button></div>`).join('')}</div>
         <form data-form="tint-new" class="inline-add"><input name="name" maxlength="60" required placeholder="${esc(t('set.tint_ph'))}"><button class="btn tint" type="submit">${icon('plus')}</button></form></section>`);
   }
@@ -346,7 +348,7 @@
   forms.split = (f) => busy($('button[type=submit]', f), async () => { try { await api('PUT', '/settings', { master_percent: T.parseDec(f.master_percent.value) }); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   forms.lowstock = (f) => busy($('button[type=submit]', f), async () => { try { await api('PUT', '/settings', { low_stock_m: T.parseDec(f.low_stock_m.value) }); T.toast(t('saved')); } catch (e) { fail(e); } });
   // ----- Telegram -----
-  const tgBody = (f) => ({ token: f.token.value, chat_id: f.chat_id.value, notify_jobs: !!f.notify_jobs.checked, daily_excel: !!f.daily_excel.checked });
+  const tgBody = (f) => ({ token: f.token.value, chat_id: f.chat_id.value, notify_jobs: !!f.notify_jobs.checked, daily_excel: !!f.daily_excel.checked, daily_backup: !!f.daily_backup.checked });
   forms.telegram = (f) => busy($('button[type=submit]', f), async () => { try { await api('PUT', '/telegram', tgBody(f)); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   actions['tg-detect'] = (el) => busy(el, async () => {
     const f = el.closest('form');
@@ -354,6 +356,15 @@
   });
   actions['tg-test'] = (el) => busy(el, async () => { const f = el.closest('form'); try { await api('PUT', '/telegram', tgBody(f)); await api('POST', '/telegram/test'); T.toast(t('tg.test_ok')); C.route(); } catch (e) { fail(e); } });
   actions['tg-report'] = (el) => busy(el, async () => { try { await api('POST', '/telegram/report'); T.toast(t('tg.report_ok')); } catch (e) { fail(e); } });
+  actions['backup-download'] = (el) => busy(el, async () => {
+    try {
+      const res = await fetch('/api/backup', { credentials: 'same-origin', headers: { 'X-Requested-With': 'tint' } });
+      if (!res.ok) throw new C.ApiError((await res.json().catch(() => ({}))).error || 'server_error', {}, res.status);
+      const blob = await res.blob(); const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `reboot-tint-${new Date().toISOString().slice(0, 10)}.db.gz`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000); T.toast(t('bk.ok'));
+    } catch (e) { fail(e); }
+  });
   actions['tg-clear'] = (el) => busy(el, async () => { try { await api('PUT', '/telegram', { clear: true }); T.toast(t('tg.cleared')); C.route(); } catch (e) { fail(e); } });
   forms['tint-new'] = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/tint-types', { name: f.name.value }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   actions['tint-edit'] = (el) => {

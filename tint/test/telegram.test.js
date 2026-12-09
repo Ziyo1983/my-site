@@ -154,7 +154,7 @@ test('Excel hisobot: hujjat sifatida yuboriladi, to\'liq (egasi) hisobot', async
 });
 
 test('kunlik hisobot: mahalliy 21:00 dan keyin, kuniga bir marta', async () => {
-  await owner.put('/api/telegram', { daily_excel: true, chat_id: '-1001234567890' });
+  await owner.put('/api/telegram', { daily_excel: true, daily_backup: false, chat_id: '-1001234567890' }); // nusxa alohida testda (backup.test.js)
   const at = (iso) => new Date(iso); // Asia/Tashkent = UTC+5
   calls = []; await TG.tick(db, { now: at('2026-11-28T14:00:00Z'), buildReport: buildOwnerReport }); // 19:00 mahalliy
   assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0);

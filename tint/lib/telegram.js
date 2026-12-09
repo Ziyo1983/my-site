@@ -4,6 +4,7 @@
 // - Yuborish navbat (telegram_outbox) orqali: Telegram vaqtincha ishlamasa, xabar yo'qolmaydi va qayta uriniladi.
 // - Manzil faqat api.telegram.org (sinov uchun TELEGRAM_API muhit o'zgaruvchisi) — foydalanuvchi o'zi manzil bera olmaydi.
 const { getSetting, setSetting } = require('./db');
+const { makeSnapshot } = require('./snapshot');
 
 const TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{30,}$/;
 const apiBase = () => process.env.TELEGRAM_API || 'https://api.telegram.org';
@@ -47,7 +48,7 @@ async function tgCall(token, method, payload) {
 
 /* ---------- Sozlamalar ---------- */
 function config(db) {
-  return { token: getSetting(db, 'tg_token') || '', chat: getSetting(db, 'tg_chat') || '', notifyJobs: getSetting(db, 'tg_notify_jobs') === '1', daily: getSetting(db, 'tg_daily') === '1' };
+  return { token: getSetting(db, 'tg_token') || '', chat: getSetting(db, 'tg_chat') || '', notifyJobs: getSetting(db, 'tg_notify_jobs') === '1', daily: getSetting(db, 'tg_daily') === '1', backup: getSetting(db, 'tg_backup') !== '0' };
 }
 const ready = (c) => !!(c.token && c.chat);
 
@@ -55,7 +56,7 @@ function publicConfig(db) {
   const c = config(db);
   const last = db.prepare("SELECT error FROM telegram_outbox WHERE status='pending' AND error<>'' ORDER BY id DESC LIMIT 1").get();
   return {
-    configured: ready(c), has_token: !!c.token, token_hint: c.token ? '…' + c.token.slice(-4) : '', chat_id: c.chat, notify_jobs: c.notifyJobs, daily_excel: c.daily,
+    configured: ready(c), has_token: !!c.token, token_hint: c.token ? '…' + c.token.slice(-4) : '', chat_id: c.chat, notify_jobs: c.notifyJobs, daily_excel: c.daily, daily_backup: c.backup, last_backup: getSetting(db, 'tg_backup_last') || '',
     pending: db.prepare("SELECT COUNT(*) c FROM telegram_outbox WHERE status='pending'").get().c,
     failed: db.prepare("SELECT COUNT(*) c FROM telegram_outbox WHERE status='failed'").get().c,
     last_error: last?.error || '', last_sent_at: db.prepare("SELECT MAX(sent_at) s FROM telegram_outbox WHERE status='sent'").get().s || null,
@@ -69,9 +70,9 @@ const WIN = {
   en: { windshield: 'Windshield', front_left: 'Front left', front_right: 'Front right', rear_left: 'Rear left', rear_right: 'Rear right', rear_window: 'Rear window', sunroof: 'Sunroof / roof', other: 'Other' },
 };
 const MSG = {
-  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', deleted: 'Работа удалена', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за' },
-  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', deleted: "Ish o'chirildi", reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr' },
-  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', deleted: 'Job deleted', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for' },
+  ru: { cur: 'сум', m: 'м', cm: 'см', created: 'Новая работа', deleted: 'Работа удалена', reversed: 'Работа отменена', date: 'Дата', master: 'Мастер', tint: 'Тип', film: 'Плёнка', windows: 'Окна', revenue: 'Выручка', filmCost: 'Себестоимость плёнки', other: 'Другие расходы', net: 'Чистая прибыль', mShare: 'Мастеру', oShare: 'Владельцу', note: 'Что сделано', reason: 'Причина', test: '✅ Reboot Tint подключён. Сюда будут приходить копии работ и отчёты.', report: 'Отчёт', of: 'за', backup: '💾 Резервная копия базы Reboot Tint', backupHint: 'Сохраните файл. Восстановление: deploy/DEPLOY.md', backupBig: '⚠️ Копия базы слишком большая для Telegram — скачайте её в приложении: Ещё → Настройки → «Скачать копию данных».' },
+  uz: { cur: "so'm", m: 'm', cm: 'sm', created: 'Yangi ish', deleted: "Ish o'chirildi", reversed: 'Ish bekor qilindi', date: 'Sana', master: 'Usta', tint: 'Turi', film: 'Plyonka', windows: 'Oynalar', revenue: 'Tushum', filmCost: 'Plyonka tannarxi', other: 'Boshqa xarajat', net: 'Sof foyda', mShare: 'Ustaga', oShare: 'Egasiga', note: 'Nima qilindi', reason: 'Sabab', test: "✅ Reboot Tint ulandi. Bu yerga ishlar nusxalari va hisobotlar keladi.", report: 'Hisobot', of: 'davr', backup: '💾 Reboot Tint bazasining zaxira nusxasi', backupHint: 'Faylni saqlab qo\'ying. Tiklash: deploy/DEPLOY.md', backupBig: "⚠️ Baza nusxasi Telegram uchun juda katta — ilovadan yuklab oling: Yana → Sozlamalar → «Ma'lumot nusxasini yuklab olish»." },
+  en: { cur: 'UZS', m: 'm', cm: 'cm', created: 'New job', deleted: 'Job deleted', reversed: 'Job reversed', date: 'Date', master: 'Master', tint: 'Type', film: 'Film', windows: 'Windows', revenue: 'Revenue', filmCost: 'Film cost', other: 'Other expenses', net: 'Net profit', mShare: 'Master', oShare: 'Owner', note: 'Work done', reason: 'Reason', test: '✅ Reboot Tint is connected. Job copies and reports will arrive here.', report: 'Report', of: 'for', backup: '💾 Reboot Tint database backup', backupHint: 'Keep this file. Restore steps: deploy/DEPLOY.md', backupBig: '⚠️ The database copy is too big for Telegram — download it in the app: More → Settings → “Download data copy”.' },
 };
 const money = (n, L) => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${L.cur}`;
 const ownerLang = (db) => db.prepare("SELECT lang FROM users WHERE role='owner' AND active=1 ORDER BY id LIMIT 1").get()?.lang || 'ru';
@@ -133,11 +134,16 @@ function enqueueDeviceRequest(db, name, label) {
 }
 
 const sendText = (c, text) => tgCall(c.token, 'sendMessage', { chat_id: c.chat, text, disable_web_page_preview: true });
-function sendDocument(c, filename, body, caption) {
+function sendDocument(c, filename, body, caption, mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
   const form = new FormData();
   form.append('chat_id', c.chat); if (caption) form.append('caption', caption.slice(0, 1000));
-  form.append('document', new Blob([body], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
+  form.append('document', new Blob([body], { type: mime }), filename);
   return tgCall(c.token, 'sendDocument', form);
+}
+async function sendBackup(db, c) {
+  const L = MSG[ownerLang(db)] || MSG.ru; const f = makeSnapshot(db);
+  if (f.tooBig) return sendText(c, L.backupBig);
+  return sendDocument(c, f.filename, f.body, `${L.backup}\n${L.backupHint}`, 'application/gzip');
 }
 async function sendReport(db, c, from, to, buildReport) {
   const L = MSG[ownerLang(db)] || MSG.ru; const f = buildReport(db, from, to);
@@ -156,6 +162,7 @@ async function flush(db, { buildReport } = {}) {
         const p = JSON.parse(r.payload);
         if (r.kind === 'job') { const text = jobText(db, p.job_id, p.event); if (text) await sendText(c, text); }
         else if (r.kind === 'report') await sendReport(db, c, p.from, p.to, buildReport);
+        else if (r.kind === 'backup') await sendBackup(db, c);
         else if (r.kind === 'text') await sendText(c, p.text);
         db.prepare("UPDATE telegram_outbox SET status='sent', sent_at=?, error='' WHERE id=?").run(new Date().toISOString(), r.id);
       } catch (e) {
@@ -186,6 +193,13 @@ async function tick(db, { now = new Date(), buildReport } = {}) {
       setSetting(db, 'tg_daily_last', date);
     }
   }
+  if (ready(c) && c.backup) {
+    const { date, hour } = localNow(db, now);
+    if (hour >= 3 && getSetting(db, 'tg_backup_last') !== date) { // kuniga bir marta, tunda
+      enqueue(db, 'backup', {});
+      setSetting(db, 'tg_backup_last', date);
+    }
+  }
   db.prepare("DELETE FROM telegram_outbox WHERE status='sent' AND sent_at < ?").run(new Date(now.getTime() - 30 * 864e5).toISOString());
   await flush(db, { buildReport });
 }
@@ -206,4 +220,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueue, sendText, sendDocument, sendReport, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
+module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueue, sendText, sendDocument, sendReport, sendBackup, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
