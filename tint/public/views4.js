@@ -20,7 +20,7 @@
   }
 
   /* ---- holat (ekran ochiq bo'lgan vaqt uchun) ---- */
-  const R = { msgs: [], maxDur: 60, stream: null, rec: null, chunks: [], t0: 0, tick: 0, holding: false, cancelled: false, poll: 0, audio: null, unlocked: false, queue: [], playing: null, seen: new Set(), first: true, denied: false };
+  const R = { msgs: [], maxDur: 60, stream: null, rec: null, chunks: [], t0: 0, tick: 0, holding: false, cancelled: false, poll: 0, audio: null, unlocked: false, queue: [], playing: null, failed: new Set(), denied: false };
   const live = () => location.hash.split('?')[0] === '#/radio' && !!$('#ptt');
 
   // iOS: ovoz faqat foydalanuvchi bosganidan keyin "ochiladi" — jim blob bilan ochib qo'yamiz (keyin avtomatik ijro mumkin)
@@ -56,28 +56,38 @@
     a.src = url;
     const done = () => { URL.revokeObjectURL(url); a.onended = a.onerror = null; R.playing = null; renderList(); playNext(); };
     a.onended = done; a.onerror = done;
-    try { await a.play(); } catch { done(); }
+    try { await a.play(); } catch (err) { // brauzer ovozga ruxsat bermadi — keyingi bosishda qayta ochiladi, xabar ro'yxatda qoladi
+      URL.revokeObjectURL(url); a.onended = a.onerror = null; R.playing = null; if (err && err.name === 'NotAllowedError') { R.unlocked = false; T.toast(t('radio.tap')); } renderList(); }
   }
-  function playNext() { if (R.playing || !live() || R.holding) return; const id = R.queue.shift(); if (id) playId(id); }
+  function playNext() { if (R.playing || R.holding || R.sending) return; const id = R.queue.shift(); if (id) playId(id); }
   const enqueue = (id) => { if (!R.queue.includes(id) && R.playing !== id) R.queue.push(id); playNext(); };
 
+  const autoOn = () => C.store.get('radioAuto') !== '0'; // "yangi xabar kelsa o'zi o'ynasin" (standart: yoqiq)
   async function refresh() {
-    if (!live()) return;
+    if (!S.user) return stopAll();
+    if (R.refreshing) return; R.refreshing = true;
     try {
-      const r = await C.api('GET', '/radio'); R.maxDur = r.max_dur_s || 60;
-      const prev = new Set(R.msgs.map((m) => m.id)); R.msgs = r.messages;
-      if (!R.first && R.unlocked) for (const m of R.msgs) if (!m.mine && !m.heard && !prev.has(m.id)) enqueue(m.id); // ekran ochiq — yangi xabar o'zi ijro bo'ladi
-      R.first = false; if (!R.playing) renderList();
-    } catch { /* keyingi safar */ }
+      const r = await C.api('GET', '/radio'); R.maxDur = r.max_dur_s || 60; R.msgs = r.messages;
+      $$('.radio-fab').forEach((a) => a.classList.toggle('badge-dot', R.msgs.some((m) => !m.mine && !m.heard)));
+      // Ilova ochiq bo'lsa — qaysi ekranda bo'lmasin — eshitilmagan xabar darrov o'ynaydi (tartib bilan)
+      if (R.unlocked && autoOn()) for (const m of R.msgs) if (!m.mine && !m.heard && !R.failed.has(m.id)) enqueue(m.id);
+      if (!R.playing) renderList();
+    } catch { /* keyingi safar */ } finally { R.refreshing = false; }
   }
   function startPolling() {
     clearInterval(R.poll);
-    R.poll = setInterval(() => { if (!live()) { stopAll(); return; } refresh(); }, 3000);
+    R.poll = setInterval(() => { if (!document.hidden) refresh(); }, 2500);
+    refresh();
   }
-  function stopAll() {
-    clearInterval(R.poll); clearInterval(R.tick); R.queue = [];
+  // Ekrandan chiqilganda faqat mikrofon bo'shatiladi (ijro va qabul davom etadi)
+  function leaveScreen() {
+    clearInterval(R.tick);
     if (R.rec && R.rec.state !== 'inactive') { R.cancelled = true; try { R.rec.stop(); } catch { /* yopilgan */ } }
+    R.holding = false;
     if (R.stream) { R.stream.getTracks().forEach((x) => x.stop()); R.stream = null; } // mikrofon ko'rsatkichi o'chadi
+  }
+  function stopAll() { // chiqish (logout)
+    clearInterval(R.poll); R.poll = 0; R.queue = []; R.msgs = []; R.failed.clear(); leaveScreen();
     if (R.audio) { R.audio.pause(); R.playing = null; }
   }
 
@@ -117,20 +127,21 @@
   }
   async function onStopped() {
     const dur = Date.now() - R.t0; const type = (R.rec && R.rec.mimeType) || 'audio/mp4'; const blob = new Blob(R.chunks, { type }); R.chunks = []; R.rec = null;
-    if (R.cancelled) { setPtt('idle'); return T.toast(t('radio.cancelled')); }
-    if (dur < 500 || !blob.size) { setPtt('idle'); return T.toast(t('radio.too_short')); }
+    if (R.cancelled) { setPtt('idle'); playNext(); return T.toast(t('radio.cancelled')); }
+    if (dur < 500 || !blob.size) { setPtt('idle'); playNext(); return T.toast(t('radio.too_short')); }
     R.sending = true; setPtt('send');
     try { await apiRaw('/radio', blob, `?dur=${dur}`); T.toast(t('radio.sent')); await refresh(); }
     catch (e) { C.fail(e); }
-    finally { R.sending = false; setPtt('idle'); }
+    finally { R.sending = false; setPtt('idle'); playNext(); }
   }
 
   /* ---- ekran ---- */
   async function vRadio(seq) {
-    stopAll(); R.first = true; R.msgs = []; R.denied = false;
+    leaveScreen(); R.denied = false;
     const ok = supported();
     setView(seq, `${pageHead(t('nav.radio'))}
       <p class="hint in0">${esc(t('radio.hint'))}</p>
+      <div class="group"><label class="frow"><span>${esc(t('radio.auto'))}</span>${C.sw('radio_auto', autoOn())}</label></div>
       ${ok ? `<section class="ptt-wrap"><button type="button" class="ptt" id="ptt" aria-label="${esc(t('radio.hold'))}">${icon('mic')}<span class="ptt-label">${esc(t('radio.hold'))}</span></button><p class="ptt-time" id="ptt-time" aria-live="polite"></p><p class="hint" id="radio-note"></p></section>`
         : `<div class="empty">${icon('mic')}<p>${esc(t('radio.unsupported'))}</p></div>`}
       <div id="radio-list"></div>`);
@@ -140,10 +151,15 @@
     b.addEventListener('pointermove', pressMove);
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, pressEnd);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
-    await refresh(); startPolling();
-    if (R.msgs.some((m) => !m.mine && !m.heard)) { /* yangi xabarlar ro'yxatda "Новое" belgisi bilan — bosib eshitiladi */ }
+    renderList(); await refresh();
   }
   Object.assign(C.ROUTES, { radio: vRadio });
   T.actions['radio-play'] = (el) => { unlock(); R.queue = []; playId(el.dataset.id); };
-  window.addEventListener('hashchange', () => { if (location.hash.split('?')[0] !== '#/radio') stopAll(); });
+  window.addEventListener('hashchange', () => { if (location.hash.split('?')[0] !== '#/radio') leaveScreen(); });
+  document.addEventListener('change', (e) => { if (e.target.name === 'radio_auto') { C.store.set('radioAuto', e.target.checked ? '1' : '0'); if (e.target.checked) refresh(); } });
+  // Brauzer ovozni faqat bir marta bosilgandan keyin ruxsat qiladi: ilova ochilgach ekranning istalgan joyiga birinchi tegish yetarli
+  document.addEventListener('pointerdown', () => { if (!R.unlocked) { unlock(); setTimeout(refresh, 300); } }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  // Kirgandan keyin qabul doim ishlab turadi (har qanday ekranda)
+  const prevEnter = T.onEnter; T.onEnter = async () => { try { await prevEnter?.(); } finally { startPolling(); } };
 })(window.TINT);
