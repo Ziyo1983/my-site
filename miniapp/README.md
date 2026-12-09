@@ -87,7 +87,7 @@ node tools/build-products.mjs   # пересобирает js/data/products.js
 
 ## Чехлы для ключей и товары без цены
 
-6 чехлов (Deepal, ZEEKR, Dongfeng Yipai, AION GAC, Aito, BYD) — единая цена 120 000 сум, она окончательная (`priceFinal: true`), пометки «предварительная» у них нет.
+6 чехлов (Deepal, ZEEKR, Dongfeng, GAC Aion i 60, Aito, BYD) — единая цена 120 000 сум, она окончательная (`priceFinal: true`), пометки «предварительная» у них нет.
 Остаток у них — временно 20 шт. (по рукописным пометкам на листах поставщика, цифры нечёткие): проверьте и поправьте `stock` в `tools/items.json`.
 
 Цену товара меняют в `tools/items.json` (поле `price`), затем `node tools/build-products.mjs`.
