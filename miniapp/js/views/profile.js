@@ -59,7 +59,7 @@ export function profileView(el, ctx) {
   <section id="faq" aria-labelledby="h-faq">
     <div class="sec-head"><h2 id="h-faq">Частые вопросы</h2></div>
     <div class="faq">${STORE.faq.map((f, i) => html`
-      <details ${raw(open === 'faq' && i === 0 ? 'open' : '')}><summary>${f.q}${raw(icon('chevron'))}</summary><p>${f.a}</p></details>`)}
+      <details ${raw((open === 'faq' && i === 0) || open === 'faq-' + i ? 'open' : '')}><summary>${f.q}${raw(icon('chevron'))}</summary><p>${f.a}</p></details>`)}
     </div>
   </section>
 
@@ -68,8 +68,8 @@ export function profileView(el, ctx) {
     <p class="muted center">Очистит корзину, избранное и историю заказов на этом устройстве.</p>
   </section>`);
 
-  if (open === 'faq' || open === 'orders') {
-    requestAnimationFrame(() => el.querySelector('#' + open).scrollIntoView({ block: 'start' }));
+  if (open === 'faq' || open === 'orders' || /^faq-\d+$/.test(open || '')) {
+    requestAnimationFrame(() => el.querySelector('#' + (open === 'orders' ? 'orders' : 'faq')).scrollIntoView({ block: 'start' }));
   }
   const rb = el.querySelector('#reset-demo');
   rb.addEventListener('click', () => {

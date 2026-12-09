@@ -67,6 +67,7 @@
 .pcard { position: relative; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-1); overflow: hidden; }
 .pcard-media { position: relative; display: block; aspect-ratio: 1; margin: 8px 8px 0; border-radius: calc(var(--r-lg) - 8px); overflow: hidden; }
 .pcard-media svg, .pcard-media img { width: 100%; height: 100%; object-fit: cover; padding: 0; }
+.pcard-media img { object-fit: contain; background: #fff; }
 .pcard-media svg { padding: 12%; }
 .pcard .fav-btn { position: absolute; top: 14px; right: 14px; }
 .fav-btn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--muted); box-shadow: 0 2px 8px rgba(20, 23, 28, .12); transition: transform .15s, color .2s; z-index: 3; }

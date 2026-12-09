@@ -32,6 +32,7 @@ export function productCard(p) {
     </a>
     ${favButton(p.id)}
     <div class="pcard-body">
+      ${p.brand ? html`<span class="pcard-brand">${p.brand}</span>` : ''}
       <a class="pcard-title" href="#/product/${p.id}">${p.title}</a>
       <p class="pcard-short">${p.short}</p>
       <div class="pcard-price">${priceBlock(p)}</div>

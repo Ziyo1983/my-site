@@ -16,7 +16,7 @@ export const PRICE_PRESETS = [
   { label: 'от 200 000', min: 200000, max: '' },
 ];
 
-export const DEFAULT_FILTERS = { q: '', cat: '', min: '', max: '', pop: false, new: false, tag: '', sort: 'popular' };
+export const DEFAULT_FILTERS = { q: '', cat: '', brand: '', min: '', max: '', pop: false, new: false, tag: '', sort: 'popular' };
 
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
 const num = (v) => { const n = parseInt(String(v).replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : ''; };
@@ -25,6 +25,7 @@ export function filtersFromQuery(qs) {
   const f = { ...DEFAULT_FILTERS };
   f.q = qs.get('q') || '';
   f.cat = qs.get('cat') || '';
+  f.brand = qs.get('brand') || '';
   f.min = num(qs.get('min') || '');
   f.max = num(qs.get('max') || '');
   f.pop = qs.get('pop') === '1';
@@ -39,6 +40,7 @@ export function filtersToQuery(f) {
   const qs = new URLSearchParams();
   if (f.q) qs.set('q', f.q);
   if (f.cat) qs.set('cat', f.cat);
+  if (f.brand) qs.set('brand', f.brand);
   if (f.min !== '') qs.set('min', f.min);
   if (f.max !== '') qs.set('max', f.max);
   if (f.pop) qs.set('pop', '1');
@@ -50,13 +52,14 @@ export function filtersToQuery(f) {
 
 // Сколько «дополнительных» фильтров применено (для значка на кнопке) — без поиска и сортировки
 export const activeCount = (f) =>
-  (f.cat ? 1 : 0) + (f.min !== '' || f.max !== '' ? 1 : 0) + (f.pop ? 1 : 0) + (f.new ? 1 : 0) + (f.tag ? 1 : 0);
+  (f.cat ? 1 : 0) + (f.brand ? 1 : 0) + (f.min !== '' || f.max !== '' ? 1 : 0) + (f.pop ? 1 : 0) + (f.new ? 1 : 0) + (f.tag ? 1 : 0);
 
 export function applyFilters(products, categories, f) {
   const catTitle = Object.fromEntries(categories.map((c) => [c.id, c.title]));
   const words = norm(f.q).split(/\s+/).filter(Boolean);
   const list = products.filter((p) => {
     if (f.cat && p.categoryId !== f.cat) return false;
+    if (f.brand && p.brand !== f.brand) return false;
     if ((f.min !== '' || f.max !== '') && p.price == null) return false; // без цены не попадает в ценовой фильтр
     if (f.min !== '' && p.price < f.min) return false;
     if (f.max !== '' && p.price > f.max) return false;
@@ -64,7 +67,7 @@ export function applyFilters(products, categories, f) {
     if (f.new && p.badge !== 'new') return false;
     if (f.tag && !(p.tags || []).includes(f.tag)) return false;
     if (words.length) { // поиск по названию и категории
-      const hay = norm(p.title + ' ' + (catTitle[p.categoryId] || '') + ' ' + p.short);
+      const hay = norm(p.title + ' ' + (p.brand || '') + ' ' + (catTitle[p.categoryId] || '') + ' ' + p.short);
       if (!words.every((w) => hay.includes(w))) return false;
     }
     return true;

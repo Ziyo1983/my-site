@@ -19,6 +19,10 @@ export const PRODUCTS = [
         "Нанесение керамики"
       ]
     ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40-coating.jpg"
+    ],
     "price": 7000,
     "oldPrice": null,
     "badge": null,
@@ -48,6 +52,10 @@ export const PRODUCTS = [
         "Окантовка",
         "«Косичка»"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-60x90-braid-double.jpg"
     ],
     "price": 91000,
     "oldPrice": null,
@@ -79,6 +87,10 @@ export const PRODUCTS = [
         "«Косичка»"
       ]
     ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-50x80-braid.jpg"
+    ],
     "price": 33000,
     "oldPrice": null,
     "badge": null,
@@ -109,6 +121,10 @@ export const PRODUCTS = [
         "«Косичка»"
       ]
     ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40x60-braid.jpg"
+    ],
     "price": 22000,
     "oldPrice": null,
     "badge": null,
@@ -134,6 +150,10 @@ export const PRODUCTS = [
         "Назначение",
         "Стёкла"
       ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-glass-40.jpg"
     ],
     "price": 11000,
     "oldPrice": null,
@@ -165,6 +185,7 @@ export const PRODUCTS = [
         "Синее / жёлтое"
       ]
     ],
+    "brand": "Dry Monster",
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -195,6 +216,7 @@ export const PRODUCTS = [
         "Синее"
       ]
     ],
+    "brand": "Dry Monster",
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -217,6 +239,7 @@ export const PRODUCTS = [
         "Белое / чёрное"
       ]
     ],
+    "brand": "Dry Monster",
     "price": 22000,
     "oldPrice": null,
     "badge": null,
@@ -227,12 +250,12 @@ export const PRODUCTS = [
   },
   {
     "id": "glove-chenille",
-    "title": "Перчатки из синели",
+    "title": "Перчатка-«макаронка» для мытья кузова",
     "categoryId": "gloves",
     "art": "glove",
     "tint": "grey",
     "short": "Мягкая синель",
-    "description": "Мягкие перчатки из синели (chenille) для ухода за автомобилем.",
+    "description": "Мягкая перчатка-«макаронка» из синели (chenille) для мытья кузова автомобиля.",
     "specs": [
       [
         "Материал",
