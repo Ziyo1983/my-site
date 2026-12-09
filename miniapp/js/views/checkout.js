@@ -62,7 +62,9 @@ export function checkoutView(el, ctx) {
       ${summaryRows(t)}
     </section>
 
-    <p class="demo-banner">${raw(icon('alert'))}<span><b>Демо-режим.</b> Заказ не отправляется в магазин, оплата не проводится и деньги не списываются.${STORE.pricesTemporary ? ' Цены в каталоге предварительные.' : ''}</span></p>
+    <p class="demo-banner">${raw(icon('alert'))}<span>${STORE.orders.mode === 'telegram'
+      ? html`<b>Как это работает.</b> После нажатия откроется чат с магазином в Telegram с готовым текстом заказа: нажмите «Отправить». Оплата в приложении не проводится.`
+      : html`<b>Демо-режим.</b> Заказ не отправляется в магазин, оплата не проводится и деньги не списываются.`}${STORE.pricesTemporary ? ' Цены в каталоге предварительные.' : ''}</span></p>
     <p class="form-error" id="form-error" role="alert" hidden></p>
     <button class="btn btn-primary btn-block btn-lg" id="submit" type="submit">Оформить заказ</button>
   </form>`);
@@ -118,7 +120,9 @@ export function checkoutView(el, ctx) {
     busy = true; err.hidden = true; btn.disabled = true; btn.classList.add('is-loading'); btn.textContent = 'Оформляем…';
     try {
       const order = {
-        id: store.nextOrderId(), createdAt: new Date().toISOString(), demo: true, status: 'Демо-заказ',
+        id: store.nextOrderId(), createdAt: new Date().toISOString(), demo: STORE.orders.mode !== 'telegram',
+        channel: STORE.orders.mode === 'telegram' ? 'telegram' : 'demo',
+        status: STORE.orders.mode === 'telegram' ? 'Ждёт отправки' : 'Демо-заказ',
         items: items.map(({ p, qty }) => ({ id: p.id, title: p.title, price: p.price, qty })),
         totals: t, customer: v,
       };

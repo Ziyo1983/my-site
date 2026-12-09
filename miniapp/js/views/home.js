@@ -55,7 +55,7 @@ export function homeView(el, ctx) {
       ${productGrid(popular)}
     </section>
 
-    <p class="demo-note">${STORE.pricesTemporary ? 'Цены предварительные. ' : ''}Оформление заказа и контакты — демо-версия.</p>
+    ${STORE.pricesTemporary || STORE.orders.mode !== 'telegram' ? html`<p class="demo-note">${STORE.pricesTemporary ? 'Цены на часть товаров предварительные. ' : ''}${STORE.orders.mode !== 'telegram' ? 'Оформление заказа — демо-версия.' : ''}</p>` : ''}
   </div>`);
 
   const form = el.querySelector('#home-search'), input = el.querySelector('#home-q');

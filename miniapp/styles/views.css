@@ -179,3 +179,6 @@
 .price-note { font-size: 12px; font-weight: 700; color: var(--warn); margin-top: -4px; }
 .price-tbd { font-size: 14px; color: var(--muted); font-weight: 700; }
 .product-price .price-tbd { font-size: 20px; }
+.small { font-size: 13px; }
+.order-actions { padding: 0 16px 16px; }
+.done .btn svg { width: 20px; height: 20px; }

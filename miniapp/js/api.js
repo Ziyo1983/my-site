@@ -34,7 +34,8 @@ export async function submitOrder(order) {
     if (!res.ok) throw new Error('Заказ не принят (' + res.status + ')');
     return { demo: false, ...(await res.json()) };
   }
-  await wait(900);
+  await wait(STORE.orders.mode === 'telegram' ? 400 : 900);
   if (demoError === 'order' && !failedOnce.order) { failedOnce.order = true; throw new Error('Не удалось оформить заказ'); }
-  return { demo: true };
+  // режим 'telegram': заказ уходит сообщением из чата Telegram (см. order-text.js), сервер не нужен
+  return { demo: STORE.orders.mode !== 'telegram' };
 }

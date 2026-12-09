@@ -65,6 +65,7 @@ export const store = {
     write('orderSeq', seq);
     return 'AB-' + seq;
   },
+  updateOrder(id, patch) { orders = orders.map((o) => (o.id === id ? { ...o, ...patch } : o)); write('orders', orders); emit('orders'); },
   addOrder(order) { orders = [order, ...orders]; write('orders', orders); emit('orders'); },
 
   // черновик формы

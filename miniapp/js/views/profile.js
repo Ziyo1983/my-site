@@ -3,6 +3,7 @@ import { html, raw, setHTML, money, formatDate } from '../utils.js';
 import { icon } from '../ui/icons.js';
 import { store } from '../store.js';
 import { tg } from '../telegram.js';
+import { telegramOrderUrl } from '../order-text.js';
 
 // Примеры для демонстрации экрана истории (не реальные заказы) — строятся из текущего каталога
 const sampleOrders = (products) => [
@@ -32,7 +33,7 @@ export function profileView(el, ctx) {
   ${tg.inTelegram ? '' : html`<p class="hint">Данные Telegram появятся, когда приложение откроется внутри Telegram.</p>`}
 
   <section id="orders" aria-labelledby="h-orders">
-    <div class="sec-head"><h2 id="h-orders">Мои заказы</h2><span class="muted">демо</span></div>
+    <div class="sec-head"><h2 id="h-orders">Мои заказы</h2><span class="muted">${STORE.orders.mode === 'telegram' ? 'включая примеры' : 'демо'}</span></div>
     <div class="orders">${orders.map((o) => html`
       <details class="order" ${raw(open === 'orders' && o === orders[0] ? 'open' : '')}>
         <summary>
@@ -40,6 +41,7 @@ export function profileView(el, ctx) {
           <div class="order-right"><span class="status ${o.sample ? 'status-sample' : 'status-demo'}">${o.sample ? 'Пример · ' + o.status : o.status}</span><b>${money(o.totals.total)}</b></div>
         </summary>
         <ul class="mini-lines">${o.items.map((i) => html`<li><span>${i.title}</span><em>${i.qty} × ${money(i.price)}</em></li>`)}</ul>
+        ${o.channel === 'telegram' ? html`<div class="order-actions"><a class="btn btn-primary btn-sm" href="${telegramOrderUrl(o)}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}Отправить в Telegram</a></div>` : ''}
       </details>`)}
     </div>
   </section>
