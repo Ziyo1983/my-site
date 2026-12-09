@@ -69,7 +69,7 @@ test('ratsiya: yuborish, hammaga ko\'rinish, eshitish, push, cheklovlar', async 
   const r1 = await m1.raw('/api/radio?dur=3400', mp4()); assert.equal(r1.status, 200); assert.match(r1.body.id, /^[0-9a-f]{16}$/);
   await tick();
   assert.deepEqual(sent.map((s) => s.url).sort(), [so.endpoint, s2.endpoint].sort()); // yuboruvchiga push yo'q
-  assert.equal(sent[0].opts.headers.TTL, '600'); // xabar 10 daqiqada o'ladi — push ham undan keyin keraksiz
+  assert.equal(sent[0].opts.headers.TTL, '1800'); // xabar 30 daqiqada o'ladi — push ham undan keyin keraksiz
 
   // ko'rinish va "eshitilmagan" hisobi
   const l2 = (await m2.get('/api/radio')).body; assert.equal(l2.messages.length, 1);
@@ -88,8 +88,11 @@ test('ratsiya: yuborish, hammaga ko\'rinish, eshitish, push, cheklovlar', async 
   assert.ok(!tables.some((n) => /radio|voice/i.test(n)));
   assert.equal(db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action LIKE '%radio%'").get().c, 0);
 
-  // 10 daqiqadan keyin o'chadi
-  const realNow = Date.now; Date.now = () => realNow() + 11 * 60 * 1000;
+  // 29 daqiqadan keyin hali bor, 31 daqiqadan keyin o'chgan
+  const realNow = Date.now;
+  Date.now = () => realNow() + 29 * 60 * 1000;
+  try { assert.equal((await m2.get('/api/radio')).body.messages.length, 1); } finally { Date.now = realNow; }
+  Date.now = () => realNow() + 31 * 60 * 1000;
   try {
     assert.equal((await m2.get('/api/radio')).body.messages.length, 0);
     assert.equal((await m2.get(`/api/radio/${r1.body.id}`)).status, 404);

@@ -3,9 +3,9 @@
 // (tinglab ulgurish uchun), keyin o'chadi. Server qayta ishga tushsa — hammasi yo'qoladi. Bu ataylab.
 const crypto = require('node:crypto');
 
-const MAX_AGE = 10 * 60 * 1000;     // xabar umri
-const MAX_ITEMS = 60;               // umumiy xabarlar soni
-const MAX_BYTES = 24 * 1024 * 1024; // umumiy hajm (xotira)
+const MAX_AGE = 30 * 60 * 1000;     // xabar umri
+const MAX_ITEMS = 150;              // umumiy xabarlar soni
+const MAX_BYTES = 40 * 1024 * 1024; // umumiy hajm (xotira)
 const MAX_ONE = 1_500_000;          // bitta xabar (taxminan 60 soniya, eng og'ir format bilan)
 const MAX_DUR = 61_000;             // ms
 const MIN_DUR = 300;                // ms (tasodifiy bosish)

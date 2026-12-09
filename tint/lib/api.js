@@ -1230,7 +1230,7 @@ route('POST', '/api/radio', { rawBody: RADIO.MAX_ONE }, (ctx) => {
   // hammaga (yuboruvchidan boshqa) push — ovozning o'zi pushga kirmaydi, faqat "kim gapirdi"
   for (const u of ctx.db.prepare("SELECT id, lang FROM users WHERE active=1 AND deleted_at IS NULL AND id<>?").all(ctx.user.id)) {
     const L = RADIO_TEXT[u.lang] || RADIO_TEXT.ru;
-    PUSH.notifyUser(ctx.db, u.id, { title: `${L.title} · ${it.from_name}`, body: `${L.body} ${mmss(it.dur)}`, url: '/#/radio', tag: `radio-${ctx.user.id}` }, 600).catch(() => {});
+    PUSH.notifyUser(ctx.db, u.id, { title: `${L.title} · ${it.from_name}`, body: `${L.body} ${mmss(it.dur)}`, url: '/#/radio', tag: `radio-${ctx.user.id}` }, RADIO.MAX_AGE / 1000).catch(() => {});
   }
   return { id: it.id };
 });
