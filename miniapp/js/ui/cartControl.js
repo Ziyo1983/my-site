@@ -5,6 +5,7 @@ import { store } from '../store.js';
 
 export function cartControlInner(p, variant = 'card') {
   const q = store.qty(p.id);
+  if (p.price == null) return html`<button class="btn btn-soft btn-block ${variant === 'card' ? 'btn-sm' : ''}" disabled>Пока недоступно</button>`;
   if (p.stock <= 0) return html`<button class="btn btn-soft btn-block" disabled>Нет в наличии</button>`;
   if (q === 0) {
     return html`<button class="btn btn-primary btn-block ${variant === 'card' ? 'btn-sm' : ''}" data-act="add" data-id="${p.id}">

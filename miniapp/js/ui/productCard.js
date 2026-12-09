@@ -12,8 +12,11 @@ export const favButton = (id, cls = '') => {
     aria-pressed="${on}" aria-label="${on ? 'Убрать из избранного' : 'В избранное'}">${raw(icon(on ? 'heartFill' : 'heart'))}</button>`;
 };
 
-export const priceBlock = (p) => html`<div class="price">
-  <b>${money(p.price)}</b>${p.oldPrice ? html`<s>${money(p.oldPrice)}</s>` : ''}</div>`;
+export const hasPrice = (p) => p.price != null;
+
+export const priceBlock = (p) => hasPrice(p)
+  ? html`<div class="price"><b>${money(p.price)}</b>${p.oldPrice ? html`<s>${money(p.oldPrice)}</s>` : ''}</div>`
+  : html`<div class="price"><b class="price-tbd">Цена уточняется</b></div>`;
 
 // Картинка товара: фото, если есть images[], иначе SVG-заглушка
 export function media(p, i = 0) {

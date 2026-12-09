@@ -103,6 +103,7 @@ store.subscribe(refresh);
 // ---------- действия ----------
 function addOne(id, silent) {
   const p = ctx.byId[id]; if (!p) return;
+  if (p.price == null) { toast('Цена пока не указана'); return false; }
   const max = Math.min(p.stock, STORE.maxQty), cur = store.qty(id);
   if (cur >= max) { toast(`В наличии только ${max} шт.`); tg.haptic('warning'); return false; }
   store.setQty(id, cur + 1, max);
@@ -163,7 +164,7 @@ async function render(r) {
   refresh();
 }
 function buildCtx(data) {
-  store.pruneCart(new Set(data.products.map((p) => p.id)));
+  store.pruneCart(new Set(data.products.filter((p) => p.price != null).map((p) => p.id)));
   ctx = {
     products: data.products, categories: data.categories,
     byId: Object.fromEntries(data.products.map((p) => [p.id, p])),

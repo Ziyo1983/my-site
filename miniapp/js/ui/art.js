@@ -55,6 +55,11 @@ const ART = {
     <rect x="48" y="92" width="112" height="44" rx="8" fill="none" stroke="${INK}" stroke-width="2.500" stroke-dasharray="7 6" opacity=".35"/>
     <circle cx="136" cy="80" r="8" fill="${LIME}"/>`,
 
+  keycase: `<circle cx="100" cy="30" r="17" fill="none" stroke="${GREY}" stroke-width="6"/>
+    <rect x="64" y="46" width="72" height="132" rx="36" fill="${INK}"/><rect x="72" y="54" width="56" height="116" rx="28" fill="${INK2}"/>
+    <circle cx="100" cy="84" r="13" fill="${LIME}"/><rect x="84" y="108" width="32" height="14" rx="7" fill="${INK}"/><rect x="84" y="130" width="32" height="14" rx="7" fill="${INK}"/>
+    <rect x="90" y="152" width="20" height="6" rx="3" fill="${SKY}"/>`,
+
   glove: `<rect x="62" y="64" width="76" height="100" rx="32" fill="${INK}"/>
     <rect x="30" y="98" width="46" height="26" rx="13" fill="${INK2}" transform="rotate(-32 53 111)"/>
     <rect x="60" y="148" width="80" height="30" rx="10" fill="${LIME}"/>

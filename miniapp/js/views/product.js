@@ -38,7 +38,7 @@ export function productView(el, ctx, id) {
       <h1>${p.title}</h1>
       <div class="product-price">${priceBlock(p)}
         ${p.oldPrice ? html`<span class="save">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
-      ${STORE.pricesTemporary ? html`<p class="price-note">Цена предварительная</p>` : ''}
+      ${p.price == null ? html`<p class="price-note">Цена будет указана позже</p>` : STORE.pricesTemporary ? html`<p class="price-note">Цена предварительная</p>` : ''}
       <div class="stock stock-${st.cls}"><i></i>${st.text}</div>
       <p class="lead">${p.description}</p>
 
@@ -57,7 +57,7 @@ export function productView(el, ctx, id) {
   <div class="buybar" role="region" aria-label="Покупка">
     ${favButton(p.id, 'fav-bar')}
     ${cartControl(p, 'bar')}
-    <button class="btn btn-dark" data-act="buy-now" data-id="${p.id}" ${raw(p.stock <= 0 ? 'disabled' : '')}>Купить</button>
+    <button class="btn btn-dark" data-act="buy-now" data-id="${p.id}" ${raw(p.stock <= 0 || p.price == null ? 'disabled' : '')}>Купить</button>
   </div>`);
 
   // индикатор слайдов

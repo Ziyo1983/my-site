@@ -26,6 +26,13 @@ for (const r of rows) {
   table.push({ товар: p.id, 'себест.': r.cost, цена: price, 'маржа %': Math.round((price / r.cost - 1) * 100) });
 }
 
+// Товары без строки в накладной: цена и остаток задаются прямо в items.json (price: число или null = «цена уточняется»)
+for (const meta of items.filter((i) => !i.source)) {
+  const { price = null, stock = 0, popularity = 40, ...p } = meta;
+  out.push({ ...p, price, oldPrice: null, badge: null, popularity, createdAt: today, stock, tags: [] });
+  table.push({ товар: p.id, 'себест.': '—', цена: price ?? 'не задана', 'маржа %': '—' });
+}
+
 const body = `// Каталог. СГЕНЕРИРОВАНО из накладной: node tools/build-products.mjs — вручную не правьте.
 // Цены временные (см. STORE.pricesTemporary в config.js). Себестоимость в файл не попадает.
 export const PRODUCTS = ${JSON.stringify(out, null, 2)};

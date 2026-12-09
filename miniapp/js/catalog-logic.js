@@ -57,6 +57,7 @@ export function applyFilters(products, categories, f) {
   const words = norm(f.q).split(/\s+/).filter(Boolean);
   const list = products.filter((p) => {
     if (f.cat && p.categoryId !== f.cat) return false;
+    if ((f.min !== '' || f.max !== '') && p.price == null) return false; // без цены не попадает в ценовой фильтр
     if (f.min !== '' && p.price < f.min) return false;
     if (f.max !== '' && p.price > f.max) return false;
     if (f.pop && p.popularity < STORE.popularThreshold) return false;
@@ -70,8 +71,8 @@ export function applyFilters(products, categories, f) {
   });
   const by = {
     popular: (a, b) => b.popularity - a.popularity,
-    'price-asc': (a, b) => a.price - b.price,
-    'price-desc': (a, b) => b.price - a.price,
+    'price-asc': (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || 0,   // товары без цены — в конце
+    'price-desc': (a, b) => (a.price == null) - (b.price == null) || b.price - a.price,
     new: (a, b) => (a.createdAt < b.createdAt ? 1 : -1),
   }[f.sort] || (() => 0);
   return list.sort(by);
