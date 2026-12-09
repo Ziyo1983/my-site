@@ -61,12 +61,11 @@ function toast(text) {
 
 // ---------- шапка и меню ----------
 function renderChrome(route, usesTgBack) {
-  const user = tg.user();
   const left = route.sub
     ? html`${usesTgBack ? '' : html`<button class="icon-btn" data-act="back" aria-label="Назад">${raw(icon('back'))}</button>`}<span class="topbar-title">${route.title}</span>`
     : html`<a class="logo" href="#/" aria-label="${STORE.name} — на главную">${logoMarkup()}</a>`;
   setHTML($('#topbar'), html`<div class="topbar-in">${left}
-    <a class="icon-btn ${route.title === 'Профиль' ? 'is-active' : ''}" href="#/profile" aria-label="Профиль">${user && user.photo ? html`<img class="topbar-avatar" src="${user.photo}" alt="">` : raw(icon('user'))}</a></div>`);
+    <a class="icon-btn ${route.title === 'Профиль' ? 'is-active' : ''}" href="#/profile" aria-label="Профиль">${raw(icon('user'))}</a></div>`);
 
   const nav = $('#nav');
   nav.hidden = !!route.hideNav;
