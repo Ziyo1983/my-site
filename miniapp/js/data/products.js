@@ -455,6 +455,48 @@ export const PRODUCTS = [
     "tags": []
   },
   {
+    "id": "keycase-deepal-women",
+    "title": "Чехол для ключа Deepal женский",
+    "categoryId": "keys",
+    "art": "keycase",
+    "tint": "sky",
+    "short": "Женский чехол для пульта",
+    "description": "Женский чехол для пульта (ключа) Deepal: прозрачный, с блестящим узором и серебристой окантовкой. В комплекте брелок-кольцо со стразами в виде кошачьих ушек.",
+    "specs": [
+      [
+        "Для ключа",
+        "Deepal"
+      ],
+      [
+        "Тип",
+        "Чехол для пульта"
+      ],
+      [
+        "Вид",
+        "Женский"
+      ],
+      [
+        "Цвет",
+        "Серебристый"
+      ],
+      [
+        "Брелок",
+        "Кольцо со стразами"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-deepal-women-1.jpg"
+    ],
+    "price": null,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 20,
+    "tags": []
+  },
+  {
     "id": "keycase-byd",
     "title": "Чехол для ключа BYD",
     "categoryId": "keys",
