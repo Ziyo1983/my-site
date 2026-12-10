@@ -49,6 +49,9 @@ export const STORE = {
   // Подписи для фильтра по тегам (tag в products.js)
   tags: { trip: 'Полезное для поездок' },
 
+  // Крупная карточка товара в самом верху главной (id товара из каталога). Нет такого товара — блок не показывается.
+  featured: { id: 'mask-carbon', kicker: 'Новинка', button: 'Смотреть' },
+
   // Маленькие карточки-подборки в ленте сверху. tone: lime | graphite | sky | white
   // href '#/…' — экран приложения; tg: true — открыть чат с contacts.telegram (текст берётся из custom.message)
   stories: [
