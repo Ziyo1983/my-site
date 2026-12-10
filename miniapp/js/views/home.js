@@ -19,22 +19,26 @@ export function homeView(el, ctx) {
   const count = (id) => products.filter((p) => p.categoryId === id).length;
   const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))];
   const count2 = (br) => products.filter((p) => p.brand === br).length;
-  const feat = ctx.byId && STORE.featured ? ctx.byId[STORE.featured.id] : null;
+  const showcase = (STORE.featured ? STORE.featured.items : []).map((f) => ({ p: ctx.byId && ctx.byId[f.id], kicker: f.kicker, fit: f.fit })).filter((x) => x.p && x.p.images && x.p.images[0] && x.p.price != null);
   const tgUrl = `https://t.me/${STORE.contacts.telegram}?text=${encodeURIComponent(STORE.custom.message)}`;
 
   setHTML(el, html`
   <div class="home">
     <form class="home-search" id="home-search" role="search">${searchField({ id: 'home-q' })}</form>
 
-    ${feat ? html`<a class="feature" href="#/product/${feat.id}">
-      <img src="${feat.images[0]}" alt="${feat.title}" decoding="async">
-      <span class="feature-body">
-        <span class="feature-kicker">${STORE.featured.kicker}</span>
-        <b class="feature-title">${feat.title}</b>
-        <span class="feature-sub">${feat.short}</span>
-        <span class="feature-row"><b class="feature-price">${money(feat.price)}</b><span class="btn btn-primary btn-sm">${STORE.featured.button}</span></span>
-      </span>
-    </a>` : ''}
+    ${showcase.length ? html`<section class="showcase-wrap" aria-label="Витрина">
+      <div class="rail showcase" id="showcase">${showcase.map(({ p, kicker, fit }) => html`
+        <a class="feature ${fit === 'contain' ? 'feature-fit' : ''}" href="#/product/${p.id}">
+          <img src="${p.images[0]}" alt="${p.title}" decoding="async">
+          <span class="feature-body">
+            <span class="feature-kicker">${kicker}</span>
+            <b class="feature-title">${p.title}</b>
+            <span class="feature-row"><b class="feature-price">${money(p.price)}</b><span class="btn btn-primary btn-sm">${STORE.featured.button}</span></span>
+          </span>
+        </a>`)}
+      </div>
+      <div class="dots" aria-hidden="true">${showcase.map((_, i) => html`<i class="${i === 0 ? 'on' : ''}"></i>`)}</div>
+    </section>` : ''}
 
     <section aria-label="Подборки">
       <div class="rail story-rail">${STORE.stories.map((st) => html`
@@ -53,20 +57,7 @@ export function homeView(el, ctx) {
       <span class="banner-art" aria-hidden="true">${raw(icon('truck'))}</span>
     </a>
 
-    <section class="bento" aria-label="Быстрые действия">
-      <a class="bento-card" href="#/profile">
-        <span class="bento-ico">${raw(icon('pin'))}</span>
-        <b>Самовывоз</b><span>${STORE.pickupPoints[0].replace(/^[^—]+—\s*/, '')}</span>
-      </a>
-      <a class="bento-card" href="tel:${STORE.contacts.phoneHref}">
-        <span class="bento-ico">${raw(icon('phone'))}</span>
-        <b>Позвонить</b><span>${STORE.contacts.hours.replace(/^Ежедневно,\s*/, 'Ежедневно ')}</span>
-      </a>
-      <a class="bento-big" href="#/catalog">
-        <h2>Выбрать и заказать</h2>
-        <span class="bento-go">${raw(icon('chevron'))}</span>
-      </a>
-    </section>
+    <a class="cta" href="#/catalog"><b>Открыть каталог</b><span class="cta-go">${raw(icon('chevron'))}</span></a>
 
     ${brands.length > 1 ? html`<section aria-labelledby="h-brands">
       <div class="sec-head"><h2 id="h-brands">Бренды</h2></div>
@@ -93,6 +84,23 @@ export function homeView(el, ctx) {
       ${productGrid(popular)}
     </section>
   </div>`);
+
+  // точки под витриной показывают, какая карточка сейчас по центру
+  const sc = el.querySelector('#showcase');
+  if (sc) {
+    const dots = [...el.querySelectorAll('.dots i')];
+    let raf = 0;
+    sc.addEventListener('scroll', () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const slides = [...sc.children];
+        const mid = sc.scrollLeft + sc.clientWidth / 2;
+        let best = 0;
+        slides.forEach((c, i) => { if (Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(slides[best].offsetLeft + slides[best].offsetWidth / 2 - mid)) best = i; });
+        dots.forEach((d, i) => d.classList.toggle('on', i === best));
+      });
+    }, { passive: true });
+  }
 
   const form = el.querySelector('#home-search'), input = el.querySelector('#home-q');
   form.addEventListener('submit', (e) => {
