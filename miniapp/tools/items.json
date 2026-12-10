@@ -445,5 +445,532 @@
     "images": [
       "img/products/mask-carbon-1.jpg"
     ]
+  },
+  {
+    "id": "model-bmw-m-competition",
+    "title": "Модель BMW M Competition",
+    "categoryId": "models",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная модель, синяя гоночная ливрея",
+    "description": "Коллекционная модель BMW в синей гоночной ливрее со спойлером и чёрными дисками. Подарок ценителю автомобилей.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная модель автомобиля"
+      ],
+      [
+        "Марка",
+        "BMW"
+      ],
+      [
+        "Цвет",
+        "Синий, гоночная ливрея"
+      ]
+    ],
+    "price": 450000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/model-bmw-m-competition-1.jpg"
+    ]
+  },
+  {
+    "id": "model-porsche-gt3rs",
+    "title": "Модель Porsche 911 GT3 RS",
+    "categoryId": "models",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная модель, серебристая",
+    "description": "Коллекционная модель Porsche 911 GT3 RS в серебристом цвете с большим задним антикрылом и чёрными дисками с красными суппортами.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная модель автомобиля"
+      ],
+      [
+        "Марка",
+        "Porsche"
+      ],
+      [
+        "Цвет",
+        "Серебристый"
+      ]
+    ],
+    "price": 450000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/model-porsche-gt3rs-1.jpg"
+    ]
+  },
+  {
+    "id": "model-mercedes-g",
+    "title": "Модель Mercedes-Benz G-Class",
+    "categoryId": "models",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная модель, матовый голубой",
+    "description": "Коллекционная модель Mercedes-Benz G-Class в матовом голубом цвете с чёрными накладками и тёмными дисками с красным кантом.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная модель автомобиля"
+      ],
+      [
+        "Марка",
+        "Mercedes-Benz"
+      ],
+      [
+        "Цвет",
+        "Голубой, матовый"
+      ]
+    ],
+    "price": 550000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/model-mercedes-g-1.jpg"
+    ]
+  },
+  {
+    "id": "model-bmw-classic",
+    "title": "Модель BMW, классика",
+    "categoryId": "models",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная модель, белая гоночная ливрея",
+    "description": "Коллекционная модель классического BMW в бело-сине-красной гоночной ливрее с золотистыми дисками.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная модель автомобиля"
+      ],
+      [
+        "Марка",
+        "BMW"
+      ],
+      [
+        "Цвет",
+        "Белый, гоночная ливрея"
+      ]
+    ],
+    "price": 450000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/model-bmw-classic-1.jpg"
+    ]
+  },
+  {
+    "id": "doorpads-byd",
+    "title": "Дверные накладки BYD",
+    "categoryId": "doorpads",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "4 шт. в комплекте",
+    "description": "Комплект из 4 чёрных накладок на дверные замки с логотипом BYD. Матовый чёрный пластик.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "В комплекте",
+        "4 шт."
+      ],
+      [
+        "Цвет",
+        "Чёрный, матовый"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/doorpads-byd-1.jpg"
+    ]
+  },
+  {
+    "id": "doorpads-zeekr",
+    "title": "Дверные накладки Zeekr",
+    "categoryId": "doorpads",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "4 шт. в комплекте",
+    "description": "Комплект из 4 чёрных накладок на дверные замки с логотипом Zeekr. Матовый чёрный пластик.",
+    "specs": [
+      [
+        "Для авто",
+        "Zeekr"
+      ],
+      [
+        "В комплекте",
+        "4 шт."
+      ],
+      [
+        "Цвет",
+        "Чёрный, матовый"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/doorpads-zeekr-1.jpg"
+    ]
+  },
+  {
+    "id": "doorpads-aion",
+    "title": "Дверные накладки AION",
+    "categoryId": "doorpads",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "4 шт. в комплекте",
+    "description": "Комплект из 4 чёрных накладок на дверные замки с логотипом AION. Матовый чёрный пластик.",
+    "specs": [
+      [
+        "Для авто",
+        "AION"
+      ],
+      [
+        "В комплекте",
+        "4 шт."
+      ],
+      [
+        "Цвет",
+        "Чёрный, матовый"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/doorpads-aion-1.jpg"
+    ]
+  },
+  {
+    "id": "doorpads-deepal",
+    "title": "Дверные накладки Deepal",
+    "categoryId": "doorpads",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "4 шт. в комплекте",
+    "description": "Комплект из 4 чёрных накладок на дверные замки с логотипом Deepal. Матовый чёрный пластик.",
+    "specs": [
+      [
+        "Для авто",
+        "Deepal"
+      ],
+      [
+        "В комплекте",
+        "4 шт."
+      ],
+      [
+        "Цвет",
+        "Чёрный, матовый"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/doorpads-deepal-1.jpg"
+    ]
+  },
+  {
+    "id": "cap-mercedes",
+    "title": "Кепка Mercedes-Benz",
+    "categoryId": "caps",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Кепка, чёрная",
+    "description": "Чёрная кепка с белой вышивкой Mercedes-Benz.",
+    "specs": [
+      [
+        "Тип",
+        "Бейсболка"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ],
+      [
+        "Логотип",
+        "Вышивка"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/cap-mercedes-1.jpg"
+    ]
+  },
+  {
+    "id": "cap-bmw",
+    "title": "Кепка BMW Motorsport",
+    "categoryId": "caps",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Кепка, чёрная",
+    "description": "Чёрная кепка с вышивкой BMW Motorrad Motorsport на лбу и на козырьке.",
+    "specs": [
+      [
+        "Тип",
+        "Бейсболка"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ],
+      [
+        "Логотип",
+        "Вышивка"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/cap-bmw-1.jpg"
+    ]
+  },
+  {
+    "id": "cap-ferrari",
+    "title": "Кепка Ferrari",
+    "categoryId": "caps",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Кепка, красная",
+    "description": "Красная кепка с вышитым гербом Ferrari и нашивками F1 на козырьке.",
+    "specs": [
+      [
+        "Тип",
+        "Бейсболка"
+      ],
+      [
+        "Цвет",
+        "Красный"
+      ],
+      [
+        "Логотип",
+        "Вышивка"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/cap-ferrari-1.jpg"
+    ]
+  },
+  {
+    "id": "cap-byd",
+    "title": "Кепка BYD",
+    "categoryId": "caps",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Кепка, чёрная",
+    "description": "Чёрная кепка с красной вышивкой BYD.",
+    "specs": [
+      [
+        "Тип",
+        "Бейсболка"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ],
+      [
+        "Логотип",
+        "Вышивка"
+      ]
+    ],
+    "price": 100000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/cap-byd-1.jpg"
+    ]
+  },
+  {
+    "id": "cube-logos",
+    "title": "Кубик Рубика с логотипами авто",
+    "categoryId": "accessories",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Кубик с эмблемами автомобильных марок",
+    "description": "Кубик Рубика 3×3, на гранях которого вместо цветов эмблемы автомобильных марок. Для коллекции и в подарок.",
+    "specs": [
+      [
+        "Тип",
+        "Кубик Рубика 3×3"
+      ],
+      [
+        "Грани",
+        "Эмблемы автомобильных марок"
+      ]
+    ],
+    "price": 120000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/cube-logos-1.jpg"
+    ]
+  },
+  {
+    "id": "parking-card-byd",
+    "title": "Парковочная табличка BYD с номером телефона",
+    "categoryId": "accessories",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Светящаяся, с логотипом BYD",
+    "description": "Парковочная табличка с логотипом BYD: сдвижные цифры для номера телефона, чтобы с вами могли связаться, если автомобиль мешает. Светящаяся.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Тип",
+        "Табличка с номером телефона"
+      ],
+      [
+        "Подсветка",
+        "Да"
+      ]
+    ],
+    "price": 150000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/parking-card-byd-1.jpg"
+    ]
+  },
+  {
+    "id": "belt-bmw",
+    "title": "Лента ремня, цвета BMW M",
+    "categoryId": "belts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрная с красной и синими полосами",
+    "description": "Лента для ремня безопасности в рулоне: чёрная с красной, синей и голубой полосами в цветах BMW M.",
+    "specs": [
+      [
+        "Тип",
+        "Лента для ремня, рулон"
+      ],
+      [
+        "Цвет",
+        "Чёрный с красной и синими полосами"
+      ]
+    ],
+    "price": 120000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/belt-bmw-1.jpg"
+    ]
+  },
+  {
+    "id": "belt-yellow",
+    "title": "Лента ремня, жёлтая",
+    "categoryId": "belts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Лента для ремня, жёлтая",
+    "description": "Лента для ремня безопасности в рулоне, цвет: жёлтая.",
+    "specs": [
+      [
+        "Тип",
+        "Лента для ремня, рулон"
+      ],
+      [
+        "Цвет",
+        "Жёлтая"
+      ]
+    ],
+    "price": 60000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/belt-yellow-1.jpg"
+    ]
+  },
+  {
+    "id": "belt-burgundy",
+    "title": "Лента ремня, бордовая",
+    "categoryId": "belts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Лента для ремня, бордовая",
+    "description": "Лента для ремня безопасности в рулоне, цвет: бордовая.",
+    "specs": [
+      [
+        "Тип",
+        "Лента для ремня, рулон"
+      ],
+      [
+        "Цвет",
+        "Бордовая"
+      ]
+    ],
+    "price": 60000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/belt-burgundy-1.jpg"
+    ]
+  },
+  {
+    "id": "belt-blue",
+    "title": "Лента ремня, синяя",
+    "categoryId": "belts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Лента для ремня, синяя",
+    "description": "Лента для ремня безопасности в рулоне, цвет: синяя.",
+    "specs": [
+      [
+        "Тип",
+        "Лента для ремня, рулон"
+      ],
+      [
+        "Цвет",
+        "Синяя"
+      ]
+    ],
+    "price": 60000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/belt-blue-1.jpg"
+    ]
+  },
+  {
+    "id": "belt-lightblue",
+    "title": "Лента ремня, голубая",
+    "categoryId": "belts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Лента для ремня, голубая",
+    "description": "Лента для ремня безопасности в рулоне, цвет: голубая.",
+    "specs": [
+      [
+        "Тип",
+        "Лента для ремня, рулон"
+      ],
+      [
+        "Цвет",
+        "Голубая"
+      ]
+    ],
+    "price": 60000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/belt-lightblue-1.jpg"
+    ]
   }
 ]
