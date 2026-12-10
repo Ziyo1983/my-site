@@ -27,7 +27,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 90,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 50,
     "tags": []
   },
@@ -61,7 +61,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 30,
     "tags": []
   },
@@ -95,7 +95,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 30,
     "tags": []
   },
@@ -129,7 +129,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -159,7 +159,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -190,7 +190,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -221,7 +221,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 50,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 10,
     "tags": []
   },
@@ -244,7 +244,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -266,7 +266,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 30,
     "tags": []
   },
@@ -297,7 +297,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -328,7 +328,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -359,7 +359,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -390,7 +390,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -421,7 +421,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   },
@@ -449,13 +449,14 @@ export const PRODUCTS = [
     ],
     "priceFinal": true,
     "images": [
-      "img/products/keycase-byd.jpg"
+      "img/products/keycase-byd-1.jpg",
+      "img/products/keycase-byd-2.jpg"
     ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-09",
+    "createdAt": "2026-12-10",
     "stock": 20,
     "tags": []
   }
