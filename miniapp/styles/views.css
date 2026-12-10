@@ -266,3 +266,10 @@
 .cta-go svg { width: 18px; height: 18px; }
 .feature-fit { background: #E9EBEE; }
 .feature-fit img { inset: 0 0 38% 0; height: 62%; object-fit: contain; object-position: center; }
+
+/* низ главной: соцсети и адрес */
+.home-foot { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 12px; justify-items: center; text-align: center; }
+.home-foot-links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.home-foot-links .chip svg { width: 16px; height: 16px; }
+.home-foot-addr { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--muted); }
+.home-foot-addr svg { width: 16px; height: 16px; flex: none; }

@@ -13,6 +13,7 @@ export const STORE = {
     phone: '+998 33 483 83 83',
     phoneHref: '+998334838383',
     telegram: 'Reboot_autotuning', // без @. Сюда приходят заказы (чат с готовым текстом)
+    addressLine: 'Amir Temur 129A, Ташкент', // короткий адрес для низа главной
     instagram: 'reboot_autotuning.uz', // без @ и без параметров ссылки
     hours: 'Ежедневно, 09:00–21:00',
     address: 'г. Ташкент, ул. Амира Темура, 129А. Есть доставка',

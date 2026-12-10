@@ -83,6 +83,14 @@ export function homeView(el, ctx) {
       <div class="sec-head"><h2 id="h-pop">Популярное</h2><a href="#/catalog?sort=popular">Смотреть все</a></div>
       ${productGrid(popular)}
     </section>
+
+    <footer class="home-foot">
+      <div class="home-foot-links">
+        <a class="chip" href="https://www.instagram.com/${STORE.contacts.instagram}/" data-ext target="_blank" rel="noopener">${raw(icon('instagram'))}Мы в Instagram</a>
+        <a class="chip" href="https://t.me/${STORE.contacts.telegram}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}Reboot Autotuning</a>
+      </div>
+      <p class="home-foot-addr">${raw(icon('pin'))}${STORE.contacts.addressLine}</p>
+    </footer>
   </div>`);
 
   // точки под витриной показывают, какая карточка сейчас по центру
