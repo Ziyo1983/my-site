@@ -2,6 +2,275 @@
 // Цены временные (см. STORE.pricesTemporary в config.js). Себестоимость в файл не попадает.
 export const PRODUCTS = [
   {
+    "id": "towel-40-coating",
+    "title": "Микрофибра 40×40 для нанесения керамики",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "sky",
+    "short": "40 × 40 см, для керамики",
+    "description": "Небольшая микрофибра для нанесения и растирания керамического покрытия на кузов. Размер 40 × 40 см.",
+    "specs": [
+      [
+        "Размер",
+        "40 × 40 см"
+      ],
+      [
+        "Назначение",
+        "Нанесение керамики"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40-coating.jpg"
+    ],
+    "price": 7000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 90,
+    "createdAt": "2026-12-10",
+    "stock": 50,
+    "tags": []
+  },
+  {
+    "id": "towel-60x90-braid-double",
+    "title": "Микрофибра 60×90 двусторонняя «косички»",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "lime",
+    "short": "60 × 90 см, двусторонняя",
+    "description": "Крупная двусторонняя микрофибра с окантовкой-«косичкой». Размер 60 × 90 см.",
+    "specs": [
+      [
+        "Размер",
+        "60 × 90 см"
+      ],
+      [
+        "Тип",
+        "Двустороннее"
+      ],
+      [
+        "Окантовка",
+        "«Косичка»"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-60x90-braid-double.jpg"
+    ],
+    "price": 91000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 70,
+    "createdAt": "2026-12-10",
+    "stock": 30,
+    "tags": []
+  },
+  {
+    "id": "towel-50x80-braid",
+    "title": "Микрофибра 50×80 односторонняя «косички»",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "grey",
+    "short": "50 × 80 см, односторонняя",
+    "description": "Односторонняя микрофибра с окантовкой-«косичкой». Размер 50 × 80 см.",
+    "specs": [
+      [
+        "Размер",
+        "50 × 80 см"
+      ],
+      [
+        "Тип",
+        "Одностороннее"
+      ],
+      [
+        "Окантовка",
+        "«Косичка»"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-50x80-braid.jpg"
+    ],
+    "price": 33000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 70,
+    "createdAt": "2026-12-10",
+    "stock": 30,
+    "tags": []
+  },
+  {
+    "id": "towel-40x60-braid",
+    "title": "Микрофибра 40×60 односторонняя «косички»",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "sky",
+    "short": "40 × 60 см, односторонняя",
+    "description": "Компактная односторонняя микрофибра с окантовкой-«косичкой». Размер 40 × 60 см.",
+    "specs": [
+      [
+        "Размер",
+        "40 × 60 см"
+      ],
+      [
+        "Тип",
+        "Одностороннее"
+      ],
+      [
+        "Окантовка",
+        "«Косичка»"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-40x60-braid.jpg"
+    ],
+    "price": 22000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 60,
+    "createdAt": "2026-12-10",
+    "stock": 20,
+    "tags": []
+  },
+  {
+    "id": "towel-glass-40",
+    "title": "Микрофибра для стёкол 40×40",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "lime",
+    "short": "40 × 40 см, для стёкол",
+    "description": "Микрофибра для протирки стёкол. Размер 40 × 40 см.",
+    "specs": [
+      [
+        "Размер",
+        "40 × 40 см"
+      ],
+      [
+        "Назначение",
+        "Стёкла"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-glass-40.jpg"
+    ],
+    "price": 11000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 60,
+    "createdAt": "2026-12-10",
+    "stock": 20,
+    "tags": []
+  },
+  {
+    "id": "towel-pu-perforated",
+    "title": "PU-микрофибра «Корейская», перфорированная",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "grey",
+    "short": "Перфорация, синее или жёлтое",
+    "description": "PU-микрофибра «Корейская» (南韩巾) с перфорацией. Цвета: синий и жёлтый, нужный цвет укажите в комментарии к заказу.",
+    "specs": [
+      [
+        "Материал",
+        "PU"
+      ],
+      [
+        "Тип",
+        "Перфорированное"
+      ],
+      [
+        "Цвет",
+        "Синее / жёлтое"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "price": 34000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 60,
+    "createdAt": "2026-12-10",
+    "stock": 20,
+    "tags": []
+  },
+  {
+    "id": "towel-pu-plain",
+    "title": "PU-микрофибра «Корейская», без перфорации",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "sky",
+    "short": "Без перфорации, синее",
+    "description": "PU-микрофибра «Корейская» (南韩巾) без перфорации, синего цвета.",
+    "specs": [
+      [
+        "Материал",
+        "PU"
+      ],
+      [
+        "Тип",
+        "Без перфорации"
+      ],
+      [
+        "Цвет",
+        "Синее"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "price": 34000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 50,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "towel-korean-bw",
+    "title": "Микрофибра «Корейская», белая / чёрная",
+    "categoryId": "towels",
+    "art": "cloth",
+    "tint": "lime",
+    "short": "Белая или чёрная",
+    "description": "Микрофибра «Корейская» (南韩巾) в двух цветах: белом и чёрном. Нужный цвет укажите в комментарии к заказу.",
+    "specs": [
+      [
+        "Цвет",
+        "Белое / чёрное"
+      ]
+    ],
+    "brand": "Dry Monster",
+    "price": 22000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 60,
+    "createdAt": "2026-12-10",
+    "stock": 20,
+    "tags": []
+  },
+  {
+    "id": "glove-chenille",
+    "title": "Перчатка-«макаронка» для мытья кузова",
+    "categoryId": "gloves",
+    "art": "glove",
+    "tint": "grey",
+    "short": "Мягкая синель",
+    "description": "Мягкая перчатка-«макаронка» из синели (chenille) для мытья кузова автомобиля.",
+    "specs": [
+      [
+        "Материал",
+        "Синель (chenille)"
+      ]
+    ],
+    "price": 15000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 70,
+    "createdAt": "2026-12-10",
+    "stock": 30,
+    "tags": []
+  },
+  {
     "id": "keycase-deepal",
     "title": "Чехол для ключа Deepal",
     "categoryId": "keycases",

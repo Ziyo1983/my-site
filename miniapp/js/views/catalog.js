@@ -40,7 +40,6 @@ export function catalogView(el, ctx) {
 
   function paint() {
     const list = applyFilters(products, categories, f);
-    $('#cat-chips').hidden = categories.length < 2;
     $('#cat-chips').innerHTML = html`<button class="chip" data-cat="" aria-pressed="${!f.cat}">Все</button>${
       categories.map((c) => html`<button class="chip" data-cat="${c.id}" aria-pressed="${f.cat === c.id}">${c.short}</button>`)}`.s;
     $('#count').textContent = `${list.length} ${plural(list.length, ['товар', 'товара', 'товаров'])}`;
