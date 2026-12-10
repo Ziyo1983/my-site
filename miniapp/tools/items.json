@@ -238,7 +238,12 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-deepal-1.jpg",
+      "img/products/keycase-deepal-2.jpg",
+      "img/products/keycase-deepal-3.jpg"
+    ]
   },
   {
     "id": "keycase-zeekr",
@@ -264,7 +269,10 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-zeekr-1.jpg"
+    ]
   },
   {
     "id": "keycase-dongfeng",
@@ -316,7 +324,10 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-gac-aion-i60-1.jpg"
+    ]
   },
   {
     "id": "keycase-aito",
@@ -342,7 +353,10 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-aito-1.jpg"
+    ]
   },
   {
     "id": "keycase-byd",

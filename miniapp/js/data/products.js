@@ -293,6 +293,11 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-deepal-1.jpg",
+      "img/products/keycase-deepal-2.jpg",
+      "img/products/keycase-deepal-3.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
@@ -324,6 +329,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-zeekr-1.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
@@ -386,6 +394,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-gac-aion-i60-1.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
@@ -417,6 +428,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-aito-1.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
