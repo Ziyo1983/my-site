@@ -49,8 +49,19 @@ export const STORE = {
   // Подписи для фильтра по тегам (tag в products.js)
   tags: { trip: 'Полезное для поездок' },
 
-  // Крупная карточка товара в самом верху главной (id товара из каталога). Нет такого товара — блок не показывается.
-  featured: { id: 'mask-carbon', kicker: 'Новинка', button: 'Смотреть' },
+  // fit: 'contain' — показать фото целиком (для горизонтальных кадров на светлом фоне), иначе фото заполняет карточку.
+  // Витрина сверху главной: крупные карточки товаров, которые листаются влево-вправо. Нет такого товара в каталоге — карточка пропускается.
+  featured: {
+    button: 'Смотреть',
+    items: [
+      { id: 'mask-carbon', kicker: 'Новинка' },
+      { id: 'model-porsche-gt3rs', kicker: 'Коллекция', fit: 'contain' },
+      { id: 'keycase-gac-aion-i60', kicker: 'Чехлы для ключей' },
+      { id: 'model-mercedes-g', kicker: 'Коллекция', fit: 'contain' },
+      { id: 'figure-joker-big', kicker: 'Подарок' },
+      { id: 'cap-ferrari', kicker: 'Кепки' },
+    ],
+  },
 
   // Маленькие карточки-подборки в ленте сверху. tone: lime | graphite | sky | white
   // href '#/…' — экран приложения; tg: true — открыть чат с contacts.telegram (текст берётся из custom.message)
