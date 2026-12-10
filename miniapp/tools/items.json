@@ -227,7 +227,10 @@
         "Синель (chenille)"
       ]
     ],
-    "price": 25000
+    "price": 25000,
+    "images": [
+      "img/products/glove-chenille-1.jpg"
+    ]
   },
   {
     "id": "keycase-deepal",
