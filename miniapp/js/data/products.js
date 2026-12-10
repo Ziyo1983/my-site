@@ -488,7 +488,7 @@ export const PRODUCTS = [
     "images": [
       "img/products/keycase-deepal-women-1.jpg"
     ],
-    "price": null,
+    "price": 150000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
