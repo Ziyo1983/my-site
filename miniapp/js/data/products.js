@@ -272,6 +272,9 @@ export const PRODUCTS = [
       ]
     ],
     "price": 25000,
+    "images": [
+      "img/products/glove-chenille-1.jpg"
+    ],
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
