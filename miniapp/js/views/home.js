@@ -63,7 +63,7 @@ export function homeView(el, ctx) {
       </div>
     </section>` : ''}
 
-    <section aria-labelledby="h-cats">
+    ${categories.length > 1 ? html`<section aria-labelledby="h-cats">
       <div class="sec-head"><h2 id="h-cats">Категории</h2><a href="#/catalog">Все</a></div>
       <div class="cat-pills">${categories.map((c) => {
         const ph = products.find((p) => p.categoryId === c.id && p.images && p.images[0]);
@@ -72,7 +72,7 @@ export function homeView(el, ctx) {
           <span class="cat-name">${c.title}<small>${count(c.id)} ${plural(count(c.id), ['товар', 'товара', 'товаров'])}</small></span>
         </a>`; })}
       </div>
-    </section>
+    </section>` : ''}
 
     <section aria-labelledby="h-pop">
       <div class="sec-head"><h2 id="h-pop">Популярное</h2><a href="#/catalog?sort=popular">Смотреть все</a></div>
