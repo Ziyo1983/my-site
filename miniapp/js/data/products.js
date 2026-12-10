@@ -562,7 +562,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -596,7 +596,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -630,7 +630,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -664,7 +664,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -1252,6 +1252,74 @@ export const PRODUCTS = [
       "img/products/emblem-byd-piano-1.jpg"
     ],
     "price": 100000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "figure-joker-big",
+    "title": "Фигурка Джокер, большая",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная фигурка, большая",
+    "description": "Коллекционная фигурка Джокера в сидячей позе: зелёный жилет, серо-голубая рубашка, фиолетовые брюки, разноцветные носки. Размер: большая. На фото общий снимок фигурки, большая и малая версии отличаются размером.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная фигурка"
+      ],
+      [
+        "Персонаж",
+        "Джокер"
+      ],
+      [
+        "Размер",
+        "Большая"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/figure-joker-1.jpg"
+    ],
+    "price": 180000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "figure-joker-small",
+    "title": "Фигурка Джокер, малая",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Коллекционная фигурка, малая",
+    "description": "Коллекционная фигурка Джокера в сидячей позе: зелёный жилет, серо-голубая рубашка, фиолетовые брюки, разноцветные носки. Размер: малая. На фото общий снимок фигурки, большая и малая версии отличаются размером.",
+    "specs": [
+      [
+        "Тип",
+        "Коллекционная фигурка"
+      ],
+      [
+        "Персонаж",
+        "Джокер"
+      ],
+      [
+        "Размер",
+        "Малая"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/figure-joker-1.jpg"
+    ],
+    "price": 150000,
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
