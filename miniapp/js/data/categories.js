@@ -8,5 +8,6 @@ export const CATEGORIES = [
   { id: 'doorpads', title: 'Дверные накладки', short: 'Накладки', icon: 'care' },
   { id: 'caps', title: 'Кепки', short: 'Кепки', icon: 'sun' },
   { id: 'belts', title: 'Ленты для ремней', short: 'Ремни', icon: 'organizer' },
+  { id: 'holders', title: 'Держатели', short: 'Держатели', icon: 'holder' },
   { id: 'accessories', title: 'Аксессуары', short: 'Аксессуары', icon: 'gadget' },
 ];

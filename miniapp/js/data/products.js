@@ -1152,5 +1152,109 @@ export const PRODUCTS = [
     "createdAt": "2026-12-10",
     "stock": 10,
     "tags": []
+  },
+  {
+    "id": "holder-byd",
+    "title": "Держатель для телефона BYD на монитор",
+    "categoryId": "holders",
+    "art": "holder",
+    "tint": "grey",
+    "short": "С логотипом BYD, крепление на монитор",
+    "description": "Держатель для телефона с логотипом BYD. Крепится на монитор автомобиля на клейкой подложке, телефон фиксируется боковыми лапками.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Тип",
+        "Держатель для телефона"
+      ],
+      [
+        "Крепление",
+        "На монитор, клейкая подложка"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/holder-byd-1.jpg"
+    ],
+    "price": 150000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "holder-zeekr",
+    "title": "Держатель для телефона Zeekr на монитор",
+    "categoryId": "holders",
+    "art": "holder",
+    "tint": "grey",
+    "short": "С логотипом Zeekr, крепление на монитор",
+    "description": "Держатель для телефона с логотипом Zeekr. Крепится на монитор автомобиля.",
+    "specs": [
+      [
+        "Для авто",
+        "Zeekr"
+      ],
+      [
+        "Тип",
+        "Держатель для телефона"
+      ],
+      [
+        "Крепление",
+        "На монитор"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [],
+    "price": 150000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "emblem-byd-piano",
+    "title": "Накладка-эмблема BYD, Black Piano",
+    "categoryId": "accessories",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрный глянец (Black Piano)",
+    "description": "Накладка-эмблема BYD в исполнении Black Piano: глубокий чёрный глянец. Заменяет штатную хромированную эмблему. Подходимость к вашей модели уточняйте.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Исполнение",
+        "Black Piano, чёрный глянец"
+      ],
+      [
+        "Тип",
+        "Накладка-эмблема"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/emblem-byd-piano-1.jpg"
+    ],
+    "price": 100000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-10",
+    "stock": 10,
+    "tags": []
   }
 ];
