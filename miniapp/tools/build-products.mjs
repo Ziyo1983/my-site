@@ -18,7 +18,9 @@ const out = [], table = [];
 for (const r of rows) {
   const meta = items.find((i) => i.source === r.name);
   if (!meta) { console.warn(`! пропущено (нет описания в items.json): «${r.name}»`); continue; }
-  const price = Math.max(pricing.roundTo, Math.round((r.cost * (1 + pricing.markup)) / pricing.roundTo) * pricing.roundTo);
+  // Если в items.json задана своя цена продажи (price) — она главнее наценки.
+  const calc = Math.max(pricing.roundTo, Math.round((r.cost * (1 + pricing.markup)) / pricing.roundTo) * pricing.roundTo);
+  const price = Number.isFinite(meta.price) ? meta.price : calc;
   // Популярность временно считается по объёму закупки; замените реальными продажами.
   const popularity = Math.min(95, 40 + r.qty);
   const { source, ...p } = meta;
