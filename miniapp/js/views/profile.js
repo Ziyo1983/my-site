@@ -43,6 +43,7 @@ export function profileView(el, ctx) {
     <div class="card contacts">
       <a class="contact" href="tel:${c.phoneHref}">${raw(icon('phone'))}<div><b>${c.phone}</b><span>Позвонить</span></div></a>
       <a class="contact" href="https://t.me/${c.telegram}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}<div><b>@${c.telegram}</b><span>Написать в Telegram</span></div></a>
+      <a class="contact" href="https://www.instagram.com/${c.instagram}/" data-ext target="_blank" rel="noopener">${raw(icon('instagram'))}<div><b>@${c.instagram}</b><span>Мы в Instagram</span></div></a>
       <div class="contact">${raw(icon('clock'))}<div><b>${c.hours}</b><span>Режим работы</span></div></div>
       <div class="contact">${raw(icon('pin'))}<div><b>${c.address}</b><span>Адрес</span></div></div>
     </div>
