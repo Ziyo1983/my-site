@@ -3,12 +3,12 @@
 export const PRODUCTS = [
   {
     "id": "towel-40-coating",
-    "title": "Микрофибра 40×40 для нанесения керамики",
+    "title": "Микрофибра 40×40 для керамики и салона",
     "categoryId": "towels",
     "art": "cloth",
     "tint": "sky",
-    "short": "40 × 40 см, для керамики",
-    "description": "Небольшая микрофибра для нанесения и растирания керамического покрытия на кузов. Размер 40 × 40 см.",
+    "short": "40 × 40 см, для керамики и салона",
+    "description": "Небольшая микрофибра для нанесения и растирания керамического покрытия на кузов, а также для ухода за салоном. Размер 40 × 40 см.",
     "specs": [
       [
         "Размер",
@@ -16,14 +16,14 @@ export const PRODUCTS = [
       ],
       [
         "Назначение",
-        "Нанесение керамики"
+        "Нанесение керамики, салон"
       ]
     ],
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-40-coating.jpg"
     ],
-    "price": 7000,
+    "price": 20000,
     "oldPrice": null,
     "badge": null,
     "popularity": 90,
@@ -57,7 +57,7 @@ export const PRODUCTS = [
     "images": [
       "img/products/towel-60x90-braid-double.jpg"
     ],
-    "price": 91000,
+    "price": 180000,
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
@@ -91,7 +91,7 @@ export const PRODUCTS = [
     "images": [
       "img/products/towel-50x80-braid.jpg"
     ],
-    "price": 33000,
+    "price": 90000,
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
@@ -125,7 +125,7 @@ export const PRODUCTS = [
     "images": [
       "img/products/towel-40x60-braid.jpg"
     ],
-    "price": 22000,
+    "price": 50000,
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
@@ -155,7 +155,7 @@ export const PRODUCTS = [
     "images": [
       "img/products/towel-glass-40.jpg"
     ],
-    "price": 11000,
+    "price": 20000,
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
@@ -186,6 +186,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-perforated-1.jpg"
+    ],
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -217,6 +220,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-plain-1.jpg"
+    ],
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -240,6 +246,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-korean-bw-1.jpg"
+    ],
     "price": 22000,
     "oldPrice": null,
     "badge": null,
@@ -262,7 +271,7 @@ export const PRODUCTS = [
         "Синель (chenille)"
       ]
     ],
-    "price": 15000,
+    "price": 25000,
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
@@ -363,6 +372,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-dongfeng-1.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,

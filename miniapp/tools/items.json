@@ -2,12 +2,12 @@
   {
     "id": "towel-40-coating",
     "source": "Полотенце 40×40 (для нанесения керамики)",
-    "title": "Микрофибра 40×40 для нанесения керамики",
+    "title": "Микрофибра 40×40 для керамики и салона",
     "categoryId": "towels",
     "art": "cloth",
     "tint": "sky",
-    "short": "40 × 40 см, для керамики",
-    "description": "Небольшая микрофибра для нанесения и растирания керамического покрытия на кузов. Размер 40 × 40 см.",
+    "short": "40 × 40 см, для керамики и салона",
+    "description": "Небольшая микрофибра для нанесения и растирания керамического покрытия на кузов, а также для ухода за салоном. Размер 40 × 40 см.",
     "specs": [
       [
         "Размер",
@@ -15,13 +15,14 @@
       ],
       [
         "Назначение",
-        "Нанесение керамики"
+        "Нанесение керамики, салон"
       ]
     ],
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-40-coating.jpg"
-    ]
+    ],
+    "price": 20000
   },
   {
     "id": "towel-60x90-braid-double",
@@ -49,7 +50,8 @@
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-60x90-braid-double.jpg"
-    ]
+    ],
+    "price": 180000
   },
   {
     "id": "towel-50x80-braid",
@@ -77,7 +79,8 @@
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-50x80-braid.jpg"
-    ]
+    ],
+    "price": 90000
   },
   {
     "id": "towel-40x60-braid",
@@ -105,7 +108,8 @@
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-40x60-braid.jpg"
-    ]
+    ],
+    "price": 50000
   },
   {
     "id": "towel-glass-40",
@@ -129,7 +133,8 @@
     "brand": "Dry Monster",
     "images": [
       "img/products/towel-glass-40.jpg"
-    ]
+    ],
+    "price": 20000
   },
   {
     "id": "towel-pu-perforated",
@@ -154,7 +159,10 @@
         "Синее / жёлтое"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-perforated-1.jpg"
+    ]
   },
   {
     "id": "towel-pu-plain",
@@ -179,7 +187,10 @@
         "Синее"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-plain-1.jpg"
+    ]
   },
   {
     "id": "towel-korean-bw",
@@ -196,7 +207,10 @@
         "Белое / чёрное"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-korean-bw-1.jpg"
+    ]
   },
   {
     "id": "glove-chenille",
@@ -212,7 +226,8 @@
         "Материал",
         "Синель (chenille)"
       ]
-    ]
+    ],
+    "price": 25000
   },
   {
     "id": "keycase-deepal",
@@ -298,7 +313,10 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-dongfeng-1.jpg"
+    ]
   },
   {
     "id": "keycase-gac-aion-i60",
