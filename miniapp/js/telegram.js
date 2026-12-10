@@ -47,5 +47,7 @@ export const tg = {
     else if (kind === 'select') safe(() => h.selectionChanged());
     else safe(() => h.impactOccurred(kind));
   },
+  // внешние ссылки (Instagram и т.п.): в Telegram открываются через его собственный метод
+  openLink(url) { if (WA && atLeast('6.1')) { safe(() => WA.openLink(url)); return true; } return false; },
   openTelegramLink(url) { if (WA && atLeast('6.1')) { safe(() => WA.openTelegramLink(url)); return true; } return false; },
 };

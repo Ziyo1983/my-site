@@ -111,6 +111,8 @@ function addOne(id, silent) {
   return true;
 }
 document.addEventListener('click', (e) => {
+  const extLink = e.target.closest('a[data-ext]');
+  if (extLink && tg.openLink(extLink.href)) { e.preventDefault(); return; }
   const tgLink = e.target.closest('a[data-tg]');
   if (tgLink && tg.openTelegramLink(tgLink.href)) { e.preventDefault(); return; }
   const t = e.target.closest('[data-act]');

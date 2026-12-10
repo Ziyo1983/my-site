@@ -13,6 +13,7 @@ export const STORE = {
     phone: '+998 33 483 83 83',
     phoneHref: '+998334838383',
     telegram: 'Reboot_autotuning', // без @. Сюда приходят заказы (чат с готовым текстом)
+    instagram: 'reboot_autotuning.uz', // без @ и без параметров ссылки
     hours: 'Ежедневно, 09:00–21:00',
     address: 'г. Ташкент, ул. Амира Темура, 129А. Есть доставка',
   },
@@ -68,6 +69,7 @@ export const STORE = {
   stories: [
     { id: 'choose', title: 'Как выбрать микрофибру', tone: 'sky', icon: 'spark', href: '#/profile?open=faq-0' },
     { id: 'brand', title: 'Dry Monster', tone: 'graphite', icon: 'tag', href: '#/catalog?brand=Dry%20Monster' },
+    { id: 'insta', title: 'Мы в Instagram', tone: 'graphite', icon: 'instagram', ext: 'https://www.instagram.com/reboot_autotuning.uz/' },
     { id: 'china', title: 'Из Китая под заказ', tone: 'lime', icon: 'truck', tg: true },
     { id: 'info', title: 'Доставка и самовывоз', tone: 'white', icon: 'shield', href: '#/profile?open=faq-2' },
   ],

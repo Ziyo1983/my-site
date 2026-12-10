@@ -42,7 +42,7 @@ export function homeView(el, ctx) {
 
     <section aria-label="Подборки">
       <div class="rail story-rail">${STORE.stories.map((st) => html`
-        <a class="story story-${st.tone}" href="${st.tg ? tgUrl : st.href}" ${raw(st.tg ? 'data-tg target="_blank" rel="noopener"' : '')}>
+        <a class="story story-${st.tone}" href="${st.tg ? tgUrl : st.ext || st.href}" ${raw(st.tg ? 'data-tg target="_blank" rel="noopener"' : st.ext ? 'data-ext target="_blank" rel="noopener"' : '')}>
           <span class="story-ico">${raw(icon(st.icon))}</span>
           <span class="story-title">${st.title}</span>
         </a>`)}
