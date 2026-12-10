@@ -271,7 +271,7 @@ export const PRODUCTS = [
         "Синель (chenille)"
       ]
     ],
-    "price": 15000,
+    "price": 25000,
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
