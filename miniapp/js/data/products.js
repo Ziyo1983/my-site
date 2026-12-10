@@ -562,7 +562,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -596,7 +596,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -630,7 +630,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {
@@ -664,7 +664,7 @@ export const PRODUCTS = [
     "badge": null,
     "popularity": 40,
     "createdAt": "2026-12-10",
-    "stock": 10,
+    "stock": 1,
     "tags": []
   },
   {

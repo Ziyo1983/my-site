@@ -469,7 +469,7 @@
       ]
     ],
     "price": 450000,
-    "stock": 10,
+    "stock": 1,
     "priceFinal": true,
     "images": [
       "img/products/model-bmw-m-competition-1.jpg"
@@ -498,7 +498,7 @@
       ]
     ],
     "price": 450000,
-    "stock": 10,
+    "stock": 1,
     "priceFinal": true,
     "images": [
       "img/products/model-porsche-gt3rs-1.jpg"
@@ -527,7 +527,7 @@
       ]
     ],
     "price": 550000,
-    "stock": 10,
+    "stock": 1,
     "priceFinal": true,
     "images": [
       "img/products/model-mercedes-g-1.jpg"
@@ -556,7 +556,7 @@
       ]
     ],
     "price": 450000,
-    "stock": 10,
+    "stock": 1,
     "priceFinal": true,
     "images": [
       "img/products/model-bmw-classic-1.jpg"
