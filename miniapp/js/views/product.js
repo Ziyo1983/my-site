@@ -47,7 +47,6 @@ export function productView(el, ctx, id) {
 
       <ul class="perks">
         <li>${raw(icon('truck'))}<div><b>Доставка</b><span>${STORE.delivery.note}</span></div></li>
-        <li>${raw(icon('shield'))}<div><b>Гарантия</b><span>Условия гарантии — в разделе «Профиль → Вопросы».</span></div></li>
       </ul>
     </div>
 

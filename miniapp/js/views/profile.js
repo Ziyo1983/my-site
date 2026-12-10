@@ -5,21 +5,12 @@ import { store } from '../store.js';
 import { tg } from '../telegram.js';
 import { telegramOrderUrl } from '../order-text.js';
 
-// Примеры для демонстрации экрана истории (не реальные заказы) — строятся из текущего каталога
-const sampleOrders = (products) => [
-  { id: 'AB-0987', createdAt: '2026-11-28T12:00:00Z', qtys: [[0, 2], [products.length - 1, 1]] },
-  { id: 'AB-0954', createdAt: '2026-11-09T12:00:00Z', qtys: [[1, 1]] },
-].map((o) => {
-  const items = o.qtys.map(([i, qty]) => ({ title: products[i].title, qty, price: products[i].price }));
-  return { id: o.id, createdAt: o.createdAt, status: 'Доставлен', sample: true, items, totals: { total: items.reduce((s, x) => s + x.qty * x.price, 0) } };
-}).filter((o) => o.items.length);
-
 export function profileView(el, ctx) {
   const user = tg.user();
   const name = user ? user.name || user.username : 'Гость';
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'G';
   const c = STORE.contacts;
-  const orders = [...store.orders(), ...(ctx.products.length > 1 ? sampleOrders(ctx.products) : [])];
+  const orders = store.orders();
   const open = ctx.query.get('open');
 
   setHTML(el, html`
@@ -33,12 +24,13 @@ export function profileView(el, ctx) {
   ${tg.inTelegram ? '' : html`<p class="hint">Данные Telegram появятся, когда приложение откроется внутри Telegram.</p>`}
 
   <section id="orders" aria-labelledby="h-orders">
-    <div class="sec-head"><h2 id="h-orders">Мои заказы</h2><span class="muted">${STORE.orders.mode === 'telegram' ? 'включая примеры' : 'демо'}</span></div>
+    <div class="sec-head"><h2 id="h-orders">Мои заказы</h2></div>
+    ${orders.length ? '' : html`<p class="muted">Заказов пока нет.</p>`}
     <div class="orders">${orders.map((o) => html`
       <details class="order" ${raw(open === 'orders' && o === orders[0] ? 'open' : '')}>
         <summary>
           <div><b>${o.id}</b><span class="muted">${formatDate(o.createdAt)}</span></div>
-          <div class="order-right"><span class="status ${o.sample ? 'status-sample' : 'status-demo'}">${o.sample ? 'Пример · ' + o.status : o.status}</span><b>${money(o.totals.total)}</b></div>
+          <div class="order-right"><span class="status status-demo">${o.status}</span><b>${money(o.totals.total)}</b></div>
         </summary>
         <ul class="mini-lines">${o.items.map((i) => html`<li><span>${i.title}</span><em>${i.qty} × ${money(i.price)}</em></li>`)}</ul>
         ${o.channel === 'telegram' ? html`<div class="order-actions"><a class="btn btn-primary btn-sm" href="${telegramOrderUrl(o)}" data-tg target="_blank" rel="noopener">${raw(icon('telegram'))}Отправить в Telegram</a></div>` : ''}
@@ -64,7 +56,7 @@ export function profileView(el, ctx) {
   </section>
 
   <section class="reset">
-    <button class="btn btn-soft btn-block" id="reset-demo">Сбросить демо-данные</button>
+    <button class="btn btn-soft btn-block" id="reset-demo">Очистить данные</button>
     <p class="muted center">Очистит корзину, избранное и историю заказов на этом устройстве.</p>
   </section>`);
 
@@ -73,8 +65,8 @@ export function profileView(el, ctx) {
   }
   const rb = el.querySelector('#reset-demo');
   rb.addEventListener('click', () => {
-    if (rb.dataset.armed) { store.resetAll(); ctx.toast('Демо-данные сброшены'); profileView(el, ctx); return; }
+    if (rb.dataset.armed) { store.resetAll(); ctx.toast('Данные очищены'); profileView(el, ctx); return; }
     rb.dataset.armed = '1'; rb.textContent = 'Нажмите ещё раз для подтверждения';
-    setTimeout(() => { if (rb.isConnected) { delete rb.dataset.armed; rb.textContent = 'Сбросить демо-данные'; } }, 4000);
+    setTimeout(() => { if (rb.isConnected) { delete rb.dataset.armed; rb.textContent = 'Очистить данные'; } }, 4000);
   });
 }

@@ -78,8 +78,6 @@ export function homeView(el, ctx) {
       <div class="sec-head"><h2 id="h-pop">Популярное</h2><a href="#/catalog?sort=popular">Смотреть все</a></div>
       ${productGrid(popular)}
     </section>
-
-    ${STORE.pricesTemporary || STORE.orders.mode !== 'telegram' ? html`<p class="demo-note">${STORE.pricesTemporary ? 'Цены на часть товаров предварительные. ' : ''}${STORE.orders.mode !== 'telegram' ? 'Оформление заказа — демо-версия.' : ''}</p>` : ''}
   </div>`);
 
   const form = el.querySelector('#home-search'), input = el.querySelector('#home-q');
