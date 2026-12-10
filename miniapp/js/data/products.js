@@ -517,16 +517,11 @@ export const PRODUCTS = [
       [
         "Назначение",
         "Косплей, вечеринки, фото"
-      ],
-      [
-        "Производитель",
-        "戰術兵 (ZHANSHUBING)"
       ]
     ],
     "priceFinal": true,
     "images": [
-      "img/products/mask-carbon-1.jpg",
-      "img/products/mask-carbon-2.jpg"
+      "img/products/mask-carbon-1.jpg"
     ],
     "price": 2400000,
     "oldPrice": null,
