@@ -1,5 +1,5 @@
 import { STORE } from '../config.js';
-import { html, raw, setHTML, plural } from '../utils.js';
+import { html, raw, setHTML, plural, money } from '../utils.js';
 import { icon } from '../ui/icons.js';
 import { productGrid } from '../ui/productCard.js';
 import { go } from '../router.js';
@@ -16,11 +16,22 @@ export function homeView(el, ctx) {
   const count = (id) => products.filter((p) => p.categoryId === id).length;
   const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))];
   const count2 = (br) => products.filter((p) => p.brand === br).length;
+  const feat = ctx.byId && STORE.featured ? ctx.byId[STORE.featured.id] : null;
   const tgUrl = `https://t.me/${STORE.contacts.telegram}?text=${encodeURIComponent(STORE.custom.message)}`;
 
   setHTML(el, html`
   <div class="home">
     <form class="home-search" id="home-search" role="search">${searchField({ id: 'home-q' })}</form>
+
+    ${feat ? html`<a class="feature" href="#/product/${feat.id}">
+      <img src="${feat.images[0]}" alt="${feat.title}" decoding="async">
+      <span class="feature-body">
+        <span class="feature-kicker">${STORE.featured.kicker}</span>
+        <b class="feature-title">${feat.title}</b>
+        <span class="feature-sub">${feat.short}</span>
+        <span class="feature-row"><b class="feature-price">${money(feat.price)}</b><span class="btn btn-primary btn-sm">${STORE.featured.button}</span></span>
+      </span>
+    </a>` : ''}
 
     <section aria-label="Подборки">
       <div class="rail story-rail">${STORE.stories.map((st) => html`

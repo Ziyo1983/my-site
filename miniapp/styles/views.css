@@ -239,3 +239,14 @@
 .cat-name small { font-weight: 500; font-size: 12.5px; color: var(--muted); }
 
 .pcard-brand { display: block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+
+/* Крупная карточка товара сверху главной */
+.feature { position: relative; display: block; overflow: hidden; margin: 14px 0; aspect-ratio: 1 / 1.02; max-height: 440px; border-radius: var(--r-lg); background: var(--graphite); color: var(--on-graphite); box-shadow: var(--shadow-2); }
+.feature img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.feature::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--graphite) 0%, var(--graphite) 14%, transparent 62%); }
+.feature-body { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: grid; gap: 6px; justify-items: start; padding: 20px 22px 22px; }
+.feature-kicker { padding: 4px 10px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.feature-title { font-size: calc(var(--h-size) + 4px); line-height: 1.12; font-weight: 800; letter-spacing: -.02em; }
+.feature-sub { font-size: 14px; opacity: .78; }
+.feature-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 6px; }
+.feature-price { font-size: 20px; font-weight: 800; }
