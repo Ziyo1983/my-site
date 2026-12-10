@@ -1198,7 +1198,7 @@ export const PRODUCTS = [
     "art": "holder",
     "tint": "grey",
     "short": "С логотипом Zeekr, крепление на монитор",
-    "description": "Держатель для телефона с логотипом Zeekr. Крепится на монитор автомобиля.",
+    "description": "Держатель для телефона с логотипом Zeekr. Крепится на монитор автомобиля на клейкой подложке, телефон фиксируется боковыми лапками. На фото версия с логотипом BYD: у версии Zeekr устройство такое же, отличается только логотип.",
     "specs": [
       [
         "Для авто",
@@ -1214,7 +1214,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
-    "images": [],
+    "images": [
+      "img/products/holder-byd-1.jpg"
+    ],
     "price": 150000,
     "oldPrice": null,
     "badge": null,
