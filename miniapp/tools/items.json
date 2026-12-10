@@ -3,7 +3,7 @@
     "id": "towel-40-coating",
     "source": "Полотенце 40×40 (для нанесения керамики)",
     "title": "Микрофибра 40×40 для керамики и салона",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "40 × 40 см, для керамики и салона",
@@ -28,7 +28,7 @@
     "id": "towel-60x90-braid-double",
     "source": "Полотенце 60×90 двустороннее «косички»",
     "title": "Микрофибра 60×90 двусторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "60 × 90 см, двусторонняя",
@@ -57,7 +57,7 @@
     "id": "towel-50x80-braid",
     "source": "Полотенце 50×80 одностороннее «косички»",
     "title": "Микрофибра 50×80 односторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "grey",
     "short": "50 × 80 см, односторонняя",
@@ -86,7 +86,7 @@
     "id": "towel-40x60-braid",
     "source": "Полотенце 40×60 одностороннее «косички»",
     "title": "Микрофибра 40×60 односторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "40 × 60 см, односторонняя",
@@ -115,7 +115,7 @@
     "id": "towel-glass-40",
     "source": "Полотенце для стекол 40×40",
     "title": "Микрофибра для стёкол 40×40",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "40 × 40 см, для стёкол",
@@ -140,7 +140,7 @@
     "id": "towel-pu-perforated",
     "source": "Полотенце PU «南韩巾» перфорированное, синее/жёлтое",
     "title": "PU-микрофибра «Корейская», перфорированная",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "grey",
     "short": "Перфорация, синее или жёлтое",
@@ -168,7 +168,7 @@
     "id": "towel-pu-plain",
     "source": "Полотенце PU «南韩巾» без перфорации, синее",
     "title": "PU-микрофибра «Корейская», без перфорации",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "Без перфорации, синее",
@@ -196,7 +196,7 @@
     "id": "towel-korean-bw",
     "source": "Полотенце «南韩巾», белое 10 / чёрное 10",
     "title": "Микрофибра «Корейская», белая / чёрная",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "Белая или чёрная",
@@ -216,7 +216,7 @@
     "id": "glove-chenille",
     "source": "Перчатки синель",
     "title": "Перчатка-«макаронка» для мытья кузова",
-    "categoryId": "gloves",
+    "categoryId": "care",
     "art": "glove",
     "tint": "grey",
     "short": "Мягкая синель",
@@ -235,7 +235,7 @@
   {
     "id": "keycase-deepal",
     "title": "Чехол для ключа Deepal",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "sky",
     "short": "Чехол для пульта",
@@ -266,7 +266,7 @@
   {
     "id": "keycase-zeekr",
     "title": "Чехол для ключа ZEEKR",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "grey",
     "short": "Чехол для пульта",
@@ -295,7 +295,7 @@
   {
     "id": "keycase-dongfeng",
     "title": "Чехол для ключа Dongfeng",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "lime",
     "short": "Чехол для пульта",
@@ -324,7 +324,7 @@
   {
     "id": "keycase-gac-aion-i60",
     "title": "Чехол для ключа GAC Aion i 60",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "sky",
     "short": "Чехол для пульта",
@@ -353,7 +353,7 @@
   {
     "id": "keycase-aito",
     "title": "Чехол для ключа Aito",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "grey",
     "short": "Чехол для пульта",
@@ -382,7 +382,7 @@
   {
     "id": "keycase-byd",
     "title": "Чехол для ключа BYD",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "lime",
     "short": "Чехол для пульта",
@@ -412,7 +412,7 @@
   {
     "id": "mask-carbon",
     "title": "Маска из карбона (carbon fiber)",
-    "categoryId": "masks",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Настоящий карбон, глянцевый чёрный",
@@ -449,7 +449,7 @@
   {
     "id": "model-bmw-m-competition",
     "title": "Модель BMW M Competition",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, синяя гоночная ливрея",
@@ -478,7 +478,7 @@
   {
     "id": "model-porsche-gt3rs",
     "title": "Модель Porsche 911 GT3 RS",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, серебристая",
@@ -507,7 +507,7 @@
   {
     "id": "model-mercedes-g",
     "title": "Модель Mercedes-Benz G-Class",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, матовый голубой",
@@ -536,7 +536,7 @@
   {
     "id": "model-bmw-classic",
     "title": "Модель BMW, классика",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, белая гоночная ливрея",
@@ -565,7 +565,7 @@
   {
     "id": "doorpads-byd",
     "title": "Дверные накладки BYD",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -594,7 +594,7 @@
   {
     "id": "doorpads-zeekr",
     "title": "Дверные накладки Zeekr",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -623,7 +623,7 @@
   {
     "id": "doorpads-aion",
     "title": "Дверные накладки AION",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -652,7 +652,7 @@
   {
     "id": "doorpads-deepal",
     "title": "Дверные накладки Deepal",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -681,7 +681,7 @@
   {
     "id": "cap-mercedes",
     "title": "Кепка Mercedes-Benz",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -710,7 +710,7 @@
   {
     "id": "cap-bmw",
     "title": "Кепка BMW Motorsport",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -739,7 +739,7 @@
   {
     "id": "cap-ferrari",
     "title": "Кепка Ferrari",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, красная",
@@ -768,7 +768,7 @@
   {
     "id": "cap-byd",
     "title": "Кепка BYD",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -797,7 +797,7 @@
   {
     "id": "cube-logos",
     "title": "Кубик Рубика с логотипами авто",
-    "categoryId": "accessories",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кубик с эмблемами автомобильных марок",
@@ -822,7 +822,7 @@
   {
     "id": "parking-card-byd",
     "title": "Парковочная табличка BYD с номером телефона",
-    "categoryId": "accessories",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Светящаяся, с логотипом BYD",
@@ -851,7 +851,7 @@
   {
     "id": "belt-bmw",
     "title": "Лента ремня, цвета BMW M",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Чёрная с красной и синими полосами",
@@ -876,7 +876,7 @@
   {
     "id": "belt-yellow",
     "title": "Лента ремня, жёлтая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, жёлтая",
@@ -901,7 +901,7 @@
   {
     "id": "belt-burgundy",
     "title": "Лента ремня, бордовая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, бордовая",
@@ -926,7 +926,7 @@
   {
     "id": "belt-blue",
     "title": "Лента ремня, синяя",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, синяя",
@@ -951,7 +951,7 @@
   {
     "id": "belt-lightblue",
     "title": "Лента ремня, голубая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, голубая",
@@ -976,7 +976,7 @@
   {
     "id": "holder-byd",
     "title": "Держатель для телефона BYD на монитор",
-    "categoryId": "holders",
+    "categoryId": "interior",
     "art": "holder",
     "tint": "grey",
     "short": "С логотипом BYD, крепление на монитор",
@@ -1009,11 +1009,11 @@
   {
     "id": "holder-zeekr",
     "title": "Держатель для телефона Zeekr на монитор",
-    "categoryId": "holders",
+    "categoryId": "interior",
     "art": "holder",
     "tint": "grey",
     "short": "С логотипом Zeekr, крепление на монитор",
-    "description": "Держатель для телефона с логотипом Zeekr. Крепится на монитор автомобиля.",
+    "description": "Держатель для телефона с логотипом Zeekr. Крепится на монитор автомобиля на клейкой подложке, телефон фиксируется боковыми лапками. На фото версия с логотипом BYD: у версии Zeekr устройство такое же, отличается только логотип.",
     "specs": [
       [
         "Для авто",
@@ -1031,12 +1031,14 @@
     "price": 150000,
     "stock": 10,
     "priceFinal": true,
-    "images": []
+    "images": [
+      "img/products/holder-byd-1.jpg"
+    ]
   },
   {
     "id": "emblem-byd-piano",
     "title": "Накладка-эмблема BYD, Black Piano",
-    "categoryId": "accessories",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "Чёрный глянец (Black Piano)",

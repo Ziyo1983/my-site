@@ -12,7 +12,10 @@ export const searchField = ({ id, value = '' }) => html`<label class="searchbar"
 
 export function homeView(el, ctx) {
   const { products, categories } = ctx;
-  const popular = [...products].sort((a, b) => b.popularity - a.popularity).slice(0, 6);
+  // «Популярное»: по очереди из каждого раздела, чтобы на главной был микс, а не один раздел
+  const byCat = categories.map((c) => products.filter((p) => p.categoryId === c.id).sort((a, b) => b.popularity - a.popularity));
+  const popular = [];
+  for (let i = 0; popular.length < 6 && byCat.some((l) => l[i]); i++) byCat.forEach((l) => { if (l[i] && popular.length < 6) popular.push(l[i]); });
   const count = (id) => products.filter((p) => p.categoryId === id).length;
   const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))];
   const count2 = (br) => products.filter((p) => p.brand === br).length;
@@ -65,7 +68,7 @@ export function homeView(el, ctx) {
       </a>
     </section>
 
-    ${brands.length ? html`<section aria-labelledby="h-brands">
+    ${brands.length > 1 ? html`<section aria-labelledby="h-brands">
       <div class="sec-head"><h2 id="h-brands">Бренды</h2></div>
       <div class="rail">${brands.map((br) => html`
         <a class="brand-tile" href="#/catalog?brand=${encodeURIComponent(br)}">
@@ -77,7 +80,7 @@ export function homeView(el, ctx) {
     <section aria-labelledby="h-cats">
       <div class="sec-head"><h2 id="h-cats">Категории</h2><a href="#/catalog">Все</a></div>
       <div class="cat-pills">${categories.map((c) => {
-        const ph = products.find((p) => p.categoryId === c.id && p.images && p.images[0]);
+        const ph = products.find((p) => p.id === c.cover && p.images && p.images[0]) || products.find((p) => p.categoryId === c.id && p.images && p.images[0]);
         return html`<a class="cat-pill" href="#/catalog?cat=${c.id}">
           <span class="cat-thumb">${ph ? html`<img src="${ph.images[0]}" alt="" loading="lazy">` : raw(icon(c.icon))}</span>
           <span class="cat-name">${c.title}<small>${count(c.id)} ${plural(count(c.id), ['товар', 'товара', 'товаров'])}</small></span>
