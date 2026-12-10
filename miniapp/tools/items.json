@@ -154,7 +154,10 @@
         "Синее / жёлтое"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-perforated-1.jpg"
+    ]
   },
   {
     "id": "towel-pu-plain",
@@ -179,7 +182,10 @@
         "Синее"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-plain-1.jpg"
+    ]
   },
   {
     "id": "towel-korean-bw",
@@ -196,7 +202,10 @@
         "Белое / чёрное"
       ]
     ],
-    "brand": "Dry Monster"
+    "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-korean-bw-1.jpg"
+    ]
   },
   {
     "id": "glove-chenille",

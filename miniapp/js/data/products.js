@@ -186,6 +186,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-perforated-1.jpg"
+    ],
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -217,6 +220,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-pu-plain-1.jpg"
+    ],
     "price": 34000,
     "oldPrice": null,
     "badge": null,
@@ -240,6 +246,9 @@ export const PRODUCTS = [
       ]
     ],
     "brand": "Dry Monster",
+    "images": [
+      "img/products/towel-korean-bw-1.jpg"
+    ],
     "price": 22000,
     "oldPrice": null,
     "badge": null,
