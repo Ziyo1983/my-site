@@ -307,7 +307,10 @@
     ],
     "price": 120000,
     "stock": 20,
-    "priceFinal": true
+    "priceFinal": true,
+    "images": [
+      "img/products/keycase-dongfeng-1.jpg"
+    ]
   },
   {
     "id": "keycase-gac-aion-i60",

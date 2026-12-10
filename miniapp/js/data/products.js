@@ -372,6 +372,9 @@ export const PRODUCTS = [
       ]
     ],
     "priceFinal": true,
+    "images": [
+      "img/products/keycase-dongfeng-1.jpg"
+    ],
     "price": 120000,
     "oldPrice": null,
     "badge": null,
