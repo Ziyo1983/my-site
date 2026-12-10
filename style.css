@@ -243,7 +243,7 @@ footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; g
 }
 .review:hover { border-color: var(--accent); }
 .review::before { content: "\201C"; font-size: 56px; line-height: .6; color: var(--accent); font-weight: 800; }
-.review p { font-size: 16px; line-height: 1.6; }
+.review p { font-size: 16px; line-height: 1.6; flex: 1; } /* matn kvadrat belgisidan keyin boshlanadi, imzo doim pastda */
 .review footer { display: flex; flex-direction: column; padding: 0; border: 0; color: var(--text); font-size: 14px; }
 .review footer span { color: var(--muted); font-size: 13px; }
 
