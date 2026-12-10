@@ -4,7 +4,7 @@ export const PRODUCTS = [
   {
     "id": "towel-40-coating",
     "title": "Микрофибра 40×40 для керамики и салона",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "40 × 40 см, для керамики и салона",
@@ -34,7 +34,7 @@ export const PRODUCTS = [
   {
     "id": "towel-60x90-braid-double",
     "title": "Микрофибра 60×90 двусторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "60 × 90 см, двусторонняя",
@@ -68,7 +68,7 @@ export const PRODUCTS = [
   {
     "id": "towel-50x80-braid",
     "title": "Микрофибра 50×80 односторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "grey",
     "short": "50 × 80 см, односторонняя",
@@ -102,7 +102,7 @@ export const PRODUCTS = [
   {
     "id": "towel-40x60-braid",
     "title": "Микрофибра 40×60 односторонняя «косички»",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "40 × 60 см, односторонняя",
@@ -136,7 +136,7 @@ export const PRODUCTS = [
   {
     "id": "towel-glass-40",
     "title": "Микрофибра для стёкол 40×40",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "40 × 40 см, для стёкол",
@@ -166,7 +166,7 @@ export const PRODUCTS = [
   {
     "id": "towel-pu-perforated",
     "title": "PU-микрофибра «Корейская», перфорированная",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "grey",
     "short": "Перфорация, синее или жёлтое",
@@ -200,7 +200,7 @@ export const PRODUCTS = [
   {
     "id": "towel-pu-plain",
     "title": "PU-микрофибра «Корейская», без перфорации",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "sky",
     "short": "Без перфорации, синее",
@@ -234,7 +234,7 @@ export const PRODUCTS = [
   {
     "id": "towel-korean-bw",
     "title": "Микрофибра «Корейская», белая / чёрная",
-    "categoryId": "towels",
+    "categoryId": "care",
     "art": "cloth",
     "tint": "lime",
     "short": "Белая или чёрная",
@@ -260,7 +260,7 @@ export const PRODUCTS = [
   {
     "id": "glove-chenille",
     "title": "Перчатка-«макаронка» для мытья кузова",
-    "categoryId": "gloves",
+    "categoryId": "care",
     "art": "glove",
     "tint": "grey",
     "short": "Мягкая синель",
@@ -285,7 +285,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-deepal",
     "title": "Чехол для ключа Deepal",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "sky",
     "short": "Чехол для пульта",
@@ -321,7 +321,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-zeekr",
     "title": "Чехол для ключа ZEEKR",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "grey",
     "short": "Чехол для пульта",
@@ -355,7 +355,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-dongfeng",
     "title": "Чехол для ключа Dongfeng",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "lime",
     "short": "Чехол для пульта",
@@ -389,7 +389,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-gac-aion-i60",
     "title": "Чехол для ключа GAC Aion i 60",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "sky",
     "short": "Чехол для пульта",
@@ -423,7 +423,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-aito",
     "title": "Чехол для ключа Aito",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "grey",
     "short": "Чехол для пульта",
@@ -457,7 +457,7 @@ export const PRODUCTS = [
   {
     "id": "keycase-byd",
     "title": "Чехол для ключа BYD",
-    "categoryId": "keycases",
+    "categoryId": "keys",
     "art": "keycase",
     "tint": "lime",
     "short": "Чехол для пульта",
@@ -492,7 +492,7 @@ export const PRODUCTS = [
   {
     "id": "mask-carbon",
     "title": "Маска из карбона (carbon fiber)",
-    "categoryId": "masks",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Настоящий карбон, глянцевый чёрный",
@@ -534,7 +534,7 @@ export const PRODUCTS = [
   {
     "id": "model-bmw-m-competition",
     "title": "Модель BMW M Competition",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, синяя гоночная ливрея",
@@ -568,7 +568,7 @@ export const PRODUCTS = [
   {
     "id": "model-porsche-gt3rs",
     "title": "Модель Porsche 911 GT3 RS",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, серебристая",
@@ -602,7 +602,7 @@ export const PRODUCTS = [
   {
     "id": "model-mercedes-g",
     "title": "Модель Mercedes-Benz G-Class",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, матовый голубой",
@@ -636,7 +636,7 @@ export const PRODUCTS = [
   {
     "id": "model-bmw-classic",
     "title": "Модель BMW, классика",
-    "categoryId": "models",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Коллекционная модель, белая гоночная ливрея",
@@ -670,7 +670,7 @@ export const PRODUCTS = [
   {
     "id": "doorpads-byd",
     "title": "Дверные накладки BYD",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -704,7 +704,7 @@ export const PRODUCTS = [
   {
     "id": "doorpads-zeekr",
     "title": "Дверные накладки Zeekr",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -738,7 +738,7 @@ export const PRODUCTS = [
   {
     "id": "doorpads-aion",
     "title": "Дверные накладки AION",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -772,7 +772,7 @@ export const PRODUCTS = [
   {
     "id": "doorpads-deepal",
     "title": "Дверные накладки Deepal",
-    "categoryId": "doorpads",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "4 шт. в комплекте",
@@ -806,7 +806,7 @@ export const PRODUCTS = [
   {
     "id": "cap-mercedes",
     "title": "Кепка Mercedes-Benz",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -840,7 +840,7 @@ export const PRODUCTS = [
   {
     "id": "cap-bmw",
     "title": "Кепка BMW Motorsport",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -874,7 +874,7 @@ export const PRODUCTS = [
   {
     "id": "cap-ferrari",
     "title": "Кепка Ferrari",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, красная",
@@ -908,7 +908,7 @@ export const PRODUCTS = [
   {
     "id": "cap-byd",
     "title": "Кепка BYD",
-    "categoryId": "caps",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кепка, чёрная",
@@ -942,7 +942,7 @@ export const PRODUCTS = [
   {
     "id": "cube-logos",
     "title": "Кубик Рубика с логотипами авто",
-    "categoryId": "accessories",
+    "categoryId": "gifts",
     "art": "organizer",
     "tint": "grey",
     "short": "Кубик с эмблемами автомобильных марок",
@@ -972,7 +972,7 @@ export const PRODUCTS = [
   {
     "id": "parking-card-byd",
     "title": "Парковочная табличка BYD с номером телефона",
-    "categoryId": "accessories",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Светящаяся, с логотипом BYD",
@@ -1006,7 +1006,7 @@ export const PRODUCTS = [
   {
     "id": "belt-bmw",
     "title": "Лента ремня, цвета BMW M",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Чёрная с красной и синими полосами",
@@ -1036,7 +1036,7 @@ export const PRODUCTS = [
   {
     "id": "belt-yellow",
     "title": "Лента ремня, жёлтая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, жёлтая",
@@ -1066,7 +1066,7 @@ export const PRODUCTS = [
   {
     "id": "belt-burgundy",
     "title": "Лента ремня, бордовая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, бордовая",
@@ -1096,7 +1096,7 @@ export const PRODUCTS = [
   {
     "id": "belt-blue",
     "title": "Лента ремня, синяя",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, синяя",
@@ -1126,7 +1126,7 @@ export const PRODUCTS = [
   {
     "id": "belt-lightblue",
     "title": "Лента ремня, голубая",
-    "categoryId": "belts",
+    "categoryId": "interior",
     "art": "organizer",
     "tint": "grey",
     "short": "Лента для ремня, голубая",
@@ -1156,7 +1156,7 @@ export const PRODUCTS = [
   {
     "id": "holder-byd",
     "title": "Держатель для телефона BYD на монитор",
-    "categoryId": "holders",
+    "categoryId": "interior",
     "art": "holder",
     "tint": "grey",
     "short": "С логотипом BYD, крепление на монитор",
@@ -1194,7 +1194,7 @@ export const PRODUCTS = [
   {
     "id": "holder-zeekr",
     "title": "Держатель для телефона Zeekr на монитор",
-    "categoryId": "holders",
+    "categoryId": "interior",
     "art": "holder",
     "tint": "grey",
     "short": "С логотипом Zeekr, крепление на монитор",
@@ -1226,7 +1226,7 @@ export const PRODUCTS = [
   {
     "id": "emblem-byd-piano",
     "title": "Накладка-эмблема BYD, Black Piano",
-    "categoryId": "accessories",
+    "categoryId": "keys",
     "art": "organizer",
     "tint": "grey",
     "short": "Чёрный глянец (Black Piano)",
