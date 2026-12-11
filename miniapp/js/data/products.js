@@ -27,7 +27,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 90,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 50,
     "tags": []
   },
@@ -61,7 +61,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 30,
     "tags": []
   },
@@ -95,7 +95,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 30,
     "tags": []
   },
@@ -129,7 +129,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -159,7 +159,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -193,7 +193,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -227,7 +227,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 50,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -253,7 +253,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 60,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -278,7 +278,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 70,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 30,
     "tags": []
   },
@@ -314,7 +314,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -348,7 +348,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -382,7 +382,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -416,7 +416,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -450,7 +450,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -492,7 +492,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -527,7 +527,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 20,
     "tags": []
   },
@@ -569,7 +569,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 3,
     "tags": []
   },
@@ -603,7 +603,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 1,
     "tags": []
   },
@@ -637,7 +637,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 1,
     "tags": []
   },
@@ -671,7 +671,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 1,
     "tags": []
   },
@@ -705,7 +705,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 1,
     "tags": []
   },
@@ -739,7 +739,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -773,7 +773,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -807,7 +807,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -841,7 +841,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -875,7 +875,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -909,7 +909,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -943,7 +943,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -977,7 +977,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1007,7 +1007,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1041,7 +1041,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1071,7 +1071,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1101,7 +1101,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1131,7 +1131,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1161,7 +1161,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1191,7 +1191,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1229,7 +1229,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1263,8 +1263,42 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "organizer-byd",
+    "title": "Сумка-органайзер BYD",
+    "categoryId": "interior",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Складная сумка с логотипом BYD",
+    "description": "Сумка-органайзер с логотипом BYD: мягкая зелёная ткань, чёрный клапан и плотная окантовка. Для мелочей и вещей в автомобиле.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Тип",
+        "Сумка-органайзер"
+      ],
+      [
+        "Цвет",
+        "Зелёный, чёрный клапан"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/organizer-byd-1.jpg"
+    ],
+    "price": 399000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-11",
+    "stock": 1,
     "tags": []
   },
   {
@@ -1297,7 +1331,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1331,7 +1365,7 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
   },
@@ -1365,8 +1399,42 @@ export const PRODUCTS = [
     "oldPrice": null,
     "badge": null,
     "popularity": 40,
-    "createdAt": "2026-12-10",
+    "createdAt": "2026-12-11",
     "stock": 10,
+    "tags": []
+  },
+  {
+    "id": "backpack-sparco",
+    "title": "Рюкзак Sparco",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрный рюкзак с логотипом Sparco",
+    "description": "Чёрный рюкзак с логотипом Sparco. Ручка для переноски, регулируемые лямки, боковые карманы на молнии с красными подвесками.",
+    "specs": [
+      [
+        "Бренд",
+        "Sparco"
+      ],
+      [
+        "Тип",
+        "Рюкзак"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/backpack-sparco-1.jpg"
+    ],
+    "price": 799000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-11",
+    "stock": 1,
     "tags": []
   }
 ];

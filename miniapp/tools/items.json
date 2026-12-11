@@ -1073,6 +1073,35 @@
     ]
   },
   {
+    "id": "organizer-byd",
+    "title": "Сумка-органайзер BYD",
+    "categoryId": "interior",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Складная сумка с логотипом BYD",
+    "description": "Сумка-органайзер с логотипом BYD: мягкая зелёная ткань, чёрный клапан и плотная окантовка. Для мелочей и вещей в автомобиле.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Тип",
+        "Сумка-органайзер"
+      ],
+      [
+        "Цвет",
+        "Зелёный, чёрный клапан"
+      ]
+    ],
+    "price": 399000,
+    "stock": 1,
+    "priceFinal": true,
+    "images": [
+      "img/products/organizer-byd-1.jpg"
+    ]
+  },
+  {
     "id": "emblem-byd-piano",
     "title": "Накладка-эмблема BYD, Black Piano",
     "categoryId": "keys",
@@ -1157,6 +1186,35 @@
     "priceFinal": true,
     "images": [
       "img/products/figure-joker-1.jpg"
+    ]
+  },
+  {
+    "id": "backpack-sparco",
+    "title": "Рюкзак Sparco",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрный рюкзак с логотипом Sparco",
+    "description": "Чёрный рюкзак с логотипом Sparco. Ручка для переноски, регулируемые лямки, боковые карманы на молнии с красными подвесками.",
+    "specs": [
+      [
+        "Бренд",
+        "Sparco"
+      ],
+      [
+        "Тип",
+        "Рюкзак"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ]
+    ],
+    "price": 799000,
+    "stock": 1,
+    "priceFinal": true,
+    "images": [
+      "img/products/backpack-sparco-1.jpg"
     ]
   }
 ]
