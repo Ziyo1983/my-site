@@ -1402,5 +1402,39 @@ export const PRODUCTS = [
     "createdAt": "2026-12-11",
     "stock": 10,
     "tags": []
+  },
+  {
+    "id": "backpack-sparco",
+    "title": "Рюкзак Sparco",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрный рюкзак с логотипом Sparco",
+    "description": "Чёрный рюкзак с логотипом Sparco. Ручка для переноски, регулируемые лямки, боковые карманы на молнии с красными подвесками.",
+    "specs": [
+      [
+        "Бренд",
+        "Sparco"
+      ],
+      [
+        "Тип",
+        "Рюкзак"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ]
+    ],
+    "priceFinal": true,
+    "images": [
+      "img/products/backpack-sparco-1.jpg"
+    ],
+    "price": 799000,
+    "oldPrice": null,
+    "badge": null,
+    "popularity": 40,
+    "createdAt": "2026-12-11",
+    "stock": 10,
+    "tags": []
   }
 ];

@@ -1187,5 +1187,34 @@
     "images": [
       "img/products/figure-joker-1.jpg"
     ]
+  },
+  {
+    "id": "backpack-sparco",
+    "title": "Рюкзак Sparco",
+    "categoryId": "gifts",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Чёрный рюкзак с логотипом Sparco",
+    "description": "Чёрный рюкзак с логотипом Sparco. Ручка для переноски, регулируемые лямки, боковые карманы на молнии с красными подвесками.",
+    "specs": [
+      [
+        "Бренд",
+        "Sparco"
+      ],
+      [
+        "Тип",
+        "Рюкзак"
+      ],
+      [
+        "Цвет",
+        "Чёрный"
+      ]
+    ],
+    "price": 799000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/backpack-sparco-1.jpg"
+    ]
   }
 ]
