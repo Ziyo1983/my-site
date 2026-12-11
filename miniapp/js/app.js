@@ -127,7 +127,7 @@ document.addEventListener('click', (e) => {
     case 'inc': addOne(id, true); break;
     case 'dec': { const p = ctx.byId[id]; store.setQty(id, store.qty(id) - 1, p ? p.stock : undefined); tg.haptic('light'); break; }
     case 'remove': store.setQty(id, 0); toast('Товар удалён из корзины'); break;
-    case 'fav': { const on = store.toggleFav(id); tg.haptic('select'); toast(on ? 'Добавлено в избранное' : 'Убрано из избранного'); break; }
+    case 'fav': { const on = store.toggleFav(id); if (on && ctx.byId[id]) track('link_click', { pid: id, title: '♥ В избранное: ' + ctx.byId[id].title }); /* тип «Нажал ссылку» — чтобы не менять скрипт таблицы */ tg.haptic('select'); toast(on ? 'Добавлено в избранное' : 'Убрано из избранного'); break; }
     case 'buy-now': if (store.qty(id) === 0 && addOne(id, true) === false) break; go('#/checkout'); break;
     case 'back': back(); break;
     case 'go': go(t.dataset.href); break;
