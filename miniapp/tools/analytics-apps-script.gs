@@ -1,5 +1,6 @@
 // AUTOBOX — статистика магазина в Google Таблице.
-// Вставьте этот код в Apps Script таблицы (Расширения → Apps Script), см. ANALYTICS.md.
+// Вставьте этот код в новый проект на script.google.com (или в Apps Script готовой таблицы), см. ANALYTICS.md.
+// Скрипт сам создаёт таблицу «AUTOBOX статистика» при первом запуске setup.
 
 const TZ = 'Asia/Tashkent';
 const IGNORE_IDS = []; // сюда можно вписать свои Telegram ID в кавычках, чтобы ваши заходы не считались: ['123456789']
@@ -14,7 +15,7 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     if (!d || !d.e || !EVENTS[d.e]) return out_('skip');
     if (IGNORE_IDS.indexOf(String(d.uid)) !== -1) return out_('ignored');
-    const sh = SpreadsheetApp.getActive().getSheetByName('События') || setup();
+    const sh = ss_().getSheetByName('События') || setup();
     const clean = (v, n) => String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").slice(0, n || 200); // защита от формул
     sh.appendRow([
       new Date(), EVENTS[d.e], clean(d.uid, 40), clean(d.name, 100), d.user ? '@' + clean(d.user, 60) : '',
@@ -34,9 +35,21 @@ function doGet() { return out_('AUTOBOX stats ok'); }
 
 function out_(t) { return ContentService.createTextOutput(t); }
 
+// Таблица статистики: своя (если скрипт внутри таблицы) или созданная скриптом и запомненная по ID
+function ss_() {
+  const a = SpreadsheetApp.getActive();
+  if (a) return a;
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty('SHEET_ID');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (err) { /* таблицу удалили — создадим новую */ } }
+  const created = SpreadsheetApp.create('AUTOBOX статистика');
+  props.setProperty('SHEET_ID', created.getId());
+  return created;
+}
+
 // Запустите один раз вручную: создаёт листы «События», «Сводка», «Товары», «Люди»
 function setup() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   ss.setSpreadsheetTimeZone(TZ);
   let ev = ss.getSheetByName('События');
   if (!ev) {
@@ -78,6 +91,7 @@ function setup() {
   p.getRange('F2').setFormula(`=IFERROR(MAP(A2:A, LAMBDA(x, IF(x="","",COUNTIFS(${E}C2:C,x,${E}B2:B,"Открыл товар")))),"")`);
   p.getRange('E:E').setNumberFormat('dd.MM.yyyy HH:mm'); p.setFrozenRows(1);
 
-  ss.setActiveSheet(s);
+  Logger.log('Таблица статистики: ' + ss.getUrl());
+  try { ss.setActiveSheet(s); } catch (err) { /* вне таблицы не нужно */ }
   return ev;
 }
