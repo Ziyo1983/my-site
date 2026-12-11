@@ -29,6 +29,7 @@ export function track(event, data = {}) {
   const endpoint = url();
   if (!endpoint) return;
   if (!tg.inTelegram && !STORE.analytics.web) return; // с обычных сайтов статистику не пишем
+  if ((STORE.analytics.ignoreIds || []).includes(visitorId())) return; // свои заходы не считаем
   if (event === 'product_view') {
     const prev = lastSent.get(data.pid);
     if (prev && Date.now() - prev < 60000) return;
