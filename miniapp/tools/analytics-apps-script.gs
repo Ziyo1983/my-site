@@ -51,6 +51,7 @@ function ss_() {
 function setup() {
   const ss = ss_();
   ss.setSpreadsheetTimeZone(TZ);
+  ss.setSpreadsheetLocale('en_US'); // формулы ниже записаны в английском виде (запятые между аргументами)
   let ev = ss.getSheetByName('События');
   if (!ev) {
     ev = ss.getSheets()[0].getName() === 'Лист1' || ss.getSheets().length === 1 ? ss.getSheets()[0].setName('События') : ss.insertSheet('События');
@@ -72,8 +73,8 @@ function setup() {
     ['Заказов', `=COUNTIF(${E}B2:B,"Заказ")`],
     ['Сумма заказов, сум', `=SUMIF(${E}B2:B,"Заказ",${E}I2:I)`],
   ];
-  s.getRange(1, 1, rows.length, 2).setFormulas(rows).setFontSize(12);
-  s.getRange(1, 1, rows.length, 1).setFontWeight('bold');
+  s.getRange(1, 1, rows.length, 1).setValues(rows.map((r) => [r[0]])).setFontWeight('bold').setFontSize(12);
+  s.getRange(1, 2, rows.length, 1).setFormulas(rows.map((r) => [r[1]])).setFontSize(12);
   s.getRange(1, 2, rows.length, 1).setNumberFormat('#,##0');
   s.setColumnWidth(1, 240); s.setColumnWidth(2, 140);
 
