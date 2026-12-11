@@ -3,6 +3,7 @@ import { html, raw, setHTML, money, formatDate } from '../utils.js';
 import { icon } from '../ui/icons.js';
 import { store } from '../store.js';
 import { tg } from '../telegram.js';
+import { analyticsOn } from '../analytics.js';
 import { telegramOrderUrl } from '../order-text.js';
 
 export function profileView(el, ctx) {
@@ -59,6 +60,7 @@ export function profileView(el, ctx) {
   <section class="reset">
     <button class="btn btn-soft btn-block" id="reset-demo">Очистить данные</button>
     <p class="muted center">Очистит корзину, избранное и историю заказов на этом устройстве.</p>
+    ${analyticsOn() ? html`<p class="muted center">Магазин ведёт статистику посещений, чтобы улучшать ассортимент.</p>` : ''}
   </section>`);
 
   if (open === 'faq' || open === 'orders' || /^faq-\d+$/.test(open || '')) {

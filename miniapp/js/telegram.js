@@ -18,7 +18,7 @@ export const tg = {
     const u = WA && WA.initDataUnsafe && WA.initDataUnsafe.user;
     if (!u) return null;
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ');
-    return { name, firstName: u.first_name || '', username: u.username || '', photo: u.photo_url || '', lang: u.language_code || '' };
+    return { id: u.id || 0, name, firstName: u.first_name || '', username: u.username || '', photo: u.photo_url || '', lang: u.language_code || '' };
   },
   colorScheme: () => (WA && WA.colorScheme) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   onThemeChange(fn) {
