@@ -4,7 +4,7 @@ import { icon } from '../ui/icons.js';
 import { emptyState } from '../ui/states.js';
 import { store } from '../store.js';
 import { tg } from '../telegram.js';
-import { track } from '../analytics.js';
+import { track, logOrder } from '../analytics.js';
 import { submitOrder } from '../api.js';
 import { go } from '../router.js';
 import { cartItems, totals } from '../cart-math.js';
@@ -130,6 +130,7 @@ export function checkoutView(el, ctx) {
       const res = await submitOrder(order);
       order.demo = res.demo !== false;
       store.addOrder(order);
+      logOrder(order);
       track('order', { pid: order.items.map((i) => i.id).join(','), title: order.items.map((i) => `${i.title} ×${i.qty}`).join('; '), qty: order.items.reduce((s, i) => s + i.qty, 0), sum: t.total });
       store.clearCart();
       store.saveDraft({ comment: '' });
