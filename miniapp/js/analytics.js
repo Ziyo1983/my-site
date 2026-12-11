@@ -17,6 +17,12 @@ function visitorId() {
   } catch { return 'web-anon'; }
 }
 
+// Заход в магазин: один раз за открытие. Из адреса берём только маршрут (#/…), без служебных данных Telegram.
+export function trackOpen() {
+  try { if (sessionStorage.getItem('autobox:opened')) return; sessionStorage.setItem('autobox:opened', '1'); } catch { /* без sessionStorage считаем как есть */ }
+  track('app_open', { title: /^#\//.test(location.hash) ? location.hash : '#/' });
+}
+
 const lastSent = new Map(); // защита от дублей: тот же товар не чаще раза в минуту
 
 export function track(event, data = {}) {

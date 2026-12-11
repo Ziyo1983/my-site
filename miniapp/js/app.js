@@ -7,7 +7,7 @@ import { skeleton, errorState } from './ui/states.js';
 import { getCatalog, peekCatalog } from './api.js';
 import { store } from './store.js';
 import { tg } from './telegram.js';
-import { track } from './analytics.js';
+import { track, trackOpen } from './analytics.js';
 import { startRouter, back, canGoBack, go } from './router.js';
 import { homeView } from './views/home.js';
 import { catalogView } from './views/catalog.js';
@@ -180,7 +180,7 @@ function closeSheetSafe() { document.getElementById('sheet-root').replaceChildre
 
 // ---------- запуск ----------
 tg.init();
-track('app_open', { title: location.hash || '#/' });
+trackOpen();
 applyTheme();
 tg.onThemeChange(applyTheme);
 root.classList.toggle('in-telegram', tg.inTelegram);
