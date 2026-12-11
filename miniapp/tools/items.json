@@ -1073,6 +1073,35 @@
     ]
   },
   {
+    "id": "organizer-byd",
+    "title": "Сумка-органайзер BYD",
+    "categoryId": "interior",
+    "art": "organizer",
+    "tint": "grey",
+    "short": "Складная сумка с логотипом BYD",
+    "description": "Сумка-органайзер с логотипом BYD: мягкая зелёная ткань, чёрный клапан и плотная окантовка. Для мелочей и вещей в автомобиле.",
+    "specs": [
+      [
+        "Для авто",
+        "BYD"
+      ],
+      [
+        "Тип",
+        "Сумка-органайзер"
+      ],
+      [
+        "Цвет",
+        "Зелёный, чёрный клапан"
+      ]
+    ],
+    "price": 399000,
+    "stock": 10,
+    "priceFinal": true,
+    "images": [
+      "img/products/organizer-byd-1.jpg"
+    ]
+  },
+  {
     "id": "emblem-byd-piano",
     "title": "Накладка-эмблема BYD, Black Piano",
     "categoryId": "keys",
