@@ -44,10 +44,15 @@ export const STORE = {
   // Ожидаемые эндпоинты: GET {baseUrl}/catalog → { products, categories }, POST {baseUrl}/orders
   api: { baseUrl: null, latencyMs: 350 },
 
+  // Админ-панель в Google Таблице (см. tools/ADMIN.md): товары, цены, остатки, контакты правятся в таблице, заказы падают в лист «Заказы».
+  // url — ссылка веб-приложения Apps Script (оканчивается на /exec). Пусто — магазин работает на встроенном каталоге (js/data/).
+  // Если таблица недоступна, магазин показывает последний сохранённый на устройстве каталог или встроенный.
+  admin: { url: 'https://script.google.com/macros/s/AKfycbzdKI0wtUjE299cPbub_Wt44w-84lf33aOmbqtImpbVHHObtl-D4KMw9_La_GBEk5dn/exec', timeoutMs: 4500, refreshMs: 2500 },
+
   // true — цены в каталоге временные (наценка не утверждена): на сайте показывается пометка.
   // Когда зададите окончательную наценку (private/pricing.json) и пересоберёте каталог — поставьте false.
   // Статистика посещений в Google Таблицу. Вставьте сюда ссылку веб-приложения Apps Script (см. tools/ANALYTICS.md).
-  analytics: { url: 'https://script.google.com/macros/s/AKfycbxgOugzhTG92Ic3YMNwmSwKeb3YAwlyn80-e_v1A9Y0fJ_G-4_kRv0Fd8I68DbVjs4f/exec', web: false,
+  analytics: { url: '', web: false, // пусто — статистика идёт в ту же таблицу, что и админка (admin.url)
     // Telegram ID, чьи заходы не пишем в статистику (свои и сотрудников). ID виден в таблице, колонка «ID».
     ignoreIds: ['299865609'] },
   pricesTemporary: false,
