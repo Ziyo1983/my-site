@@ -46,6 +46,8 @@ export const STORE = {
 
   // true — цены в каталоге временные (наценка не утверждена): на сайте показывается пометка.
   // Когда зададите окончательную наценку (private/pricing.json) и пересоберёте каталог — поставьте false.
+  // Статистика посещений в Google Таблицу. Вставьте сюда ссылку веб-приложения Apps Script (см. tools/ANALYTICS.md).
+  analytics: { url: 'https://script.google.com/macros/s/AKfycbxgOugzhTG92Ic3YMNwmSwKeb3YAwlyn80-e_v1A9Y0fJ_G-4_kRv0Fd8I68DbVjs4f/exec', web: false },
   pricesTemporary: false,
 
   // Подписи для фильтра по тегам (tag в products.js)

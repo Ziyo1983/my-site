@@ -1,3 +1,4 @@
+import { track } from '../analytics.js';
 import { STORE } from '../config.js';
 import { html, raw, setHTML, money } from '../utils.js';
 import { icon } from '../ui/icons.js';
@@ -17,6 +18,7 @@ export function productView(el, ctx, id) {
     setHTML(el, emptyState({ icon: 'box', title: 'Товар не найден', text: 'Возможно, он больше не продаётся.', action: { act: 'go', href: '#/catalog', label: 'В каталог' } }));
     return;
   }
+  track('product_view', { pid: p.id, title: p.title, sum: p.price });
   const cat = ctx.categories.find((c) => c.id === p.categoryId);
   const slides = p.images && p.images.length ? p.images.map((_, i) => i) : [0, 1, 2];
   const st = stockInfo(p);

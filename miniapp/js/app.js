@@ -7,6 +7,7 @@ import { skeleton, errorState } from './ui/states.js';
 import { getCatalog, peekCatalog } from './api.js';
 import { store } from './store.js';
 import { tg } from './telegram.js';
+import { track } from './analytics.js';
 import { startRouter, back, canGoBack, go } from './router.js';
 import { homeView } from './views/home.js';
 import { catalogView } from './views/catalog.js';
@@ -106,6 +107,7 @@ function addOne(id, silent) {
   const max = Math.min(p.stock, STORE.maxQty), cur = store.qty(id);
   if (cur >= max) { toast(`В наличии только ${max} шт.`); tg.haptic('warning'); return false; }
   store.setQty(id, cur + 1, max);
+  track('cart_add', { pid: p.id, title: p.title, qty: cur + 1, sum: p.price });
   tg.haptic('light');
   if (!silent && cur === 0) toast('Добавлено в корзину');
   return true;
@@ -114,6 +116,8 @@ document.addEventListener('click', (e) => {
   const extLink = e.target.closest('a[data-ext]');
   if (extLink && tg.openLink(extLink.href)) { e.preventDefault(); return; }
   const tgLink = e.target.closest('a[data-tg]');
+  if (tgLink) track('link_click', { title: 'telegram' });
+  if (extLink) track('link_click', { title: 'instagram' });
   if (tgLink && tg.openTelegramLink(tgLink.href)) { e.preventDefault(); return; }
   const t = e.target.closest('[data-act]');
   if (!t) return;
@@ -176,6 +180,7 @@ function closeSheetSafe() { document.getElementById('sheet-root').replaceChildre
 
 // ---------- запуск ----------
 tg.init();
+track('app_open', { title: location.hash || '#/' });
 applyTheme();
 tg.onThemeChange(applyTheme);
 root.classList.toggle('in-telegram', tg.inTelegram);
