@@ -318,6 +318,20 @@ CREATE TABLE job_photos (
 CREATE UNIQUE INDEX job_photos_job ON job_photos(job_id) WHERE job_id IS NOT NULL;
 CREATE INDEX job_photos_user ON job_photos(user_id);`;
 
+// v14: mijozlar (telefon bo'yicha), ishlar va yozuvlarga telefon. Mijoz jadvali o'zgartiriladi, jobs'ga faqat client_id ustuni qo'shiladi.
+const SCHEMA_V14 = `
+CREATE TABLE clients (
+  id          INTEGER PRIMARY KEY,
+  phone       TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL DEFAULT '',
+  note        TEXT NOT NULL DEFAULT '',
+  reminded_at TEXT,
+  created_at  TEXT NOT NULL
+);
+ALTER TABLE jobs ADD COLUMN client_id INTEGER REFERENCES clients(id);
+CREATE INDEX jobs_client ON jobs(client_id);
+ALTER TABLE appointments ADD COLUMN phone TEXT NOT NULL DEFAULT '';`;
+
 function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
@@ -339,7 +353,11 @@ function migrate(db, maxVersion = 99) {
   if (v < 12 && maxVersion >= 12) { migrateV12(db); v = 12; }
   if (v < 13 && maxVersion >= 13) {
     db.exec('BEGIN');
-    try { db.exec(SCHEMA_V13); db.exec('PRAGMA user_version = 13'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    try { db.exec(SCHEMA_V13); db.exec('PRAGMA user_version = 13'); db.exec('COMMIT'); v = 13; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  if (v < 14 && maxVersion >= 14) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V14); db.exec('PRAGMA user_version = 14'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
 }
 

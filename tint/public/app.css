@@ -272,3 +272,13 @@ details.more[open] > .group, details.more[open] > .card { margin-top: 8px; }
 .pcard { display: flex; flex-direction: column; text-align: left; background: var(--card); border-radius: var(--r); overflow: hidden; padding: 0; }
 .pcard img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--accent-soft); }
 .pcard span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; } .pcard small { color: var(--muted); }
+
+/* Mijozlar */
+.cl-tabs { margin-bottom: 10px; }
+.cl-row { flex-wrap: wrap; padding: 0; }
+.cl-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 12px 16px; text-align: left; }
+.cl-main .row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cl-btns { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; padding: 0 16px 12px; }
+.thumb.ph { display: grid; place-items: center; color: var(--accent); }
+.thumb.ph .ic { width: 22px; height: 22px; }
+.cl-main .row-sub { white-space: normal; }

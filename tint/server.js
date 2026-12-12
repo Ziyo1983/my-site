@@ -28,6 +28,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
   const gzCache = new Map();
   // Telegram navbat ishchisi (faqat haqiqiy serverda; testlarda o'chiq)
   const tg = worker ? TG.startWorker(db, { buildReport: buildOwnerReport }) : null;
+  if (worker) require('./lib/reminders').start(db); // mijozlarga eslatish: kuniga bir marta egasiga xabar
 
   const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((p) => p.trim().split(/=(.*)/s).slice(0, 2)).filter((x) => x[0]));
   const clientIp = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';

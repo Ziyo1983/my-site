@@ -86,7 +86,7 @@
     const open = a.status === 'new';
     T.sheet(`${sheetHead(a.car, 'close')}<div class="group kvs">
       ${C.kv(t('f.starts_at'), esc(`${dayLabel(a.starts_at.slice(0, 10))}, ${a.starts_at.slice(11)}`))}
-      ${C.kv(t('f.service'), esc(a.service))}${a.plate ? C.kv(t('f.plate'), esc(a.plate)) : ''}
+      ${C.kv(t('f.service'), esc(a.service))}${a.plate ? C.kv(t('f.plate'), esc(a.plate)) : ''}${a.phone ? C.kv(t('f.client_phone'), `<a href="tel:${esc(a.phone)}">${esc(a.phone)}</a>`) : ''}
       ${priceText(a) ? C.kv(t('ap.price'), esc(priceText(a))) : ''}${isStaff() ? C.kv(t('f.master_id'), esc(a.master_name || t('ap.all'))) : ''}
       ${a.note ? C.kv(t('ap.note'), esc(a.note)) : ''}</div>
       ${open && a.shared && !isStaff() ? `<p class="hint">${esc(t('ap.shared_hint'))}</p>` : ''}
@@ -109,6 +109,7 @@
       <div class="group">${frow(t('f.car'), `<input name="car" list="cars" required maxlength="80" value="${esc(a ? a.car : '')}" placeholder="Toyota Camry">`)}
       <datalist id="cars">${m.cars.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       ${frow(t('f.plate'), `<input name="plate" maxlength="20" autocapitalize="characters" value="${esc(a ? a.plate : '')}" placeholder="01 A 123 AA">`)}
+      ${frow(t('f.client_phone'), `<input name="phone" type="tel" inputmode="tel" maxlength="20" value="${esc(a ? a.phone : '')}" placeholder="+998 90 123 45 67">`)}
       ${frow(t('f.service'), `<input name="service" required maxlength="120" value="${esc(a ? a.service : '')}" placeholder="${esc(t('ap.service_ph'))}">`)}</div>
       <div class="group">${frow(t('ap.price'), T.curField('price', a ? { som: a.price_usd === null ? a.price || '' : '', usd: a.price_usd, startUsd: a.price_usd !== null } : {}))}
       <label class="frow area"><span>${esc(t('ap.note'))}</span><textarea name="note" rows="2" maxlength="500">${esc(a ? a.note : '')}</textarea></label></div>
@@ -119,7 +120,7 @@
   forms.ap = (f) => busy($('button[type=submit]', f), async () => {
     const d = C.fd(f); const p = T.readMoney(d, 'price');
     if (!d.day || !d.time) return T.toast(t('err.invalid_field', { field: t('f.starts_at') }), 'err');
-    const body = { master_id: d.master_id === 'all' ? null : Number(d.master_id), starts_at: `${d.day}T${d.time}`, car: d.car.trim(), plate: d.plate.trim(), service: d.service.trim(), note: d.note.trim() };
+    const body = { master_id: d.master_id === 'all' ? null : Number(d.master_id), starts_at: `${d.day}T${d.time}`, car: d.car.trim(), plate: d.plate.trim(), phone: d.phone.trim(), service: d.service.trim(), note: d.note.trim() };
     if (p.usd !== null) body.price_usd = p.usd; else body.price = Number.isNaN(p.som) ? 0 : p.som;
     try {
       await api(d.id ? 'PATCH' : 'POST', d.id ? `/appointments/${d.id}` : '/appointments', body);
