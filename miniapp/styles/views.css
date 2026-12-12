@@ -66,7 +66,6 @@
 .slide { flex: none; width: 100%; aspect-ratio: 1; scroll-snap-align: center; display: grid; place-items: center; overflow: hidden; }
 .slide svg { width: 78%; height: 78%; }
 .slide img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
-.gallery-wrap .views-pill { left: calc(var(--gap) + 2px); bottom: 14px; }
 .gallery-wrap .badge { top: 16px; left: calc(var(--gap) + 2px); }
 .dots { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 6px; }
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--text); opacity: .2; transition: all .2s; }
@@ -274,3 +273,6 @@
 .home-foot-links .chip svg { width: 16px; height: 16px; }
 .home-foot-addr { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--muted); }
 .home-foot-addr svg { width: 16px; height: 16px; flex: none; }
+
+/* Счётчик просмотров внизу страницы товара */
+.views-line { margin: 22px 0 0; padding: 18px 0 6px; border-top: 1px solid var(--line); text-align: center; font-size: 15px; color: var(--muted); }
