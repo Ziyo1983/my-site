@@ -50,6 +50,7 @@ export function productView(el, ctx, id) {
       <ul class="perks">
         <li>${raw(icon('truck'))}<div><b>Доставка</b><span>${STORE.delivery.note}</span></div></li>
       </ul>
+      ${p.views > 0 ? html`<p class="views-line">Просмотров: ${p.views.toLocaleString('ru-RU')}</p>` : ''}
     </div>
 
     ${similar.length ? html`<section class="similar"><div class="sec-head"><h2>Похожие товары</h2></div>${productGrid(similar)}</section>` : ''}

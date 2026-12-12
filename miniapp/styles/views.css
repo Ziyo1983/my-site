@@ -273,3 +273,6 @@
 .home-foot-links .chip svg { width: 16px; height: 16px; }
 .home-foot-addr { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--muted); }
 .home-foot-addr svg { width: 16px; height: 16px; flex: none; }
+
+/* Счётчик просмотров внизу страницы товара */
+.views-line { margin: 22px 0 0; padding: 18px 0 6px; border-top: 1px solid var(--line); text-align: center; font-size: 15px; color: var(--muted); }

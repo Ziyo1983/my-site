@@ -64,6 +64,8 @@
 
 /* ---------- карточка товара ---------- */
 .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.views-pill { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; font-size: 11.5px; font-weight: 700; line-height: 1.2; color: var(--text); background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 999px; box-shadow: 0 0 0 1px var(--line); pointer-events: none; }
+.views-pill svg, .pcard-media .views-pill svg { width: 14px; height: 14px; padding: 0; flex: none; }
 .pcard { position: relative; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-1); overflow: hidden; }
 .pcard-media { position: relative; display: block; aspect-ratio: 1; margin: 8px 8px 0; border-radius: calc(var(--r-lg) - 8px); overflow: hidden; }
 .pcard-media svg, .pcard-media img { width: 100%; height: 100%; object-fit: cover; padding: 0; }
