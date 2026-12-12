@@ -422,7 +422,7 @@
     lang: (el) => { S.langTouched = true; C.setLang(el.dataset.v); if (S.user) { C.renderShell(); C.route(); } else if (S.joinRender) S.joinRender(); else if (!$('[data-form=setup]')) C.showLogin(); else C.showSetup(); },
     theme: (el) => { S.theme = el.dataset.v; C.store.set('theme', S.theme); C.applyTheme(); C.route(); },
     install: async () => { const e = S.installEvt; if (!e) return; e.prompt(); await e.userChoice; S.installEvt = null; C.route(); },
-    logout: async () => { try { await api('POST', '/logout'); } catch { /* chiqish baribir */ } S.user = null; S.meta = null; location.hash = ''; C.showLogin(); },
+    logout: async () => { try { await api('POST', '/logout'); } catch { /* chiqish baribir */ } T.draft?.clearAll(); S.user = null; S.meta = null; location.hash = ''; C.showLogin(); },
   });
 
   forms.login = (f) => busy($('button[type=submit]', f), async () => {

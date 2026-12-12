@@ -12,42 +12,93 @@
     return isStaff() ? homeOwner(seq) : homeMaster(seq);
   }
 
+  let HOME = null; // oxirgi yuklangan hisobot (tafsilot oynasi uchun)
   async function homeOwner(seq) {
     const g = autoGroup();
     const [sum, ser] = await Promise.all([api('GET', `/summary?${qs()}`), api('GET', `/series?${qs()}&group=${g}`)]);
-    const tt = sum.totals;
+    const tt = sum.totals; HOME = sum;
     const rows = ser.series.map((r) => chartRow(r, g));
     const lowN = sum.stock.low.length;
     const cards = [
-      stat({ icon: 'coins', label: t('s.revenue'), value: T.money(tt.revenue), sub: esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) })), tone: 'blue' }),
-      stat({ icon: 'minus', label: t('s.expenses'), value: T.money(tt.expenses), sub: esc(t('s.exp_split', { f: T.money(tt.film_cost), o: T.money(tt.other_expenses) })), tone: 'orange' }),
-      stat({ icon: 'trend', label: t('s.net'), value: T.money(tt.net_profit), cls: T.cls(tt.net_profit), sub: esc(t('s.net_sub')), tone: 'green hero' }),
-      stat({ icon: 'shield', label: mineL('s.owner'), value: T.money(tt.owner_share), cls: T.cls(tt.owner_share), sub: esc(t('s.of_net', { p: share(tt.owner_share, tt.net_profit) })), tone: 'indigo' }),
-      ...(hasPartner() ? [stat({ icon: 'user', label: otherL(), value: T.money(tt.other_share), cls: T.cls(tt.other_share), sub: esc(t('s.of_net', { p: share(tt.other_share, tt.net_profit) })), tone: 'orange' })] : []),
-      stat({ icon: 'user', label: t('s.master'), value: T.money(tt.master_share), sub: esc(t('s.of_net', { p: share(tt.master_share, tt.net_profit) })), tone: 'purple' }),
-      stat({ icon: 'stock', label: t('s.stock'), value: T.meters(sum.stock.total_m), sub: esc(t('s.stock_sub', { r: T.num(sum.stock.rolls, 1), v: T.money(sum.stock.value) })) + (lowN ? ` · <span class="neg">${esc(t('s.low_n', { n: lowN }))}</span>` : ''), tone: lowN ? 'red' : 'teal' }),
-      stat({ icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
+      stat({ act: 'revenue', icon: 'coins', label: t('s.revenue'), value: T.money(tt.revenue), sub: esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) })), tone: 'blue' }),
+      stat({ act: 'expenses', icon: 'minus', label: t('s.expenses'), value: T.money(tt.expenses), sub: esc(t('s.exp_split', { f: T.money(tt.film_cost), o: T.money(tt.other_expenses) })), tone: 'orange' }),
+      stat({ act: 'net', icon: 'trend', label: t('s.net'), value: T.money(tt.net_profit), cls: T.cls(tt.net_profit), sub: esc(t('s.net_sub')), tone: 'green hero' }),
+      stat({ act: 'owner', icon: 'shield', label: mineL('s.owner'), value: T.money(tt.owner_share), cls: T.cls(tt.owner_share), sub: esc(t('s.of_net', { p: share(tt.owner_share, tt.net_profit) })), tone: 'indigo' }),
+      ...(hasPartner() ? [stat({ act: 'other', icon: 'user', label: otherL(), value: T.money(tt.other_share), cls: T.cls(tt.other_share), sub: esc(t('s.of_net', { p: share(tt.other_share, tt.net_profit) })), tone: 'orange' })] : []),
+      stat({ act: 'master', icon: 'user', label: t('s.master'), value: T.money(tt.master_share), sub: esc(t('s.of_net', { p: share(tt.master_share, tt.net_profit) })), tone: 'purple' }),
+      stat({ act: 'stock', icon: 'stock', label: t('s.stock'), value: T.meters(sum.stock.total_m), sub: esc(t('s.stock_sub', { r: T.num(sum.stock.rolls, 1), v: T.money(sum.stock.value) })) + (lowN ? ` · <span class="neg">${esc(t('s.low_n', { n: lowN }))}</span>` : ''), tone: lowN ? 'red' : 'teal' }),
+      stat({ act: 'cars', icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
     ].join('');
-    const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
+    const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow tap" role="button" tabindex="0" data-act="home-master" data-id="${m.id}"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
     setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
       <section class="stats">${cards}</section>
       <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
-      <div class="grid2"><section class="card"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: mineL('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, ...(hasPartner() ? [{ label: otherL(), value: tt.other_share, color: 'var(--c-partner)' }] : []), { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
-      <section class="card"><h2>${esc(t('h.film_use'))}</h2>${T.hbars(sum.by_film.map((f) => ({ label: f.name, value: f.film_m, text: `${T.meters(f.film_m)} · ${T.money(f.film_cost)}` })))}</section></div>${byMaster}`);
+      <div class="grid2"><section class="card tap" role="button" tabindex="0" data-act="home-detail" data-k="split"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: mineL('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, ...(hasPartner() ? [{ label: otherL(), value: tt.other_share, color: 'var(--c-partner)' }] : []), { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
+      <section class="card tap" role="button" tabindex="0" data-act="home-detail" data-k="film"><h2>${esc(t('h.film_use'))}</h2>${T.hbars(sum.by_film.map((f) => ({ label: f.name, value: f.film_m, text: `${T.meters(f.film_m)} · ${T.money(f.film_cost)}` })))}</section></div>${byMaster}`);
   }
 
   async function homeMaster(seq) {
     const td = S.meta.today; const ms = td.slice(0, 8) + '01';
     const [sum, jobs, ser] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`)]);
-    const card = (title, x, hero) => `<article class="stat big ${hero ? 'hero green' : 'blue'}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></article>`;
+    const card = (title, x, hero, k) => `<button type="button" class="stat tap big ${hero ? 'hero green' : 'blue'}" data-act="home-detail" data-k="${k}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></button>`;
     const rows = ser.series.map((r) => chartRow(r, 'day'));
     setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
-      <section class="stats two">${card(t('m.today'), sum.today, true)}${card(t('m.month'), sum.month, false)}</section>
+      <section class="stats two">${card(t('m.today'), sum.today, true, 'm_today')}${card(t('m.month'), sum.month, false, 'm_month')}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
       <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
       <section class="card"><div class="card-head"><h2>${esc(t('m.recent'))}</h2><a href="#/jobs" class="link">${esc(t('all'))}</a></div>${jobs.jobs.length ? `<div class="list">${jobs.jobs.map(jobRow).join('')}</div>` : `<div class="empty small">${esc(t('empty.jobs'))}</div>`}</section>`);
     jobs.jobs.forEach((j) => S.jobs.set(j.id, j));
   }
+
+  /* ----- Bosh sahifa kartalari: bosilganda tafsilot (jami + ishlar bo'yicha) ----- */
+  // val — har bir ishdagi mos qiymat; head — oyna tepasidagi jami qatorlar
+  const DETAIL = {
+    revenue: { title: () => t('s.revenue'), val: (j) => j.revenue, head: (tt) => kv(t('s.cars'), esc(T.num(tt.cars))) + `<div class="kv"><span>${esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) }))}</span></div>` + kv(t('total'), esc(T.money(tt.revenue)), 'strong') },
+    expenses: { title: () => t('s.expenses'), val: (j) => j.film_cost + j.other_expenses, sub: (j) => `${t('r.film_cost')}: ${T.money(j.film_cost)}${j.other_expenses ? ` · ${t('r.other')}: ${T.money(j.other_expenses)}` : ''}`, head: (tt) => kv(t('r.film_cost'), esc(T.money(tt.film_cost))) + kv(t('r.other'), esc(T.money(tt.other_expenses))) + kv(t('total'), esc(T.money(tt.expenses)), 'strong') },
+    net: { title: () => t('s.net'), val: (j) => j.net_profit, head: (tt) => kv(t('r.revenue'), esc(T.money(tt.revenue))) + kv(`− ${t('r.film_cost')}`, esc(T.money(tt.film_cost))) + kv(`− ${t('r.other')}`, esc(T.money(tt.other_expenses))) + kv(t('s.net'), esc(T.money(tt.net_profit)), 'strong ' + T.cls(tt.net_profit)) },
+    owner: { title: () => mineL('s.owner'), val: (j) => j.owner_share, head: (tt) => kv(mineL('s.owner'), esc(T.money(tt.owner_share)), 'strong') + kv(t('s.net'), esc(T.money(tt.net_profit))) + kv('%', esc(share(tt.owner_share, tt.net_profit))) },
+    other: { title: () => otherL(), val: (j) => j.other_share, head: (tt) => kv(otherL(), esc(T.money(tt.other_share)), 'strong') + kv(t('s.net'), esc(T.money(tt.net_profit))) + kv('%', esc(share(tt.other_share, tt.net_profit))) },
+    master: { title: () => t('s.master'), val: (j) => j.master_share, head: (tt, sum) => (sum.by_master || []).map((m) => kv(esc(m.name), esc(T.money(m.master_share)))).join('') + kv(t('total'), esc(T.money(tt.master_share)), 'strong') },
+    cars: { title: () => t('s.cars'), val: (j) => j.revenue, head: (tt) => kv(t('s.cars'), esc(T.num(tt.cars)), 'strong') + kv(t('r.film_used'), esc(T.meters(tt.film_m))) },
+    film: { title: () => t('h.film_use'), val: (j) => j.film_m, fmt: (v) => T.meters(v), sub: (j) => j.film_name, head: (tt, sum) => (sum.by_film || []).map((f) => kv(esc(f.name), `${esc(T.meters(f.film_m))} <small>· ${esc(T.money(f.film_cost))}</small>`)).join('') + kv(t('total'), esc(T.meters(tt.film_m)), 'strong') },
+    split: { title: () => t('h.split'), val: (j) => j.net_profit, head: (tt) => kv(mineL('s.owner'), esc(T.money(tt.owner_share)) + ` <small>· ${esc(share(tt.owner_share, tt.net_profit))}</small>`) + (hasPartner() ? kv(otherL(), esc(T.money(tt.other_share)) + ` <small>· ${esc(share(tt.other_share, tt.net_profit))}</small>`) : '') + kv(t('s.master'), esc(T.money(tt.master_share)) + ` <small>· ${esc(share(tt.master_share, tt.net_profit))}</small>`) + kv(t('s.net'), esc(T.money(tt.net_profit)), 'strong') },
+    m_today: { title: () => t('m.today'), val: (j) => j.master_share, mine: 'today' },
+    m_month: { title: () => t('m.month'), val: (j) => j.master_share, mine: 'month' },
+  };
+  function detailRow(j, d) {
+    S.jobs.set(j.id, j);
+    const v = d.val(j); const rev = j.kind === 'reversal';
+    const sub = d.sub ? d.sub(j) : `${j.tint_name} · ${j.film_name}`;
+    return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
+      <div class="row-sub">${esc(T.date(j.work_date))} · ${esc(sub)}${isStaff() && j.master_name ? ` · ${esc(j.master_name)}` : ''}</div></div>
+      <div class="row-r"><b class="${d.fmt ? '' : T.cls(v)}">${esc(d.fmt ? d.fmt(v) : T.money(v))}</b></div></button>`;
+  }
+  actions['home-detail'] = async (el) => {
+    const k = el.dataset.k;
+    if (k === 'stock') { location.hash = '#/stock'; return; } // ombor — alohida ekran
+    const d = DETAIL[k]; if (!d) return;
+    const td = S.meta.today;
+    const from = d.mine === 'today' ? td : d.mine === 'month' ? td.slice(0, 8) + '01' : S.range.from;
+    const to = d.mine ? td : S.range.to;
+    const head = `<div class="sheet-head"><h2>${esc(d.title())}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>`;
+    const sheet = T.sheet(`${head}<div class="loading"><i></i></div>`);
+    let r;
+    try { r = await api('GET', `/jobs?from=${from}&to=${to}&limit=100`); } catch (e) { T.closeSheet(sheet); return fail(e); }
+    const tt = HOME?.totals;
+    const top = d.head && tt && !d.mine ? `<div class="group kvs">${d.head(tt, HOME)}</div>` : '';
+    const list = r.jobs.length ? `<div class="list">${r.jobs.map((j) => detailRow(j, d)).join('')}</div>` : `<div class="empty small">${esc(t('d.empty'))}</div>`;
+    const more = r.has_more ? `<p class="hint">${esc(t('d.more', { n: r.jobs.length }))}</p>` : '';
+    const body = `${head}<p class="hint in0">${esc(T.date(from))} — ${esc(T.date(to))}</p>${top}<h3 class="date-head">${esc(t('d.by_job'))}</h3>${list}${more}<button class="btn tint" data-act="detail-jobs" type="button">${esc(t('d.all_jobs'))}</button>`;
+    const box = sheet.querySelector('.sheet'); if (!box) return; // pastga surilgan bo'lsa (yopilgan) — hech narsa qilmaymiz
+    box.innerHTML = `<div class="sheet-grab"></div>${body}`;
+  };
+  actions['detail-jobs'] = () => { T.closeSheet(); location.hash = '#/jobs'; };
+  actions['home-master'] = (el) => { S.jobMaster = String(el.dataset.id); location.hash = '#/jobs'; };
+  // Klaviatura bilan ham ochiladi (role=button bo'lgan kartalar)
+  document.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches?.('[role=button][data-act]')) return;
+    e.preventDefault(); e.target.click();
+  });
 
   /* =================== ISHLAR RO'YXATI =================== */
   const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
@@ -399,6 +450,7 @@
       const url = URL.createObjectURL(blob); const prev = btn.querySelector('img'); if (prev) URL.revokeObjectURL(prev.src);
       btn.querySelector('.photo-ph').innerHTML = `<img alt="" src="${url}">`; btn.classList.add('done');
       btn.querySelector('b').textContent = t('photo.ready'); btn.querySelector('small').textContent = t('photo.retake');
+      T.draft?.save(f); // surat yuklandi — ilovadan chiqib ketilsa ham forma shu suratni eslab qoladi
       T.toast(t('photo.ready'));
     } catch (err) { f.elements.photo_id.value = old; btn.querySelector('b').textContent = t(old ? 'photo.ready' : 'photo.take'); fail(err.code ? err : new C.ApiError('bad_photo', {}, 400)); }
     finally { delete f.dataset.uploading; btn.classList.remove('busy'); e.target.value = ''; }

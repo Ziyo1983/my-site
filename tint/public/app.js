@@ -26,6 +26,7 @@
       if (res.status === 401 && S.user && !['/login', '/setup'].includes(path)) { S.user = null; showLogin(t('err.session_expired')); }
       throw new ApiError(data.error || 'server_error', data, res.status);
     }
+    if (method !== 'GET') T.draft?.onWrite(path); // forma saqlandi — qoralama kerak emas
     return data;
   }
   const errMsg = (e) => {
@@ -59,19 +60,24 @@
     try {
       const st = await api('GET', '/status');
       if (st.setup_needed) { S.setupCode = !!st.setup_code_required; return showSetup(); }
-      if (st.user) return enter(st.user);
+      if (st.user) return enter(st.user, true);
       if (T.joinBoot && await T.joinBoot()) return;
       showLogin();
     } catch (e) { showOffline(); }
   }
 
-  async function enter(user) {
+  // Ilova xotiradan o'chib qayta ochilsa (iPhone shunday qiladi) — oxirgi ochiq sahifaga qaytadi (24 soat ichida)
+  function lastRoute(role) {
+    const [r, ts] = String(store.get('last_route') || '').split('|');
+    return /^#\/[a-z]+$/.test(r || '') && Date.now() - Number(ts) < 864e5 && ALLOWED[role].includes(r.slice(2)) ? r : null;
+  }
+  async function enter(user, resume) {
     S.user = user;
     if (S.langTouched && user.lang !== T.lang) api('PATCH', '/me', { lang: T.lang }).catch(() => {}); else setLang(user.lang, false);
     S.langTouched = false;
     await loadMeta();
     S.range = presetRange('month');
-    if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/home');
+    if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', (resume && lastRoute(user.role)) || '#/home');
     renderShell(); route();
     pollPending(); T.onEnter?.();
   }
@@ -81,7 +87,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.12-clients1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.12-details1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -163,6 +169,7 @@
     const key = (location.hash.replace(/^#\//, '') || 'home').split('?')[0];
     const k = ALLOWED[S.user.role].includes(key) ? key : 'home';
     if (k !== key) history.replaceState(null, '', '#/' + k); // ruxsat yo'q sahifa — bosh sahifaga
+    store.set('last_route', `#/${k}|${Date.now()}`); // ilovani qayta ochganda shu joydan davom etadi
     $$('[data-nav]').forEach((a) => {
       const on = a.dataset.nav === k || (a.dataset.nav === 'more' && MORE_GROUP.includes(k) && S.user.role !== 'master' && a.classList.contains('tab') && k !== 'more');
       a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false');
@@ -201,7 +208,9 @@
   const curSwitch = () => `<div class="seg small cur-sw" role="group" aria-label="${esc(t('cur.show'))}"><button data-act="cur" data-v="uzs" class="${T.cur === 'uzs' ? 'on' : ''}">${esc(t('cur'))}</button><button data-act="cur" data-v="usd" class="${T.cur === 'usd' ? 'on' : ''}">$</button></div>`;
   const pageHead = (title, right = '', eyebrow = '') => `<header class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}<h1>${esc(title)}</h1></div>${right}</header>`;
   const kv = (label, value, cls = '') => `<div class="kv ${cls}"><span>${label}</span><b>${value}</b></div>`;
-  const stat = (o) => `<article class="stat ${o.tone || ''}"><div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}</article>`;
+  // o.act berilsa karta tugmaga aylanadi: bosilganda tafsilot oynasi ochiladi (views.js: home-detail)
+  const stat = (o) => { const inner = `<div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}`;
+    return o.act ? `<button type="button" class="stat tap ${o.tone || ''}" data-act="home-detail" data-k="${o.act}">${inner}</button>` : `<article class="stat ${o.tone || ''}">${inner}</article>`; };
   const lowBanner = (films) => (films.length ? `<a class="banner warn" href="${isStaff() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}</b><span>${films.map((f) => `${esc(f.name)}: ${esc(T.meters(f.stock_m))}`).join(' · ')}</span></div></a>` : '');
   const opts = (list, sel, label = (x) => x.name) => list.map((x) => `<option value="${x.id}"${String(x.id) === String(sel) ? ' selected' : ''}>${esc(label(x))}</option>`).join('');
   const fd = (form) => Object.fromEntries(new FormData(form));
