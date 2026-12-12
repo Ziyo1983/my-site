@@ -43,17 +43,24 @@ function applySettings(d) {
 const readSaved = () => { try { return normalize(JSON.parse(localStorage.getItem(LS_KEY))); } catch { return null; } };
 const save = (raw) => { try { localStorage.setItem(LS_KEY, JSON.stringify(raw)); } catch { /* не критично */ } };
 
-async function fromSheet(timeoutMs) {
+// Запрос к таблице. Если ответ не успел за timeoutMs — магазин открывается без ожидания,
+// а сам запрос не обрывается: доедет в фоне и сохранится, и со следующего открытия каталог свежий.
+function fromSheet(timeoutMs) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctl && setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const res = await fetch(STORE.admin.url + '?action=catalog', { signal: ctl ? ctl.signal : undefined, redirect: 'follow' });
-    if (!res.ok) return null;
-    const raw = await res.json();
-    const data = normalize(raw);
-    if (data) save(raw);
-    return data;
-  } catch { return null; } finally { if (timer) clearTimeout(timer); }
+  const hardStop = ctl && setTimeout(() => ctl.abort(), 30000); // совсем зависший запрос всё же обрываем
+  const request = (async () => {
+    try {
+      const res = await fetch(STORE.admin.url + '?action=catalog', { signal: ctl ? ctl.signal : undefined, redirect: 'follow' });
+      if (!res.ok) return null;
+      const raw = await res.json();
+      const data = normalize(raw);
+      if (data) save(raw);
+      return data;
+    } catch { return null; } finally { if (hardStop) clearTimeout(hardStop); }
+  })();
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+  return Promise.race([request, late]).finally(() => clearTimeout(timer));
 }
 
 export async function getCatalog() {
