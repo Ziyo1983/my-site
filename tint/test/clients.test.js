@@ -127,7 +127,7 @@ test('migratsiya v13 → v14: ma\'lumotlar saqlanadi, ustunlar qo\'shiladi', () 
   d.exec("INSERT INTO users(id,username,full_name,pass_hash,role,created_at) VALUES(1,'o','O','x','owner','2026-01-01')");
   d.exec("INSERT INTO appointments(master_id,starts_at,car,service,created_by,created_at) VALUES(1,'2026-01-01T10:00','K','S',1,'2026-01-01')");
   migrate(d);
-  assert.equal(d.prepare('PRAGMA user_version').get().user_version, 14);
+  assert.equal(d.prepare('PRAGMA user_version').get().user_version, 15);
   assert.equal(d.prepare('SELECT phone FROM appointments').get().phone, '');
   assert.ok(d.prepare("SELECT 1 FROM pragma_table_info('jobs') WHERE name='client_id'").get());
   assert.equal(d.prepare('PRAGMA foreign_key_check').all().length, 0);

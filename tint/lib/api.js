@@ -26,6 +26,14 @@ function normPhone(v, field = 'client_phone') {
   throw bad(field);
 }
 
+// Telegram nomi: "@nik", "nik" yoki t.me havolasi; 5–32 belgi (lotin, raqam, _). Bo'sh bo'lishi mumkin. Telefon bo'yicha nikni topib bo'lmaydi — egasi o'zi kiritadi.
+function normTg(v) {
+  let s = String(v ?? '').trim(); if (!s) return '';
+  s = s.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  if (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(s)) throw bad('client_tg');
+  return s;
+}
+
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
 const WINDOW_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
 
@@ -129,7 +137,7 @@ const filmName = (lines) => lines.map((l) => l.name).join(' + ');
 function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
   return {
     id: j.id, kind: j.kind, reversal_of: j.reversal_of, reversed: !!j.reversed_by, master_id: j.master_id, master_name: j.master_name,
-    work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
+    work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', client_tg: j.client_tg || '', tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm), film_cost: l.cost })) : undefined,
     film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
@@ -138,7 +146,7 @@ function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
 }
 function jobMaster(j) {
   return {
-    id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '',
+    id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', client_tg: j.client_tg || '',
     tint_name: j.tint_name, film_name: filmName(filmLines(j)), film_m: m(j.film_mm), revenue: j.revenue,
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm) })) : undefined,
     other_expenses: j.other_expenses, master_share: j.master_share,
@@ -147,13 +155,13 @@ function jobMaster(j) {
 }
 const jobDto = (ctx, j) => {
   const d = isStaff(ctx.user) ? jobOwner(j, shareView(ctx, j.owner_share, splitOf(j.owner_share, partnerBp(ctx)))) : jobMaster(j);
-  if (ctx.user.role === 'partner') { d.photo_id = null; d.client_phone = ''; d.client_name = ''; } // sherik mijoz suratlari va telefonlarini ko'rmaydi
+  if (ctx.user.role === 'partner') { d.photo_id = null; d.client_phone = ''; d.client_name = ''; d.client_tg = ''; } // sherik mijoz suratlari va telefonlarini ko'rmaydi
   return d;
 };
 
 // Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
 const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
-const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by, cl.phone AS client_phone, cl.name AS client_name, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
+const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by, cl.phone AS client_phone, cl.name AS client_name, cl.tg AS client_tg, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
   (SELECT json_group_array(json_object('film_id', x.film_id, 'name', x.name, 'film_mm', x.film_mm, 'cost', x.cost))
      FROM (SELECT e.film_id, ef.name, e.film_mm, e.cost FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = j.id ORDER BY e.id) x) AS extras_json
   FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id LEFT JOIN clients cl ON cl.id = j.client_id`;
@@ -209,6 +217,7 @@ function prepareJob(ctx, b) {
   const car = text(b.car, 'car', { max: 80 }); // endi ixtiyoriy: asosiy hujjat — mashina surati
   const phone = normPhone(b.client_phone);
   const clientName = text(b.client_name, 'client_name', { max: 60 });
+  const clientTg = b.client_tg === undefined ? '' : normTg(b.client_tg);
   const photoId = b.photo_id === undefined || b.photo_id === null || b.photo_id === '' ? null : Number(b.photo_id);
   if (photoId !== null && !(Number.isInteger(photoId) && photoId > 0)) throw bad('photo_id');
   const plate = text(b.plate, 'plate', { max: 20 }).toUpperCase();
@@ -222,7 +231,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, note, windows, masterBp, calc, appointmentId };
+  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
@@ -268,11 +277,12 @@ const seriesDto = (ctx, r) => (isStaff(ctx.user)
   ? { period: r.period, cars: r.cars, revenue: r.revenue, film_cost: r.film_cost, other_expenses: r.other_expenses, expenses: r.film_cost + r.other_expenses, net_profit: r.net_profit, ...shareView(ctx, r.owner_share, r.partner_share), master_share: r.master_share, film_m: m(r.film_mm) }
   : { period: r.period, cars: r.cars, revenue: r.revenue, other_expenses: r.other_expenses, master_share: r.master_share, film_m: m(r.film_mm) });
 
-function listJobs(ctx, { from, to, masterId, q, photo, limit, offset }) {
+function listJobs(ctx, { from, to, masterId, q, photo, nophone, limit, offset }) {
   const where = ['j.work_date BETWEEN ? AND ?']; const args = [from, to];
   if (masterId) { where.push('j.master_id = ?'); args.push(masterId); }
   if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; where.push("(j.car LIKE ? ESCAPE '\\' OR j.plate LIKE ? ESCAPE '\\' OR j.note LIKE ? ESCAPE '\\')"); args.push(like, like, like); }
   if (photo) where.push('EXISTS (SELECT 1 FROM job_photos p WHERE p.job_id = j.id)');
+  if (nophone) where.push("j.client_id IS NULL AND j.kind = 'work' AND r.id IS NULL"); // telefoni kiritilmagan, bekor qilinmagan ishlar
   return ctx.db.prepare(`${JOB_SELECT} WHERE ${where.join(' AND ')} ORDER BY j.work_date DESC, j.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
 }
 
@@ -457,9 +467,9 @@ route('POST', '/api/jobs', (ctx) => {
     for (const l of p.lines) db.prepare('UPDATE films SET stock_mm = stock_mm - ? WHERE id=?').run(l.mm, l.film.id);
     let clientId = null;
     if (p.phone) { // mijoz telefon bo'yicha topiladi yoki yaratiladi
-      db.prepare('INSERT INTO clients(phone,name,created_at) VALUES(?,?,?) ON CONFLICT(phone) DO NOTHING').run(p.phone, p.clientName, now());
-      const cl = db.prepare('SELECT id, name FROM clients WHERE phone=?').get(p.phone); clientId = cl.id;
-      if (!cl.name && p.clientName) db.prepare('UPDATE clients SET name=? WHERE id=?').run(p.clientName, cl.id);
+      db.prepare('INSERT INTO clients(phone,name,tg,created_at) VALUES(?,?,?,?) ON CONFLICT(phone) DO NOTHING').run(p.phone, p.clientName, p.clientTg, now());
+      const cl = db.prepare('SELECT id, name, tg FROM clients WHERE phone=?').get(p.phone); clientId = cl.id;
+      if ((!cl.name && p.clientName) || (!cl.tg && p.clientTg)) db.prepare('UPDATE clients SET name=?, tg=? WHERE id=?').run(cl.name || p.clientName, cl.tg || p.clientTg, cl.id);
     }
     const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at,client_id)
       VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -542,25 +552,26 @@ route('GET', '/api/jobs', (ctx) => {
   let masterId = user.role === 'master' ? user.id : (ctx.query.master ? Number(ctx.query.master) : null);
   if (masterId !== null && !Number.isInteger(masterId)) throw bad('master');
   const q = String(ctx.query.q || '').trim().slice(0, 40);
-  const rows = listJobs(ctx, { from, to, masterId, q, photo: ctx.query.photo === '1', limit: limit + 1, offset });
+  const rows = listJobs(ctx, { from, to, masterId, q, photo: ctx.query.photo === '1', nophone: ctx.query.nophone === '1', limit: limit + 1, offset });
   return { jobs: rows.slice(0, limit).map((r) => jobDto(ctx, r)), has_more: rows.length > limit };
 });
 
 /* ----- Mijozlar (faqat egasi): telefon bo'yicha jamlangan; eslatish ro'yxati ----- */
-const clientDto = (r, due) => ({ id: r.id, phone: r.phone, name: r.name, note: r.note, visits: r.visits, last_visit: r.last_visit, last_photo: r.last_photo || null, reminded_at: r.reminded_at, due: !!due(r) });
+const clientDto = (r, due) => ({ id: r.id, phone: r.phone, name: r.name, tg: r.tg || '', last_tint: r.last_tint || '', last_film: r.last_film || '', note: r.note, visits: r.visits, last_visit: r.last_visit, last_photo: r.last_photo || null, reminded_at: r.reminded_at, due: !!due(r) });
 route('GET', '/api/clients', { owner: true }, (ctx) => {
   const { db } = ctx; const t0 = today(db); const w = REM.dueWhere(db, t0);
   const limit = Math.min(Math.max(parseInt(ctx.query.limit, 10) || 30, 1), 100);
   const offset = Math.max(parseInt(ctx.query.offset, 10) || 0, 0);
   const where = ['x.visits > 0']; const args = [];
   const q = String(ctx.query.q || '').trim().slice(0, 40);
-  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; const dig = q.replace(/\D/g, ''); where.push("(x.name LIKE ? ESCAPE '\\' OR x.note LIKE ? ESCAPE '\\'" + (dig ? " OR x.phone LIKE ? ESCAPE '\\'" : '') + ')'); args.push(like, like); if (dig) args.push(`%${dig}%`); }
+  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; const dig = q.replace(/\D/g, ''); where.push("(x.name LIKE ? ESCAPE '\\' OR x.note LIKE ? ESCAPE '\\' OR x.tg LIKE ? ESCAPE '\\'" + (dig ? " OR x.phone LIKE ? ESCAPE '\\'" : '') + ')'); args.push(like, like, like); if (dig) args.push(`%${dig}%`); }
   if (ctx.query.due === '1') { where.push(`(${w.sql})`); args.push(...w.args); }
   const rows = db.prepare(`SELECT x.* ${REM.CLIENT_FROM} WHERE ${where.join(' AND ')} ORDER BY x.last_visit ${ctx.query.due === '1' ? 'ASC' : 'DESC'}, x.id DESC LIMIT ? OFFSET ?`).all(...args, limit + 1, offset);
   const n = REM.days(db); const limitDate = n ? REM.addDays(t0, -n) : null;
   const due = (r) => n && r.visits > 0 && r.last_visit <= limitDate && (!r.reminded_at || r.reminded_at.slice(0, 10) < r.last_visit);
   const due_count = n ? db.prepare(`SELECT COUNT(*) c ${REM.CLIENT_FROM} WHERE ${w.sql}`).get(...w.args).c : 0;
-  return { clients: rows.slice(0, limit).map((r) => clientDto(r, due)), has_more: rows.length > limit, due_count, reminder_days: n };
+  const nophone_count = db.prepare("SELECT COUNT(*) c FROM jobs j WHERE j.client_id IS NULL AND j.kind='work' AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of = j.id)").get().c;
+  return { clients: rows.slice(0, limit).map((r) => clientDto(r, due)), has_more: rows.length > limit, due_count, nophone_count, reminder_days: n };
 });
 
 route('GET', '/api/clients/:id', { owner: true }, (ctx) => {
@@ -568,7 +579,7 @@ route('GET', '/api/clients/:id', { owner: true }, (ctx) => {
   const c = db.prepare('SELECT * FROM clients WHERE id=?').get(id);
   if (!c) throw new HttpError(404, 'not_found');
   const jobs = db.prepare(`${JOB_SELECT} WHERE j.client_id=? AND j.kind='work' ORDER BY j.work_date DESC, j.id DESC LIMIT 100`).all(id).map((r) => jobDto(ctx, r));
-  return { client: { id: c.id, phone: c.phone, name: c.name, note: c.note, reminded_at: c.reminded_at, created_at: c.created_at }, jobs, reminder_text: getSetting(db, 'rem_text') || '' };
+  return { client: { id: c.id, phone: c.phone, name: c.name, tg: c.tg, note: c.note, reminded_at: c.reminded_at, created_at: c.created_at }, jobs, reminder_text: getSetting(db, 'rem_text') || '' };
 });
 
 route('PATCH', '/api/clients/:id', { owner: true }, (ctx) => {
@@ -577,6 +588,7 @@ route('PATCH', '/api/clients/:id', { owner: true }, (ctx) => {
   const b = ctx.body; const out = {};
   if (b.name !== undefined) out.name = text(b.name, 'client_name', { max: 60 });
   if (b.note !== undefined) out.note = text(b.note, 'note', { max: 500, multiline: true });
+  if (b.tg !== undefined) out.tg = normTg(b.tg);
   if (b.phone !== undefined) {
     const ph = normPhone(b.phone, 'client_phone'); if (!ph) throw bad('client_phone');
     if (ph !== c.phone && db.prepare('SELECT 1 FROM clients WHERE phone=? AND id<>?').get(ph, c.id)) throw new HttpError(409, 'phone_exists');
@@ -587,7 +599,29 @@ route('PATCH', '/api/clients/:id', { owner: true }, (ctx) => {
     db.prepare(`UPDATE clients SET ${keys.map((k) => `${k}=?`).join(',')} WHERE id=?`).run(...keys.map((k) => out[k]), c.id);
     audit(ctx, 'client_update', 'client', c.id, { changed: keys });
   }
-  return { client: db.prepare('SELECT id, phone, name, note, reminded_at FROM clients WHERE id=?').get(c.id) };
+  return { client: db.prepare('SELECT id, phone, name, tg, note, reminded_at FROM clients WHERE id=?').get(c.id) };
+});
+
+// Ishga telefon keyin qo'shiladi (mijoz bazasiga tushadi). Egasi — istalgan ish, usta — faqat o'zining ishi. Faqat bo'sh joyga, bir marta.
+route('POST', '/api/jobs/:id/client', (ctx) => {
+  const { db, user } = ctx;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  const j = db.prepare('SELECT id, kind, master_id, client_id FROM jobs WHERE id=?').get(Number(ctx.params.id));
+  if (!j || j.kind !== 'work' || (user.role === 'master' && j.master_id !== user.id)) throw new HttpError(404, 'not_found');
+  if (j.client_id) throw new HttpError(409, 'client_set');
+  const b = ctx.body || {};
+  const ph = normPhone(b.phone, 'client_phone'); if (!ph) throw bad('client_phone');
+  const name = b.name === undefined ? '' : text(b.name, 'client_name', { max: 60 });
+  const tg = b.tg === undefined ? '' : normTg(b.tg);
+  const c = tx(ctx.db, () => {
+    db.prepare('INSERT INTO clients(phone, name, tg, created_at) VALUES(?,?,?,?) ON CONFLICT(phone) DO NOTHING').run(ph, name, tg, now());
+    const cur = db.prepare('SELECT * FROM clients WHERE phone=?').get(ph);
+    if ((name && !cur.name) || (tg && !cur.tg)) db.prepare('UPDATE clients SET name=?, tg=? WHERE id=?').run(cur.name || name, cur.tg || tg, cur.id); // mavjud mijozning bo'sh maydonlari to'ldiriladi
+    db.prepare('UPDATE jobs SET client_id=? WHERE id=? AND client_id IS NULL').run(cur.id, j.id);
+    audit(ctx, 'job_client', 'job', j.id, { client_id: cur.id });
+    return db.prepare('SELECT id, phone, name, tg FROM clients WHERE id=?').get(cur.id);
+  });
+  return { client: c };
 });
 
 route('POST', '/api/clients/:id/reminded', { owner: true }, (ctx) => {

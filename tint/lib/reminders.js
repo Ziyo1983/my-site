@@ -10,10 +10,12 @@ const days = (db) => { const n = Number(getSetting(db, 'rem_days') || 0); return
 // Mijoz + oxirgi (bekor qilinmagan) ish sanasi, tashrif soni va oxirgi surat. Faqat telefoni bor mijozlar.
 const addDays = (d, n) => new Date(new Date(d + 'T00:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 const CLIENT_FROM = `FROM (
-  SELECT c.id, c.phone, c.name, c.note, c.reminded_at, c.created_at,
+  SELECT c.id, c.phone, c.name, c.tg, c.note, c.reminded_at, c.created_at,
     (SELECT COUNT(*) FROM jobs j WHERE j.client_id = c.id AND j.kind = 'work' AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of = j.id)) AS visits,
     (SELECT MAX(j.work_date) FROM jobs j WHERE j.client_id = c.id AND j.kind = 'work' AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of = j.id)) AS last_visit,
-    (SELECT p.id FROM job_photos p JOIN jobs j ON j.id = p.job_id WHERE j.client_id = c.id ORDER BY j.work_date DESC, j.id DESC LIMIT 1) AS last_photo
+    (SELECT p.id FROM job_photos p JOIN jobs j ON j.id = p.job_id WHERE j.client_id = c.id ORDER BY j.work_date DESC, j.id DESC LIMIT 1) AS last_photo,
+    (SELECT j.tint_name FROM jobs j WHERE j.client_id = c.id AND j.kind = 'work' ORDER BY j.work_date DESC, j.id DESC LIMIT 1) AS last_tint,
+    (SELECT f.name FROM jobs j JOIN films f ON f.id = j.film_id WHERE j.client_id = c.id AND j.kind = 'work' ORDER BY j.work_date DESC, j.id DESC LIMIT 1) AS last_film
   FROM clients c) x`;
 
 // Eslatish vaqti kelganmi: oxirgi tashrifdan >= N kun va undan keyin hali eslatilmagan

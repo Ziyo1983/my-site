@@ -204,7 +204,7 @@
     const j = S.jobs.get(+el.dataset.id); if (!j) return;
     const own = isStaff(); const adm = isOwner(); const rev = j.kind === 'reversal';
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
-      + (j.client_phone ? kv(t('f.client_phone'), `<a href="tel:${esc(j.client_phone)}">${esc(j.client_phone)}</a>` + (j.client_name ? ` <small>· ${esc(j.client_name)}</small>` : '')) : '')
+      + (j.client_phone ? kv(t('f.client_phone'), `<a href="tel:${esc(j.client_phone)}">${esc(j.client_phone)}</a>` + (j.client_name ? ` <small>· ${esc(j.client_name)}</small>` : '') + (j.client_tg ? ` <small>· <a href="https://t.me/${esc(j.client_tg)}" target="_blank" rel="noopener">@${esc(j.client_tg)}</a></small>` : '')) : '')
       + (j.car || j.plate ? kv(t('f.car'), esc(j.car) + (j.car && j.plate ? ' · ' : '') + esc(j.plate)) : '') + kv(t('f.tint_type_id'), esc(j.tint_name))
       + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : kv(t('f.film_id'), esc(j.film_name)))
       + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
@@ -215,9 +215,10 @@
     if (j.windows?.length) rows += `<div class="kv col"><span>${esc(t('win.title'))}</span><ul class="win-show">${j.windows.map((w) => `<li>${esc(winText(w))}</li>`).join('')}</ul></div>`;
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = adm && j.kind === 'work' && !j.reversed;
+    const canAttach = j.kind === 'work' && !j.reversed && !j.client_phone && (adm || S.user.role === 'master'); // telefon keyin qo'shiladi
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       ${j.photo_id ? `<img class="job-photo" alt="" src="/api/job-photos/${j.photo_id}">` : ''}
-      <div class="group kvs">${rows}</div><p class="hint">${esc(t('job.locked'))}</p>
+      <div class="group kvs">${rows}</div>${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
       ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
   };
@@ -271,7 +272,7 @@
           <input type="hidden" name="car" value="${esc(ap ? ap.car : '')}"><input type="hidden" name="plate" value="${esc(ap ? ap.plate : '')}"><input type="hidden" name="photo_id" value="">
           <input type="file" id="photo-file" accept="image/*" capture="environment" hidden>
           <button type="button" class="photo-pick" id="photo-pick" data-act="photo-pick"><span class="photo-ph">${icon('camera')}</span><span class="photo-tx"><b>${esc(t('photo.take'))}</b><small>${esc(t('photo.hint'))}</small></span></button>
-          ${frow(t('f.client_phone'), `<input name="client_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(ap ? ap.phone : '')}">`)}
+          ${frow(t('f.client_phone'), `<input name="client_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(ap ? ap.phone : '')}">`, t('cl.phone_hint'))}
         </div>
         <div class="group">
           ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
@@ -287,6 +288,7 @@
         <details class="more"><summary>${esc(t('add.more'))}</summary>
           <div class="group">
             ${frow(t('f.client_name'), `<input name="client_name" maxlength="60" autocomplete="off">`)}
+            ${frow(t('f.client_tg'), `<input name="client_tg" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@nik">`)}
             ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
             ${frow(t('f.work_date'), `<input type="date" name="work_date" value="${m.today}" max="${m.today}"${minDate}>`)}
             ${frow(t('f.other_expenses'), T.curField('other_expenses'))}
@@ -299,7 +301,7 @@
   }
 
   const jobPayload = (d) => ({
-    master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '',
+    master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: [],
@@ -421,6 +423,7 @@
         const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc([r.job.car, r.job.plate].filter(Boolean).join(' · '))}</p></div>
           <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
+          ${!r.job.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="attach-phone" data-id="${r.job.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
           ${adm ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
@@ -461,15 +464,16 @@
   const phoneFmt = (p) => String(p).replace(/^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/, '+998 $1 $2 $3 $4');
   const remText = (txt) => txt || t('rem.default_text');
   // Mijozga yozish/qo'ng'iroq: telefonning o'z ilovalari ochiladi (SMS-shlyuz va to'lov kerak emas)
-  const contactBtns = (phone, txt) => `<a class="btn tint sm" href="tel:${esc(phone)}">${esc(t('cl.call'))}</a><a class="btn tint sm" href="sms:${esc(phone)}?&body=${encodeURIComponent(remText(txt))}">SMS</a><a class="btn tint sm" href="https://t.me/${esc(phone)}" target="_blank" rel="noopener">Telegram</a>`;
+  // Telegram: ник kiritilgan bo'lsa — t.me/nik, bo'lmasa t.me/+telefon (mijozda Telegram bo'lsa chat ochiladi)
+  const contactBtns = (c, txt, sms = true) => `<a class="btn tint sm" href="tel:${esc(c.phone)}">${esc(t('cl.call'))}</a>${sms ? `<a class="btn tint sm" href="sms:${esc(c.phone)}?&body=${encodeURIComponent(remText(txt))}">SMS</a>` : ''}<a class="btn tint sm" href="https://t.me/${esc(c.tg || c.phone)}" target="_blank" rel="noopener">${esc(t('cl.open_tg'))}</a>`;
   const daysAgo = (d) => Math.max(0, Math.round((new Date(S.meta.today + 'T00:00:00Z') - new Date(d + 'T00:00:00Z')) / 864e5));
-  const tabs = (due) => `<div class="seg small cl-tabs" role="group"><button data-act="cl-tab" data-v="list" class="${cl.tab === 'list' ? 'on' : ''}">${esc(t('cl.tab_list'))}</button><button data-act="cl-tab" data-v="due" class="${cl.tab === 'due' ? 'on' : ''}">${esc(t('cl.tab_due'))}${due ? ` <span class="badge red">${due}</span>` : ''}</button><button data-act="cl-tab" data-v="photos" class="${cl.tab === 'photos' ? 'on' : ''}">${esc(t('cl.tab_photos'))}</button></div>`;
+  const tabs = (due) => `<div class="seg small cl-tabs" role="group"><button data-act="cl-tab" data-v="list" class="${cl.tab === 'list' ? 'on' : ''}">${esc(t('cl.tab_list'))}</button><button data-act="cl-tab" data-v="due" class="${cl.tab === 'due' ? 'on' : ''}">${esc(t('cl.tab_due'))}${due ? ` <span class="badge red">${due}</span>` : ''}</button><button data-act="cl-tab" data-v="nophone" class="${cl.tab === 'nophone' ? 'on' : ''}">${esc(t('cl.tab_nophone'))}${cl.nophone ? ` <span class="badge red">${cl.nophone}</span>` : ''}</button><button data-act="cl-tab" data-v="photos" class="${cl.tab === 'photos' ? 'on' : ''}">${esc(t('cl.tab_photos'))}</button></div>`;
   async function vClients(seq) {
     if (cl.tab === null) { // birinchi kirishda: eslatish kerak bo'lsa — shu ro'yxat
-      try { const r = await api('GET', '/clients?due=1&limit=1'); cl.tab = r.due_count > 0 ? 'due' : 'list'; cl.due = r.due_count; cl.days = r.reminder_days; } catch { cl.tab = 'list'; }
+      try { const r = await api('GET', '/clients?due=1&limit=1'); cl.tab = r.due_count > 0 ? 'due' : r.nophone_count > 0 ? 'nophone' : 'list'; cl.due = r.due_count; cl.nophone = r.nophone_count; cl.days = r.reminder_days; } catch { cl.tab = 'list'; }
     }
     if (stale(seq)) return;
-    setView(seq, `${pageHead(t('clients.title'))}<div id="cl-tabs"></div><p class="hint in0">${esc(t(cl.tab === 'photos' ? 'clients.hint' : cl.tab === 'due' ? 'cl.due_hint' : 'cl.list_hint'))}</p>
+    setView(seq, `${pageHead(t('clients.title'))}<div id="cl-tabs"></div><p class="hint in0">${esc(t(cl.tab === 'photos' ? 'clients.hint' : cl.tab === 'due' ? 'cl.due_hint' : cl.tab === 'nophone' ? 'cl.nophone_hint' : 'cl.list_hint'))}</p>
       <div class="searchbar">${icon('search')}<input type="search" id="client-q" placeholder="${esc(t(cl.tab === 'photos' ? 'clients.search' : 'cl.search'))}" value="${esc(cl.q)}" autocomplete="off"></div><div id="clients-list"></div>`);
     await loadClients(seq, true);
   }
@@ -477,30 +481,54 @@
   async function loadClients(seq, reset) {
     if (reset) cl.offset = 0;
     const box = $('#clients-list'); if (!box) return;
-    const photos = cl.tab === 'photos';
-    const r = photos ? await api('GET', `/jobs?from=${T.addDays(S.meta.today, -3650)}&to=${S.meta.today}&photo=1&limit=24&offset=${cl.offset}&q=${encodeURIComponent(cl.q)}`)
+    const photos = cl.tab === 'photos'; const nop = cl.tab === 'nophone';
+    const r = photos || nop ? await api('GET', `/jobs?from=${T.addDays(S.meta.today, -3650)}&to=${S.meta.today}&${photos ? 'photo=1' : 'nophone=1'}&limit=24&offset=${cl.offset}&q=${encodeURIComponent(cl.q)}`)
       : await api('GET', `/clients?limit=30&offset=${cl.offset}&q=${encodeURIComponent(cl.q)}${cl.tab === 'due' ? '&due=1' : ''}`);
     if (stale(seq)) return;
-    const items = photos ? r.jobs : r.clients;
-    if (!photos) { cl.due = r.due_count; cl.days = r.reminder_days; }
+    const items = photos || nop ? r.jobs : r.clients;
+    if (!photos && !nop) { cl.due = r.due_count; cl.nophone = r.nophone_count; cl.days = r.reminder_days; }
     const tb = $('#cl-tabs'); if (tb) tb.innerHTML = tabs(cl.due || 0);
     cl.offset += items.length;
     let html = '';
     if (photos) {
       const card = (j) => { S.jobs.set(j.id, j); return `<button class="pcard" data-act="job" data-id="${j.id}"><img loading="lazy" alt="" src="/api/job-photos/${j.photo_id}"><span><b>${esc(T.date(j.work_date))}</b><small>${esc([j.master_name, j.tint_name].filter(Boolean).join(' · '))}</small></span></button>`; };
       html = items.length ? `<div class="photo-grid">${items.map(card).join('')}</div>` : '';
+    } else if (nop) { // telefoni yo'q ishlar: surat + xizmat + "Raqam qo'shish"
+      const row = (j) => { S.jobs.set(j.id, j); return `<div class="row cl-row"><button class="cl-main" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb big" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : `<span class="thumb big ph">${icon('camera')}</span>`}
+        <span class="row-main"><b>${esc([j.tint_name, j.film_name].filter(Boolean).join(' · '))}</b><span class="row-sub">${esc(T.date(j.work_date))}${j.master_name ? ' · ' + esc(j.master_name) : ''}</span></span></button>
+        <span class="cl-btns"><button class="btn primary sm" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button></span></div>`; };
+      html = items.length ? `<div class="list">${items.map(row).join('')}</div>` : '';
     } else {
-      const row = (c) => `<div class="row cl-row"><button class="cl-main" data-act="client" data-id="${c.id}">${c.last_photo ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${c.last_photo}">` : `<span class="thumb ph">${icon('user')}</span>`}
-        <span class="row-main"><b>${esc(c.name || phoneFmt(c.phone))}</b><span class="row-sub">${esc(c.name ? phoneFmt(c.phone) + ' · ' : '')}${esc(t('cl.visits', { n: c.visits }))} · ${esc(t('cl.last', { n: daysAgo(c.last_visit) }))}</span></span></button>
-        ${cl.tab === 'due' ? `<span class="cl-btns">${contactBtns(c.phone, r.reminder_text)}<button class="btn primary sm" data-act="cl-done" data-id="${c.id}">${esc(t('cl.done'))}</button></span>` : ''}</div>`;
+      // Mijoz qatori: mashina surati, ism, telefon, Telegram nik, oxirgi xizmat; pastda tezkor tugmalar
+      const row = (c) => `<div class="row cl-row"><button class="cl-main" data-act="client" data-id="${c.id}">${c.last_photo ? `<img class="thumb big" loading="lazy" alt="" src="/api/job-photos/${c.last_photo}">` : `<span class="thumb big ph">${icon('user')}</span>`}
+        <span class="row-main"><b>${esc(c.name || t('cl.no_name'))}</b><span class="row-sub">${esc(phoneFmt(c.phone))}${c.tg ? ` · @${esc(c.tg)}` : ''}</span>${c.last_tint || c.last_film ? `<span class="row-sub">${esc([c.last_tint, c.last_film].filter(Boolean).join(' · '))}</span>` : ''}<span class="row-sub">${esc(t('cl.visits', { n: c.visits }))} · ${esc(t('cl.last', { n: daysAgo(c.last_visit) }))}</span></span></button>
+        <span class="cl-btns">${contactBtns(c, r.reminder_text, cl.tab === 'due')}${cl.tab === 'due' ? `<button class="btn primary sm" data-act="cl-done" data-id="${c.id}">${esc(t('cl.done'))}</button>` : ''}</span></div>`;
       html = items.length ? `<div class="list">${items.map(row).join('')}</div>` : '';
     }
     if (!photos) cl.rtext = r.reminder_text;
-    if (reset && !items.length) html = `<div class="empty">${icon(photos ? 'camera' : 'user')}<p>${esc(t(photos ? 'clients.empty' : cl.tab === 'due' ? (cl.days ? 'cl.empty_due' : 'cl.off') : 'cl.empty'))}</p></div>`;
+    if (reset && !items.length) html = `<div class="empty">${icon(photos ? 'camera' : 'user')}<p>${esc(t(cl.q ? 'cl.nothing' : photos ? 'clients.empty' : nop ? 'cl.empty_nophone' : cl.tab === 'due' ? (cl.days ? 'cl.empty_due' : 'cl.off') : 'cl.empty'))}</p></div>`;
     if (!reset) box.querySelector('.more')?.remove();
     if (r.has_more) html += `<button class="btn tint more" data-act="more-clients">${esc(t('load_more'))}</button>`;
     if (reset) box.innerHTML = html; else box.insertAdjacentHTML('beforeend', html);
   }
+  /* ----- Ishga telefon (+ ism, Telegram) keyin qo'shish: mijoz bazaga surat va xizmat bilan tushadi ----- */
+  actions['attach-phone'] = (el) => {
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('cl.add_phone_title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('cancel'))}</button></div>
+      <form data-form="client-attach" class="stack" autocomplete="off"><input type="hidden" name="id" value="${esc(el.dataset.id)}"><div class="group">
+        ${frow(t('f.client_phone'), `<input name="phone" type="tel" inputmode="tel" maxlength="20" required placeholder="+998 90 123 45 67" data-autofocus>`)}
+        ${frow(t('f.client_name'), `<input name="name" maxlength="60">`)}
+        ${frow(t('f.client_tg'), `<input name="tg" maxlength="60" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@nik">`)}</div>
+        <p class="hint">${esc(t('cl.tg_hint'))}</p>
+        <button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
+  };
+  forms['client-attach'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f);
+    try {
+      await api('POST', `/jobs/${d.id}/client`, { phone: d.phone, name: d.name.trim(), tg: d.tg.trim() });
+      const j = S.jobs.get(Number(d.id)); if (j) { j.client_phone = d.phone; j.client_name = d.name.trim(); j.client_tg = d.tg.trim().replace(/^@/, ''); }
+      T.closeSheet(); T.toast(t('cl.phone_saved')); if (!location.hash.startsWith('#/add')) C.route();
+    } catch (e) { fail(e); }
+  });
   actions['more-clients'] = (el) => busy(el, () => loadClients(S.seq, false));
   actions['cl-done'] = (el) => busy(el, async () => { try { await api('POST', `/clients/${el.dataset.id}/reminded`, {}); T.toast(t('cl.done_ok')); loadClients(S.seq, true); } catch (e) { fail(e); } });
   actions.client = (el) => busy(el, async () => {
@@ -509,10 +537,11 @@
       r.jobs.forEach((j) => S.jobs.set(j.id, j));
       const visit = (j) => `<button class="row job" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(T.date(j.work_date))}</b><div class="row-sub">${esc([j.tint_name, j.film_name, j.master_name].filter(Boolean).join(' · '))}</div></div><div class="row-r"><b>${esc(T.money(j.revenue))}</b></div></button>`;
       T.sheet(`<div class="sheet-head"><h2>${esc(c.name || phoneFmt(c.phone))}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
-        <div class="btn-row">${contactBtns(c.phone, r.reminder_text)}</div>
+        <div class="btn-row">${contactBtns(c, r.reminder_text)}</div>
         <form data-form="client" class="stack" autocomplete="off"><input type="hidden" name="id" value="${c.id}"><div class="group">
           ${frow(t('f.client_name'), `<input name="name" maxlength="60" value="${esc(c.name)}">`)}
           ${frow(t('f.client_phone'), `<input name="phone" type="tel" inputmode="tel" maxlength="20" required value="${esc(c.phone)}">`)}
+          ${frow(t('f.client_tg'), `<input name="tg" maxlength="60" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@nik" value="${esc(c.tg ? '@' + c.tg : '')}">`, t('cl.tg_hint'))}
           <label class="frow area"><span>${esc(t('cl.note'))}</span><textarea name="note" rows="2" maxlength="500">${esc(c.note)}</textarea></label></div>
           ${c.reminded_at ? `<p class="hint">${esc(t('cl.reminded', { d: T.date(c.reminded_at.slice(0, 10)) }))}</p>` : ''}
           <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
@@ -521,7 +550,7 @@
   });
   forms.client = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
-    try { await api('PATCH', `/clients/${d.id}`, { name: d.name.trim(), phone: d.phone, note: d.note.trim() }); T.closeSheet(); T.toast(t('saved')); if (location.hash.startsWith('#/clients')) C.route(); } catch (e) { fail(e); }
+    try { await api('PATCH', `/clients/${d.id}`, { name: d.name.trim(), phone: d.phone, tg: d.tg.trim(), note: d.note.trim() }); T.closeSheet(); T.toast(t('saved')); if (location.hash.startsWith('#/clients')) C.route(); } catch (e) { fail(e); }
   });
   let cq; document.addEventListener('input', (e) => { if (e.target.id === 'client-q') { clearTimeout(cq); cq = setTimeout(() => { cl.q = e.target.value.trim(); loadClients(S.seq, true).catch(fail); }, 250); } });
 

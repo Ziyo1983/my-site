@@ -332,6 +332,20 @@ ALTER TABLE jobs ADD COLUMN client_id INTEGER REFERENCES clients(id);
 CREATE INDEX jobs_client ON jobs(client_id);
 ALTER TABLE appointments ADD COLUMN phone TEXT NOT NULL DEFAULT '';`;
 
+// v15: mijozga Telegram nomi. Ishlar o'zgarmas bo'lib qoladi, faqat bo'sh client_id'ni BIR MARTA to'ldirish mumkin
+// (telefon keyin qo'shilganda). Boshqa barcha ustunlar uchun trigger avvalgidek to'sadi.
+function migrateV15(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec("ALTER TABLE clients ADD COLUMN tg TEXT NOT NULL DEFAULT ''");
+    const cols = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name).filter((n) => n !== 'client_id');
+    db.exec('DROP TRIGGER jobs_no_update');
+    db.exec(`CREATE TRIGGER jobs_no_update BEFORE UPDATE OF ${cols.map((n) => `"${n}"`).join(',')} ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;`);
+    db.exec("CREATE TRIGGER jobs_client_once BEFORE UPDATE OF client_id ON jobs WHEN OLD.client_id IS NOT NULL BEGIN SELECT RAISE(ABORT, 'immutable'); END;");
+    db.exec('PRAGMA user_version = 15'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrate(db, maxVersion = 99) {
   let v = db.prepare('PRAGMA user_version').get().user_version;
   if (v < 1) { migrateV1(db); v = 1; }
@@ -357,8 +371,9 @@ function migrate(db, maxVersion = 99) {
   }
   if (v < 14 && maxVersion >= 14) {
     db.exec('BEGIN');
-    try { db.exec(SCHEMA_V14); db.exec('PRAGMA user_version = 14'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+    try { db.exec(SCHEMA_V14); db.exec('PRAGMA user_version = 14'); db.exec('COMMIT'); v = 14; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  if (v < 15 && maxVersion >= 15) migrateV15(db);
 }
 
 function migrateV1(db) {
