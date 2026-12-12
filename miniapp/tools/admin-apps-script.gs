@@ -95,17 +95,16 @@ function settings_(rows) {
   return out;
 }
 
-// Сколько разных людей открывали каждый товар за всё время: { 'id-товара': число }. rows — данные листа «События» с заголовками.
+// Сколько всего было просмотров у каждого товара за всё время: { 'id-товара': число }. rows — данные листа «События» с заголовками.
+// Заходы из ignore (свои) не считаются. Один человек, открывший товар несколько раз, даёт несколько просмотров.
 function viewsFromEvents_(rows, ignore) {
-  const seen = {};
+  const out = {};
   objects_(rows).forEach((r) => {
     if (str_(r['Событие']) !== 'Открыл товар') return;
     const pid = str_(r['Товар ID']), uid = str_(r['ID']);
-    if (!pid || !uid || (ignore || []).indexOf(uid) !== -1) return;
-    (seen[pid] = seen[pid] || {})[uid] = 1;
+    if (!pid || (ignore || []).indexOf(uid) !== -1) return;
+    out[pid] = (out[pid] || 0) + 1;
   });
-  const out = {};
-  Object.keys(seen).forEach((pid) => { out[pid] = Object.keys(seen[pid]).length; });
   return out;
 }
 
