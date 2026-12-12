@@ -24,6 +24,7 @@ function normalize(raw) {
     art: 'organizer', tint: 'grey', short: '', description: '', specs: [], images: [], oldPrice: null, badge: null, popularity: 40,
     createdAt: '2026-01-01', stock: 0, tags: [], priceFinal: true, ...p,
     price: typeof p.price === 'number' && p.price >= 0 ? p.price : null,
+    views: (raw.views && Number(raw.views[p.id])) || 0, // сколько людей смотрели товар (из статистики таблицы)
   }));
   if (!products.length || !categories.length) return null; // пустая таблица — не затираем магазин
   return { products, categories, featured: Array.isArray(raw.featured) ? raw.featured : null, settings: raw.settings || {} };

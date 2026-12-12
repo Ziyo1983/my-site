@@ -2,7 +2,7 @@ import { track } from '../analytics.js';
 import { STORE } from '../config.js';
 import { html, raw, setHTML, money } from '../utils.js';
 import { icon } from '../ui/icons.js';
-import { media, favButton, priceBlock, productGrid, BADGES } from '../ui/productCard.js';
+import { media, favButton, priceBlock, productGrid, BADGES, viewsPill } from '../ui/productCard.js';
 import { cartControl } from '../ui/cartControl.js';
 import { emptyState } from '../ui/states.js';
 
@@ -31,6 +31,7 @@ export function productView(el, ctx, id) {
         ${slides.map((i) => html`<div class="slide tint-${p.tint || 'grey'}">${media(p, i)}</div>`)}
       </div>
       ${p.badge ? html`<span class="badge badge-${p.badge}">${BADGES[p.badge]}</span>` : ''}
+      ${viewsPill(p)}
       <div class="dots" id="dots" aria-hidden="true">${slides.map((_, i) => html`<i class="${i === 0 ? 'on' : ''}"></i>`)}</div>
     </div>
     ${p.images && p.images.length ? '' : html`<p class="photo-note">Иллюстрация-заглушка. Реальные фото добавляются в js/data/products.js.</p>`}

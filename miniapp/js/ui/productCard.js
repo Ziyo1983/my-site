@@ -12,6 +12,14 @@ export const favButton = (id, cls = '') => {
     aria-pressed="${on}" aria-label="${on ? 'Убрать из избранного' : 'В избранное'}">${raw(icon(on ? 'heartFill' : 'heart'))}</button>`;
 };
 
+// Счётчик «глаз»: сколько людей открывали товар. Нет просмотров — ничего не показываем.
+export const viewsPill = (p) => {
+  const n = p.views | 0;
+  if (n < 1) return '';
+  const txt = n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n);
+  return html`<span class="views-pill" title="Смотрели: ${n}" aria-label="Смотрели: ${n}">${raw(icon('eye'))}${txt}</span>`;
+};
+
 export const hasPrice = (p) => p.price != null;
 
 export const priceBlock = (p) => hasPrice(p)
@@ -29,6 +37,7 @@ export function productCard(p) {
     <a class="pcard-media tint-${p.tint || 'grey'}" href="#/product/${p.id}" aria-label="${p.title}">
       ${media(p)}
       ${p.badge ? html`<span class="badge badge-${p.badge}">${BADGES[p.badge]}</span>` : ''}
+      ${viewsPill(p)}
     </a>
     ${favButton(p.id)}
     <div class="pcard-body">

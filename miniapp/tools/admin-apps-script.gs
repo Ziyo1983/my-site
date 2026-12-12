@@ -3,7 +3,7 @@
 // Токены и пароли здесь не нужны.
 
 const TZ = 'Asia/Tashkent';
-const IGNORE_IDS = []; // Telegram ID в кавычках, чьи заходы не считать: ['123456789']
+const IGNORE_IDS = ['299865609']; // Telegram ID в кавычках, чьи заходы не считать (ни в «События», ни в счётчике просмотров): ['123456789']
 const CACHE_SEC = 60;  // каталог кэшируется на минуту: правка в таблице видна в магазине через ~1 минуту
 
 const P_HEAD = ['ID', 'Название', 'Категория', 'Цена', 'Остаток', 'Краткое', 'Описание', 'Характеристики', 'Фото', 'Бренд',
@@ -95,6 +95,20 @@ function settings_(rows) {
   return out;
 }
 
+// Сколько разных людей открывали каждый товар за всё время: { 'id-товара': число }. rows — данные листа «События» с заголовками.
+function viewsFromEvents_(rows, ignore) {
+  const seen = {};
+  objects_(rows).forEach((r) => {
+    if (str_(r['Событие']) !== 'Открыл товар') return;
+    const pid = str_(r['Товар ID']), uid = str_(r['ID']);
+    if (!pid || !uid || (ignore || []).indexOf(uid) !== -1) return;
+    (seen[pid] = seen[pid] || {})[uid] = 1;
+  });
+  const out = {};
+  Object.keys(seen).forEach((pid) => { out[pid] = Object.keys(seen[pid]).length; });
+  return out;
+}
+
 // ---------- веб-приложение ----------
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'catalog') return json_(catalog_());
@@ -108,6 +122,7 @@ function catalog_() {
   const ss = ss_();
   const get = (name) => { const sh = ss.getSheetByName(name); return sh && sh.getLastRow() ? sh.getDataRange().getValues() : []; };
   const data = rowsToCatalog_({ products: get('Товары'), categories: get('Категории'), settings: get('Настройки') });
+  data.views = viewsFromEvents_(get('События'), IGNORE_IDS); // счётчик «глаз» на карточках
   try { const s = JSON.stringify(data); if (s.length < 90000) cache.put('catalog', s, CACHE_SEC); } catch (err) { /* кэш не обязателен */ }
   return data;
 }
