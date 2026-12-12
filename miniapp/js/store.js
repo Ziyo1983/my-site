@@ -60,10 +60,13 @@ export const store = {
   // заказы
   orders: () => orders,
   getOrder: (id) => orders.find((o) => o.id === id),
+  // Номер заказа уникален среди всех клиентов: «AB-МММДД-ххх» (месяц-день + 3 случайные цифры).
+  // Раньше счётчик шёл на каждом телефоне с 1001, и у разных клиентов номера совпадали.
   nextOrderId() {
-    const seq = read('orderSeq', 1000) + 1;
-    write('orderSeq', seq);
-    return 'AB-' + seq;
+    const d = new Date();
+    const md = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    const rnd = String(Math.floor(Math.random() * 900) + 100);
+    return 'AB-' + md + '-' + rnd;
   },
   updateOrder(id, patch) { orders = orders.map((o) => (o.id === id ? { ...o, ...patch } : o)); write('orders', orders); emit('orders'); },
   addOrder(order) { orders = [order, ...orders]; write('orders', orders); emit('orders'); },

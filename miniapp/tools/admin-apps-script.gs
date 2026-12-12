@@ -4,6 +4,7 @@
 
 const TZ = 'Asia/Tashkent';
 const IGNORE_IDS = ['299865609']; // Telegram ID в кавычках, чьи заходы не считать (ни в «События», ни в счётчике просмотров): ['123456789']
+const OWNER_CHAT_ID = '299865609'; // кому слать уведомления о заказах (ваш Telegram ID — не секрет). Токен бота хранится в «Свойствах скрипта» (BOT_TOKEN), не в коде
 const CACHE_SEC = 60;  // каталог кэшируется на минуту: правка в таблице видна в магазине через ~1 минуту
 
 const P_HEAD = ['ID', 'Название', 'Категория', 'Цена', 'Остаток', 'Краткое', 'Описание', 'Характеристики', 'Фото', 'Бренд',
@@ -132,17 +133,19 @@ function doPost(e) {
     lock.waitLock(10000);
     const d = JSON.parse(e.postData.contents);
     if (!d || !d.e) return out_('skip');
-    if (IGNORE_IDS.indexOf(String(d.uid)) !== -1) return out_('ignored');
     const clean = (v, n) => String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").slice(0, n || 200); // защита от формул
     const ss = ss_();
-    if (d.e === 'order_new') { // новый заказ в лист «Заказы»
+    if (d.e === 'order_new') { // новый заказ в лист «Заказы» (заказы пишем всегда, фильтр IGNORE_IDS — только для статистики)
       const sh = ss.getSheetByName('Заказы') || setup().orders;
       const id = clean(d.id, 30);
       if (id && sh.getLastRow() > 1 && sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().some((r) => r[0] === id)) return out_('dup');
       sh.appendRow([id, new Date(), 'новый', clean(d.name, 100), clean(d.phone, 40), clean(d.method, 20), clean(d.city, 60), clean(d.address, 300),
-        clean(d.comment, 500), clean(d.items, 1000), Number(d.sum) || '', clean(d.channel, 20), (d.user ? '@' + clean(d.user, 60) : '') + (d.uid ? ' (' + clean(d.uid, 40) + ')' : '')]);
+        clean(d.comment, 500), clean(d.items, 1000), Number(d.sum) || '', clean(d.channel, 20),
+        (d.user ? '@' + clean(d.user, 60) : '') + (d.uid ? (d.user ? ' · ' : '') + 'id ' + clean(d.uid, 40) : '')]);
+      notifyOrder_(d);
       return out_('ok');
     }
+    if (IGNORE_IDS.indexOf(String(d.uid)) !== -1) return out_('ignored');
     if (!EVENTS[d.e]) return out_('skip');
     const sh = ss.getSheetByName('События') || setup().events;
     sh.appendRow([
@@ -156,6 +159,48 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- уведомление владельцу в Telegram о новом заказе ----------
+// Чистая функция: текст сообщения (проверяется тестом в Node)
+function orderText_(d) {
+  const t = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n || 200);
+  const where = [t(d.method, 20), t(d.city, 60), t(d.address, 300)].filter(Boolean).join(', ');
+  const who = [d.user ? '@' + t(d.user, 60) : '', d.uid ? 'id ' + t(d.uid, 40) : ''].filter(Boolean).join(' · ');
+  const sum = Number(d.sum);
+  const lines = ['🛒 Новый заказ ' + t(d.id, 30), ''];
+  if (t(d.name)) lines.push('Имя: ' + t(d.name, 100));
+  if (t(d.phone)) lines.push('Телефон: ' + t(d.phone, 40));
+  if (where) lines.push('Получение: ' + where);
+  if (t(d.comment)) lines.push('Комментарий: ' + t(d.comment, 500));
+  if (who) lines.push('Telegram: ' + who);
+  lines.push('', 'Состав: ' + (t(d.items, 1000) || '—'));
+  if (sum) lines.push('Сумма: ' + String(Math.round(sum)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' сум');
+  lines.push('', 'Заказ записан в лист «Заказы».');
+  return lines.join('\n');
+}
+
+// Отправка в Telegram. Токен бота — только в «Свойствах скрипта» (BOT_TOKEN); нет токена или сбой — заказ всё равно записан.
+function notifyOrder_(d) {
+  try {
+    const token = PropertiesService.getScriptProperties().getProperty('BOT_TOKEN');
+    if (!token) return false;
+    const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ chat_id: OWNER_CHAT_ID, text: orderText_(d), disable_web_page_preview: true }),
+    });
+    return res.getResponseCode() === 200;
+  } catch (err) { return false; }
+}
+
+// Ручная проверка: выберите testNotify и нажмите «Выполнить». Первый запуск попросит разрешение на внешние запросы.
+function testNotify() {
+  if (!PropertiesService.getScriptProperties().getProperty('BOT_TOKEN')) {
+    Logger.log('Нет BOT_TOKEN: Настройки проекта → Свойства скрипта → добавить BOT_TOKEN (токен бота из BotFather).');
+    return;
+  }
+  const ok = notifyOrder_({ id: 'AB-ТЕСТ', name: 'Тест', phone: '+998 90 000 00 00', method: 'самовывоз', items: 'Проверка уведомления ×1 — 0', sum: 0, uid: OWNER_CHAT_ID });
+  Logger.log(ok ? 'Отправлено: проверьте Telegram.' : 'Не отправилось: проверьте токен и что вы нажали /start у бота.');
 }
 
 function out_(t) { return ContentService.createTextOutput(t); }
