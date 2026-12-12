@@ -502,7 +502,7 @@
       // Mijoz qatori: mashina surati, ism, telefon, Telegram nik, oxirgi xizmat; pastda tezkor tugmalar
       const row = (c) => `<div class="row cl-row"><button class="cl-main" data-act="client" data-id="${c.id}">${c.last_photo ? `<img class="thumb big" loading="lazy" alt="" src="/api/job-photos/${c.last_photo}">` : `<span class="thumb big ph">${icon('user')}</span>`}
         <span class="row-main"><b>${esc(c.name || t('cl.no_name'))}</b><span class="row-sub">${esc(phoneFmt(c.phone))}${c.tg ? ` · @${esc(c.tg)}` : ''}</span>${c.last_tint || c.last_film ? `<span class="row-sub">${esc([c.last_tint, c.last_film].filter(Boolean).join(' · '))}</span>` : ''}<span class="row-sub">${esc(t('cl.visits', { n: c.visits }))} · ${esc(t('cl.last', { n: daysAgo(c.last_visit) }))}</span></span></button>
-        <span class="cl-btns">${contactBtns(c, r.reminder_text, cl.tab === 'due')}${cl.tab === 'due' ? `<button class="btn primary sm" data-act="cl-done" data-id="${c.id}">${esc(t('cl.done'))}</button>` : ''}</span></div>`;
+        <span class="cl-btns">${contactBtns(c, r.reminder_text)}${cl.tab === 'due' ? `<button class="btn primary sm" data-act="cl-done" data-id="${c.id}">${esc(t('cl.done'))}</button>` : ''}</span></div>`;
       html = items.length ? `<div class="list">${items.map(row).join('')}</div>` : '';
     }
     if (!photos) cl.rtext = r.reminder_text;
