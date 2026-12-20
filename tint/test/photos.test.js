@@ -43,9 +43,9 @@ test.before(async () => {
 });
 test.after(() => { srv.close(); mock.close(); delete process.env.TELEGRAM_API; });
 
-test('yuklash: faqat JPEG; kirmagan va sherik rad etiladi', async () => {
+test('yuklash: faqat JPEG; kirmagan rad etiladi, sherik yuklay oladi', async () => {
   assert.equal((await upload(mkc())).status, 401);
-  assert.equal((await upload(partner)).status, 403);
+  assert.equal((await upload(partner)).status, 200);
   assert.equal((await upload(m1, Buffer.from('<html><script>alert(1)</script>' + 'x'.repeat(2000)))).json.error, 'bad_photo');
   assert.equal((await upload(m1, Buffer.from([0xFF, 0xD8, 0xFF]))).status, 400); // juda kichik
   assert.equal((await upload(m1, Buffer.alloc(0))).status, 400);
@@ -136,4 +136,15 @@ test('nusxa katta bo\'lsa Telegram\'ga suratsiz ketadi (ogohlantirish bilan); qo
     assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0); assert.equal(calls.filter((c) => c.method === 'sendMessage').length, 1);
   } finally { SNAP.limits.max = keep; }
   const dl = await call(owner, 'GET', '/api/backup'); assert.equal(dl.status, 200); assert.ok(dl.buf.length >= full - 2000); // qo'lda yuklash — suratlar bilan
+});
+
+test('sherik ham surat qo\'shib ish yozadi; ulanmagan suratni o\'zi ko\'radi, boshqalar ko\'rmaydi; ishga ulangach unga yopiladi', async () => {
+  const up = await upload(partner); assert.equal(up.status, 200);
+  assert.equal((await call(partner, 'GET', `/api/job-photos/${up.json.id}`)).status, 200); // ulanmagan, o'ziniki
+  assert.equal((await call(m1, 'GET', `/api/job-photos/${up.json.id}`)).status, 404);
+  assert.equal((await call(owner, 'GET', `/api/job-photos/${up.json.id}`)).status, 200);
+  const r = await job(partner, { master_id: m1Id, photo_id: up.json.id }); assert.equal(r.status, 200);
+  assert.equal((await call(owner, 'GET', '/api/jobs')).json.jobs[0].photo_id, up.json.id);
+  assert.equal((await call(partner, 'GET', `/api/job-photos/${up.json.id}`)).status, 404); // ulangan surat — sherikka ko'rsatilmaydi
+  assert.equal((await call(partner, 'GET', '/api/jobs')).json.jobs[0].photo_id, null);
 });

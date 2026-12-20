@@ -636,8 +636,7 @@ route('POST', '/api/clients/:id/reminded', { owner: true }, (ctx) => {
 const PHOTO_MAX = 3_000_000;
 const isJpeg = (b) => b && b.length > 1000 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF; // JPEG imzosi; boshqa fayl turi qabul qilinmaydi
 route('POST', '/api/job-photos', { rawBody: PHOTO_MAX }, (ctx) => {
-  const { db, user } = ctx;
-  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  const { db, user } = ctx; // egasi, usta va sherik surat yuklay oladi (sherik ham ish yozadi)
   if (!isJpeg(ctx.rawBody)) throw new HttpError(400, 'bad_photo');
   db.prepare('DELETE FROM job_photos WHERE job_id IS NULL AND created_at < ?').run(new Date(Date.now() - 864e5).toISOString()); // ishga ulanmay qolganlar
   if (db.prepare('SELECT COUNT(*) c FROM job_photos WHERE job_id IS NULL AND user_id=?').get(user.id).c >= 10) throw new HttpError(429, 'photo_busy');
@@ -647,7 +646,8 @@ route('POST', '/api/job-photos', { rawBody: PHOTO_MAX }, (ctx) => {
 route('GET', '/api/job-photos/:id', (ctx) => {
   const row = ctx.db.prepare('SELECT p.id, p.user_id, p.job_id, p.mime, p.data, j.master_id FROM job_photos p LEFT JOIN jobs j ON j.id = p.job_id WHERE p.id=?').get(Number(ctx.params.id));
   const u = ctx.user;
-  const ok = row && (u.role === 'owner' || (u.role === 'master' && (row.job_id ? row.master_id === u.id : row.user_id === u.id)));
+  // egasi — hammasi; usta — o'z ishlari; yuklagan kishi (sherik ham) — hali ishga ulanmagan o'z surati (ko'rib chiqish uchun)
+  const ok = row && (u.role === 'owner' || (row.job_id ? u.role === 'master' && row.master_id === u.id : row.user_id === u.id));
   if (!ok) throw new HttpError(404, 'not_found'); // mavjudligi ham oshkor bo'lmaydi
   return { raw: { status: 200, type: row.mime, inline: true, cache: 'private, max-age=86400', filename: `car-${row.id}.jpg`, body: row.data } };
 });
