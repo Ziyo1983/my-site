@@ -90,7 +90,7 @@ test('migratsiya v14 → v15: Telegram ustuni, trigger yangilanadi, eski ma\'lum
   const d = new DatabaseSync(':memory:'); migrate(d, 14);
   d.exec("INSERT INTO clients(phone,name,created_at) VALUES('+998900000000','A','2026-01-01')");
   migrate(d);
-  assert.equal(d.prepare('PRAGMA user_version').get().user_version, 16);
+  assert.equal(d.prepare('PRAGMA user_version').get().user_version, 17);
   assert.equal(d.prepare('SELECT tg FROM clients').get().tg, '');
   assert.equal(d.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE type='trigger' AND name IN ('jobs_no_update','jobs_client_once')").get().c, 2);
   assert.equal(d.prepare('PRAGMA foreign_key_check').all().length, 0);

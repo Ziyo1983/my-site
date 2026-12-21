@@ -104,6 +104,11 @@ window.TINT = window.TINT || {};
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     logout: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
     camera: '<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4Z"/><circle cx="12" cy="13.500" r="3.500"/>',
+    instagram: '<rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".8"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.970A5.500 5.500 0 0 0 7 9.500 4.300 4.300 0 0 0 7 18Z"/>',
+    rain: '<path d="M7 15h10a4 4 0 0 0 .5-7.970A5.500 5.500 0 0 0 7 6.500 4.300 4.300 0 0 0 7 15Z"/><path d="M8 18l-1 2.500M12 18l-1 2.500M16 18l-1 2.500"/>',
+    snow: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"/>',
     car: '<path d="M4 17v-5l2-5h12l2 5v5M2.500 17h19M7 17v2.500M17 17v2.500"/><path d="M4 12h16"/>',
     coins: '<circle cx="9" cy="9" r="6"/><path d="M15.500 7.500A6 6 0 1 1 7.500 15.500"/>',
     minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
@@ -122,7 +127,7 @@ window.TINT = window.TINT || {};
     if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
     const el = document.createElement('div'); el.className = `toast ${kind}`; el.textContent = msg; box.appendChild(el);
     requestAnimationFrame(() => el.classList.add('in'));
-    setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 4500 : 2600);
+    setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); }, kind === 'err' ? 4500 : kind === 'long' ? 9000 : 2600);
   };
 
   const sheets = [];

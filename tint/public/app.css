@@ -330,3 +330,14 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 /* O'ngdan chapga yuradi. Egasi aynan harakatlanishini so'ragan: "harakatni kamaytirish" yoqilgan telefonda ham yuradi (bosib tursa to'xtaydi) */
 @keyframes tk-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .ticker .tk-track { animation-duration: var(--tk, 60s) !important; animation-iteration-count: infinite !important; } } /* umumiy "harakatni kamaytirish" qoidasidan istisno */
+
+/* Instagram tugmasi va ob-havo ko'rsatkichi */
+.tb-r { display: flex; align-items: center; gap: 6px; flex: none; }
+@media (max-width: 899.98px) { .topbar .tb-brand b { font-size: 15px; } .topbar .ig-btn { width: 34px; height: 34px; } .topbar .ig-btn .ic { width: 19px; height: 19px; } .topbar .seg button { padding-left: 6px; padding-right: 6px; min-width: 0; font-size: 13px; } .topbar { gap: 8px; } }
+.ig-btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: var(--text); flex: none; transition: transform .15s; }
+.ig-btn:active { transform: scale(.9); } .ig-btn .ic { width: 21px; height: 21px; }
+.side-foot { display: flex; align-items: center; gap: 8px; }
+.ticker { display: flex; align-items: stretch; }
+.tk-clip { flex: 1; min-width: 0; overflow: hidden; }
+.wx { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 0 12px; border-right: .5px solid var(--sep); color: var(--text); font-size: 14px; }
+.wx[hidden] { display: none; } .wx .ic { width: 18px; height: 18px; color: var(--accent); } .wx b { font-weight: 700; }

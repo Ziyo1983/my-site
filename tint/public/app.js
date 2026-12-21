@@ -48,7 +48,34 @@
     const sec = Math.max(30, Math.round(items.join(' ').length / 5)); // ~5 belgi/soniya: o'qishga qulay tezlik
     return `<div class="tk-track" style="--tk:${sec}s">${one}${one}</div>`;
   }
-  function refreshTicker() { const el = document.getElementById('ticker'); if (el) el.innerHTML = tickerHtml(); }
+  function refreshTicker() { const el = document.getElementById('tk-clip'); if (el) el.innerHTML = tickerHtml(); drawWeather(); }
+  const igBtn = () => `<button type="button" class="ig-btn" data-act="ig-open" aria-label="Instagram">${icon('instagram')}</button>`;
+  /* ----- Ob-havo: server orqali (30 daqiqa keshlanadi); yuqoridagi lentaning chap tomonida qisqa ko'rsatkich ----- */
+  let WX = null; let wxTimer = null;
+  const wxKind = (c) => (c === 0 ? 'clear' : c <= 2 ? 'part' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 || (c >= 80 && c <= 82) ? 'rain' : c <= 77 || c === 85 || c === 86 ? 'snow' : c >= 95 ? 'storm' : 'rain');
+  const WXI = { clear: 'sun', part: 'cloud', cloud: 'cloud', fog: 'cloud', rain: 'rain', snow: 'snow', storm: 'rain' };
+  const sgn = (n) => (n > 0 ? '+' + n : String(n));
+  function drawWeather() {
+    const b = document.getElementById('wx'); if (!b) return;
+    if (!WX) { b.hidden = true; return; }
+    b.hidden = false; b.innerHTML = `${icon(WXI[wxKind(WX.code)])}<b>${esc(sgn(WX.temp))}°</b>`; b.title = t('city.' + WX.city);
+  }
+  async function loadWeather() {
+    clearTimeout(wxTimer);
+    try { WX = (await api('GET', '/weather')).weather; } catch { /* ob-havo bo'lmasa — ko'rsatkich yashirin */ }
+    drawWeather(); wxTimer = setTimeout(loadWeather, 30 * 60 * 1000);
+  }
+  const wxInfo = () => {
+    if (!WX) return;
+    const k = wxKind(WX.code);
+    const tip = WX.temp <= 8 ? 'wx.cold' : WX.temp >= 35 ? 'wx.hot' : (k === 'rain' || k === 'storm' || k === 'snow' || (WX.humidity ?? 0) >= 80) ? 'wx.wet' : (WX.wind ?? 0) >= 8 ? 'wx.wind' : '';
+    T.toast(`${t('wx.info', { city: t('city.' + WX.city), c: t('wx.' + k).toLowerCase(), t: sgn(WX.temp), max: WX.tmax ?? WX.temp, min: WX.tmin ?? WX.temp, h: WX.humidity ?? '—', w: WX.wind ?? '—' })}${tip ? ' ' + t(tip) : ''}`, 'long');
+  };
+  const igOpen = () => {
+    const h = S.user?.instagram;
+    if (h) window.open(`https://instagram.com/${encodeURIComponent(h)}`, '_blank', 'noopener');
+    else { T.toast(t('ig.empty')); location.hash = '#/profile'; }
+  };
   function setLang(l, persist = true) {
     T.lang = l; store.set('lang', l); document.documentElement.lang = l;
     document.title = t('app.name'); queueMicrotask(refreshTicker);
@@ -88,7 +115,7 @@
     S.range = presetRange('today'); // ilova ochilganda — bugungi ishlar
     if (!location.hash || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', (resume && lastRoute(user.role)) || '#/home');
     renderShell(); route();
-    pollPending(); T.onEnter?.();
+    loadWeather(); pollPending(); T.onEnter?.();
   }
   const loadMeta = async () => { S.meta = await api('GET', '/meta'); T.rate = S.meta.usd_rate || T.rate; T.unit = S.meta.film_unit === 'm2' ? 'm2' : 'm'; const w = Number(S.meta.film_waste_pct); T.waste = Number.isFinite(w) ? w : 0; };
 
@@ -96,7 +123,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-ticker3</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-extras1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -165,9 +192,9 @@
     app.innerHTML = `<div class="shell">
       <aside class="side"><div class="brand"><img src="icon.svg" alt="" width="36" height="36"><div><b>${BRAND}</b><small>${esc(S.user.full_name)}</small></div></div>
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
-        <div class="side-foot">${langSeg()}</div></aside>
-      <header class="topbar"><span class="tb-brand"><img src="logo-192.png" alt="" width="28" height="28"><b>${BRAND}</b></span>${langSeg()}</header>
-      <div class="main"><div class="ticker" id="ticker" aria-label="">${tickerHtml()}</div><main id="view" tabindex="-1"></main></div>
+        <div class="side-foot">${igBtn()}${langSeg()}</div></aside>
+      <header class="topbar"><span class="tb-brand"><img src="logo-192.png" alt="" width="28" height="28"><b>${BRAND}</b></span><span class="tb-r">${igBtn()}${langSeg()}</span></header>
+      <div class="main"><div class="ticker" id="ticker"><button type="button" class="wx" id="wx" data-act="wx-info" hidden></button><div class="tk-clip" id="tk-clip">${tickerHtml()}</div></div><main id="view" tabindex="-1"></main></div>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
 
@@ -231,6 +258,6 @@
   async function busy(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } }
 
   // ====== quyidagi bo'limlar views.js ichida: ======
-  T.core = { refreshTicker, S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending, pollPending };
+  T.core = { wxInfo, igOpen, loadWeather, refreshTicker, S, api, errMsg, fail, $, $$, store, route, setView, stale, rangeBar, qs, autoGroup, chartRow, curSwitch, pageHead, kv, stat, lowBanner, opts, fd, frow, sw, share, busy, isOwner, isStaff, hasPartner, mineL, otherL, loadMeta, presetRange, applyTheme, setLang, enter, showLogin, showSetup, ApiError, ROUTES, langSeg, renderShell, authScreen, setPending, pollPending };
   T.boot = boot;
 })(window.TINT);

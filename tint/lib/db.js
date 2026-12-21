@@ -346,6 +346,9 @@ CREATE TABLE car_models (
   updated_at TEXT NOT NULL
 );`;
 
+// v17: har bir foydalanuvchining Instagram nomi (yuqoridagi tugma o'z sahifasini ochadi)
+const SCHEMA_V17 = "ALTER TABLE users ADD COLUMN instagram TEXT NOT NULL DEFAULT '';";
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -389,6 +392,10 @@ function migrate(db, maxVersion = 99) {
   if (v < 16 && maxVersion >= 16) {
     db.exec('BEGIN');
     try { db.exec(SCHEMA_V16); db.exec('PRAGMA user_version = 16'); db.exec('COMMIT'); v = 16; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  if (v < 17 && maxVersion >= 17) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V17); db.exec('PRAGMA user_version = 17'); db.exec('COMMIT'); v = 17; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
 }
 

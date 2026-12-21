@@ -34,6 +34,14 @@ function normTg(v) {
   return s;
 }
 
+// Instagram: "@nik", "nik" yoki instagram.com havolasi → faqat nik (1–30 belgi: lotin, raqam, nuqta, pastki chiziq). Bo'sh bo'lishi mumkin.
+function normIg(v) {
+  let s = String(v ?? '').trim(); if (!s) return '';
+  s = s.replace(/^https?:\/\/(www\.)?(instagram\.com|instagr\.am)\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(s)) throw bad('instagram');
+  return s;
+}
+
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
 // Mashina katalogi: oyna qismlari (hozircha faqat tonirovka). "other" katalogda yo'q.
 const CAR_PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
@@ -362,7 +370,7 @@ const buildOwnerReport = (db, from, to) => reportFile(db, db.prepare("SELECT * F
 const routes = [];
 const route = (method, path, opts, fn) => routes.push({ method, re: new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), opts: typeof opts === 'function' ? {} : opts, fn: typeof opts === 'function' ? opts : fn });
 
-const userDto = (u) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, lang: u.lang });
+const userDto = (u) => ({ id: u.id, username: u.username, full_name: u.full_name, role: u.role, lang: u.lang, instagram: u.instagram || '' });
 
 // Holat + joriy foydalanuvchi (kirmagan bo'lsa user: null) — bitta so'rov, brauzer konsolida 401 shovqini yo'q
 route('GET', '/api/status', { public: true }, (ctx) => ({ setup_needed: ctx.db.prepare('SELECT COUNT(*) c FROM users').get().c === 0, setup_code_required: !!process.env.SETUP_CODE, user: ctx.user ? userDto(ctx.user) : null }));
@@ -424,6 +432,7 @@ route('PATCH', '/api/me', (ctx) => {
   const b = ctx.body; const sets = []; const args = []; const changed = {};
   if (b.lang !== undefined) { if (!['ru', 'uz', 'en'].includes(b.lang)) throw bad('lang'); sets.push('lang=?'); args.push(b.lang); changed.lang = b.lang; }
   if (b.full_name !== undefined) { const n = text(b.full_name, 'full_name', { min: 1, max: 80 }); sets.push('full_name=?'); args.push(n); changed.full_name = n; }
+  if (b.instagram !== undefined) { const ig = normIg(b.instagram); sets.push('instagram=?'); args.push(ig); changed.instagram = ig; }
   if (sets.length) { ctx.db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...args, ctx.user.id); audit(ctx, 'profile_update', 'user', ctx.user.id, changed); }
   return { user: userDto(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(ctx.user.id)) };
 });
@@ -1063,7 +1072,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -1094,6 +1103,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     if (n !== REM.days(ctx.db)) ch.reminder_days = { from: REM.days(ctx.db), to: n };
     setSetting(ctx.db, 'rem_days', n);
   }
+  if (ctx.body.weather_city !== undefined) {
+    if (!CITIES[ctx.body.weather_city]) throw bad('weather_city');
+    if (ctx.body.weather_city !== cityOf(ctx.db)) ch.weather_city = { from: cityOf(ctx.db), to: ctx.body.weather_city };
+    setSetting(ctx.db, 'weather_city', ctx.body.weather_city);
+  }
   if (ctx.body.ticker_text !== undefined) {
     const tk = text(ctx.body.ticker_text, 'ticker_text', { max: 1500, multiline: true });
     if (tk !== (getSetting(ctx.db, 'ticker_text') || '')) ch.ticker_text = true;
@@ -1120,6 +1134,28 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
 });
 
 // Markaziy bank kursini serverning o'zi oladi (tashqi manzil — faqat egasi tugmani bosganda)
+/* ----- Ob-havo (Open-Meteo, kalit kerak emas). Server so'raydi va 30 daqiqa eslab qoladi — telefon tashqi saytga bormaydi. Shahar — sozlamada (egasi). ----- */
+const CITIES = { tashkent: [41.2995, 69.2401], samarkand: [39.654, 66.9597], bukhara: [39.7747, 64.4286], andijan: [40.7821, 72.3442], namangan: [40.9983, 71.6726], fergana: [40.3864, 71.7864], nukus: [42.4531, 59.6103], karshi: [38.8606, 65.789], termez: [37.2242, 67.2783], urgench: [41.5506, 60.6317], navoi: [40.0844, 65.3792], jizzakh: [40.1158, 67.8422], gulistan: [40.4897, 68.7842] };
+const WEATHER_URL = () => process.env.WEATHER_URL || 'https://api.open-meteo.com/v1/forecast';
+const weatherCache = new Map();
+const cityOf = (db) => { const c = getSetting(db, 'weather_city'); return CITIES[c] ? c : 'tashkent'; };
+route('GET', '/api/weather', async (ctx) => {
+  const city = cityOf(ctx.db); const hit = weatherCache.get(city);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return { weather: hit.data };
+  try {
+    const [la, lo] = CITIES[city];
+    const url = `${WEATHER_URL()}?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&wind_speed_unit=ms&timezone=auto&forecast_days=1`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const j = await res.json(); const c = j.current || {}; const d = j.daily || {};
+    const n = (x) => (Number.isFinite(Number(x)) && x !== null && x !== undefined ? Math.round(Number(x)) : null);
+    if (n(c.temperature_2m) === null) throw new Error('bad data');
+    const data = { city, temp: n(c.temperature_2m), code: n(c.weather_code) ?? 0, humidity: n(c.relative_humidity_2m), wind: n(c.wind_speed_10m), tmax: n(d.temperature_2m_max?.[0]), tmin: n(d.temperature_2m_min?.[0]) };
+    weatherCache.set(city, { at: Date.now(), data });
+    return { weather: data };
+  } catch { return { weather: hit ? hit.data : null }; } // xizmat ishlamasa — eski ma'lumot yoki hech narsa (xato ko'rsatilmaydi)
+});
+
 const CBU_URL = () => process.env.CBU_URL || 'https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/';
 route('POST', '/api/settings/rate/fetch', { owner: true }, async (ctx) => {
   let rate;

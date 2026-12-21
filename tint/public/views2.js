@@ -289,6 +289,9 @@
   forms.unit = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  forms.weather = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { weather_city: f.elements.weather_city.value }); T.toast(t('saved')); C.loadWeather(); } catch (e) { fail(e); }
+  });
   forms.ticker = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { ticker_text: f.elements.ticker_text.value.trim() }); await C.loadMeta(); C.refreshTicker(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
@@ -318,6 +321,9 @@
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
       <form data-form="unit" class="card stack"><h2>${esc(t('set.unit'))}</h2><p class="hint">${esc(t('set.unit_hint'))}</p>
         <div class="group">${frow(t('f.film_unit'), `<select name="film_unit"><option value="m"${s.film_unit === 'm' ? ' selected' : ''}>${esc(t('unit.m'))}</option><option value="m2"${s.film_unit === 'm2' ? ' selected' : ''}>${esc(t('unit.m2'))}</option></select>`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="weather" class="card stack"><h2>${esc(t('set.weather'))}</h2><p class="hint">${esc(t('set.weather_hint'))}</p>
+        <div class="group">${frow(t('f.weather_city'), `<select name="weather_city">${(s.weather_cities || []).map((c) => `<option value="${c}"${c === s.weather_city ? ' selected' : ''}>${esc(t('city.' + c))}</option>`).join('')}</select>`)}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="ticker" class="card stack"><h2>${esc(t('set.ticker'))}</h2><p class="hint">${esc(t('set.ticker_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.ticker_text'))}</span><textarea name="ticker_text" rows="6" maxlength="1500" placeholder="${esc(t('tick.list').split('\n')[0])}">${esc(s.ticker_text || '')}</textarea></label></div>
@@ -410,10 +416,16 @@
     setView(seq, `${pageHead(t('nav.profile'))}
       <section class="card profile"><span class="avatar big">${esc(T.initials(u.full_name))}</span><div><b>${esc(u.full_name)}</b><small>@${esc(u.username)} · ${esc(t('role.' + u.role))}</small></div></section>
       <section class="card"><h2>${esc(t('p.lang'))}</h2>${C.langSeg().replace('small', '')}<h2 class="mt">${esc(t('p.theme'))}</h2><div class="seg">${['auto', 'light', 'dark'].map((x) => `<button data-act="theme" data-v="${x}" class="${S.theme === x ? 'on' : ''}">${esc(t('theme.' + x))}</button>`).join('')}</div></section>
+      <form data-form="instagram" class="card stack"><h2>${esc(t('p.instagram'))}</h2><p class="hint">${esc(t('p.ig_hint'))}</p>
+        <div class="group">${frow(t('f.instagram'), `<input name="instagram" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@nik" value="${esc(u.instagram ? '@' + u.instagram : '')}">`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <section class="card"><h2>${esc(t('p.app'))}</h2><p class="hint">${esc(ios ? t('p.install_ios') : t('p.install'))}</p>${canInstall ? `<button class="btn tint" data-act="install">${esc(t('p.install_btn'))}</button>` : ''}</section>
       <form data-form="password" class="card stack"><h2>${esc(t('p.password'))}</h2><div class="group">${frow(t('f.current'), `<input type="password" name="current" autocomplete="current-password" required>`)}${frow(t('f.new_password'), `<input type="password" name="next" autocomplete="new-password" required minlength="8">`)}</div><p class="hint">${esc(t('setup.pw_hint'))}</p><button class="btn primary" type="submit">${esc(t('p.password_do'))}</button></form>
       <button class="btn danger big" data-act="logout">${icon('logout')} ${esc(t('logout'))}</button>`);
   }
+  forms.instagram = (f) => busy($('button[type=submit]', f), async () => {
+    try { const r = await api('PATCH', '/me', { instagram: f.elements.instagram.value }); S.user.instagram = r.user.instagram; T.toast(t('p.ig_saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.password = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/me/password', { current: f.current.value, next: f.next.value }); f.reset(); T.toast(t('p.password_ok')); } catch (e) { fail(e); } });
 
   Object.assign(C.ROUTES, { stock: vStock, reports: vReports, more: vMore, masters: vMasters, settings: vSettings, audit: vAudit, profile: vProfile });
@@ -421,6 +433,8 @@
   /* =================== UMUMIY HODISALAR =================== */
   Object.assign(actions, {
     'sheet-close': () => T.closeSheet(),
+    'wx-info': () => C.wxInfo(),
+    'ig-open': () => C.igOpen(),
     reload: () => location.reload(),
     'reload-view': () => C.route(),
     'chart-pick': (el) => T.chartPick(el),
