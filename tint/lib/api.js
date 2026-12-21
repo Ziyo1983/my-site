@@ -443,7 +443,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
+    ticker: getSetting(db, 'ticker_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -1063,7 +1063,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -1093,6 +1093,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const n = Math.round(num(ctx.body.reminder_days, 'reminder_days', { min: 0, max: 1000 }));
     if (n !== REM.days(ctx.db)) ch.reminder_days = { from: REM.days(ctx.db), to: n };
     setSetting(ctx.db, 'rem_days', n);
+  }
+  if (ctx.body.ticker_text !== undefined) {
+    const tk = text(ctx.body.ticker_text, 'ticker_text', { max: 1500, multiline: true });
+    if (tk !== (getSetting(ctx.db, 'ticker_text') || '')) ch.ticker_text = true;
+    setSetting(ctx.db, 'ticker_text', tk);
   }
   if (ctx.body.reminder_text !== undefined) {
     const tx0 = text(ctx.body.reminder_text, 'reminder_text', { max: 500, multiline: true });

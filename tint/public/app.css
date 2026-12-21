@@ -321,3 +321,11 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .car-in small { font-size: 12px; }
 .car-save { margin: 8px 16px 10px; width: calc(100% - 32px); }
 @media (max-width: 380px) { .car-in input { width: 56px; } }
+
+/* Yuqori yugurma satr (hadis / foydali eslatma) */
+.ticker { position: sticky; top: 0; z-index: 6; overflow: hidden; background: var(--card); border-bottom: .5px solid var(--sep); border-radius: 0 0 var(--r-sm) var(--r-sm); margin: 0 0 10px; }
+.tk-track { display: inline-flex; white-space: nowrap; padding: 9px 0; line-height: 20px; will-change: transform; animation: tk-run linear infinite; }
+.tk-track span { padding: 0 28px; font-size: 14px; color: var(--muted); } .tk-track span::before { content: '❖'; margin-right: 12px; color: var(--accent); }
+.ticker:active .tk-track { animation-play-state: paused; }
+@keyframes tk-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .ticker { overflow-x: auto; } .tk-track { animation: none; } }

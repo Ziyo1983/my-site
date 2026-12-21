@@ -62,3 +62,11 @@ test('katalogdagi oynalar ish bilan birga saqlanadi; katalogni o\'chirish eski i
   const again = await call(owner, 'GET', `/api/jobs?from=2020-01-01&to=${(await call(owner, 'GET', '/api/meta')).json.today}`);
   assert.equal(again.json.jobs[0].car, car.name);
 });
+
+test('yugurma satr matni: faqat egasi yozadi, hamma meta orqali ko\'radi', async () => {
+  assert.equal((await call(owner, 'GET', '/api/meta')).json.ticker, '');
+  assert.equal((await call(m1, 'PUT', '/api/settings', { ticker_text: 'x' })).status, 403);
+  assert.equal((await call(owner, 'PUT', '/api/settings', { ticker_text: ' Birinchi \n\n Ikkinchi ' })).status, 200);
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.ticker, 'Birinchi\n\nIkkinchi'); // bo'sh qatorni mijoz tashlab yuboradi
+  assert.equal((await call(owner, 'PUT', '/api/settings', { ticker_text: 'a'.repeat(1501) })).status, 400);
+});

@@ -289,6 +289,9 @@
   forms.unit = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  forms.ticker = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { ticker_text: f.elements.ticker_text.value.trim() }); await C.loadMeta(); C.refreshTicker(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.reminders = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
     try { await api('PUT', '/settings', { reminder_days: T.parseDec(d.reminder_days) || 0, reminder_text: d.reminder_text.trim() }); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
@@ -315,6 +318,9 @@
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
       <form data-form="unit" class="card stack"><h2>${esc(t('set.unit'))}</h2><p class="hint">${esc(t('set.unit_hint'))}</p>
         <div class="group">${frow(t('f.film_unit'), `<select name="film_unit"><option value="m"${s.film_unit === 'm' ? ' selected' : ''}>${esc(t('unit.m'))}</option><option value="m2"${s.film_unit === 'm2' ? ' selected' : ''}>${esc(t('unit.m2'))}</option></select>`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="ticker" class="card stack"><h2>${esc(t('set.ticker'))}</h2><p class="hint">${esc(t('set.ticker_hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_text'))}</span><textarea name="ticker_text" rows="6" maxlength="1500" placeholder="${esc(t('tick.list').split('\n')[0])}">${esc(s.ticker_text || '')}</textarea></label></div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="reminders" class="card stack"><h2>${esc(t('set.reminders'))}</h2><p class="hint">${esc(t('set.reminders_hint'))}</p>
         <div class="group">${frow(t('f.reminder_days'), `<input name="reminder_days" inputmode="numeric" value="${s.reminder_days || 0}">`)}
