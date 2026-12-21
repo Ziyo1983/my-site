@@ -349,6 +349,27 @@ CREATE TABLE car_models (
 // v17: har bir foydalanuvchining Instagram nomi (yuqoridagi tugma o'z sahifasini ochadi)
 const SCHEMA_V17 = "ALTER TABLE users ADD COLUMN instagram TEXT NOT NULL DEFAULT '';";
 
+// v18: to'lov usuli (naqd/karta/o'tkazma) ishda, ustalarga to'lovlar jadvali. Yangi ustun ham o'zgarmaslik triggeriga qo'shiladi.
+function migrateV18(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec("ALTER TABLE jobs ADD COLUMN pay_method TEXT NOT NULL DEFAULT 'cash'");
+    const cols = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name).filter((n) => n !== 'client_id');
+    db.exec('DROP TRIGGER jobs_no_update');
+    db.exec(`CREATE TRIGGER jobs_no_update BEFORE UPDATE OF ${cols.map((n) => `"${n}"`).join(',')} ON jobs BEGIN SELECT RAISE(ABORT, 'immutable'); END;`);
+    db.exec(`CREATE TABLE payouts (
+      id INTEGER PRIMARY KEY,
+      master_id INTEGER NOT NULL REFERENCES users(id),
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      paid_on TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    ); CREATE INDEX payouts_master ON payouts(master_id, paid_on);`);
+    db.exec('PRAGMA user_version = 18'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -397,6 +418,7 @@ function migrate(db, maxVersion = 99) {
     db.exec('BEGIN');
     try { db.exec(SCHEMA_V17); db.exec('PRAGMA user_version = 17'); db.exec('COMMIT'); v = 17; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  if (v < 18 && maxVersion >= 18) { migrateV18(db); v = 18; }
 }
 
 function migrateV1(db) {

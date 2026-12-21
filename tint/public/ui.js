@@ -104,6 +104,7 @@ window.TINT = window.TINT || {};
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     logout: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
     camera: '<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4Z"/><circle cx="12" cy="13.500" r="3.500"/>',
+    send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>',
     instagram: '<rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".8"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>',
     cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.970A5.500 5.500 0 0 0 7 9.500 4.300 4.300 0 0 0 7 18Z"/>',

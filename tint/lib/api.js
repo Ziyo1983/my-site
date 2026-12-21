@@ -44,6 +44,7 @@ function normIg(v) {
 
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
 // Mashina katalogi: oyna qismlari (hozircha faqat tonirovka). "other" katalogda yo'q.
+const PAY_METHODS = ['cash', 'card', 'transfer']; // to'lov usullari: naqd, karta, o'tkazma
 const CAR_PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
 const WINDOW_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
 
@@ -151,7 +152,7 @@ function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm), film_cost: l.cost })) : undefined,
     film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
-    owner_share: v.owner_share, other_share: v.other_share, note: j.note, windows: winOf(j), created_at: j.created_at,
+    owner_share: v.owner_share, other_share: v.other_share, pay_method: j.pay_method, note: j.note, windows: winOf(j), created_at: j.created_at,
   };
 }
 function jobMaster(j) {
@@ -160,7 +161,7 @@ function jobMaster(j) {
     tint_name: j.tint_name, film_name: filmName(filmLines(j)), film_m: m(j.film_mm), revenue: j.revenue,
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm) })) : undefined,
     other_expenses: j.other_expenses, master_share: j.master_share,
-    note: j.kind === 'work' ? j.note : '', windows: winOf(j), created_at: j.created_at,
+    note: j.kind === 'work' ? j.note : '', windows: winOf(j), pay_method: j.pay_method, created_at: j.created_at,
   };
 }
 const jobDto = (ctx, j) => {
@@ -231,6 +232,8 @@ function prepareJob(ctx, b) {
   const photoId = b.photo_id === undefined || b.photo_id === null || b.photo_id === '' ? null : Number(b.photo_id);
   if (photoId !== null && !(Number.isInteger(photoId) && photoId > 0)) throw bad('photo_id');
   const plate = text(b.plate, 'plate', { max: 20 }).toUpperCase();
+  const payMethod = b.pay_method === undefined || b.pay_method === '' || b.pay_method === null ? 'cash' : b.pay_method;
+  if (!PAY_METHODS.includes(payMethod)) throw bad('pay_method');
   const note = text(b.note, 'note', { max: 1000, multiline: true });
   const windows = parseWindows(b.windows);
   const masterBp = resolveBp(db, master);
@@ -241,7 +244,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, note, windows, masterBp, calc, appointmentId };
+  return { master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
@@ -290,7 +293,15 @@ const seriesDto = (ctx, r) => (isStaff(ctx.user)
 function listJobs(ctx, { from, to, masterId, q, photo, nophone, limit, offset }) {
   const where = ['j.work_date BETWEEN ? AND ?']; const args = [from, to];
   if (masterId) { where.push('j.master_id = ?'); args.push(masterId); }
-  if (q) { const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`; where.push("(j.car LIKE ? ESCAPE '\\' OR j.plate LIKE ? ESCAPE '\\' OR j.note LIKE ? ESCAPE '\\')"); args.push(like, like, like); }
+  if (q) {
+    const esc = (x) => `%${x.replace(/[\\%_]/g, '\\$&')}%`; const like = esc(q);
+    const cols = ["j.car LIKE ? ESCAPE '\\'", "j.plate LIKE ? ESCAPE '\\'", "j.note LIKE ? ESCAPE '\\'"]; const a = [like, like, like];
+    if (ctx.user.role !== 'partner') { // mijoz ismi/nik/telefoni bo'yicha ham (sherik mijoz ma'lumotini ko'rmaydi, shuning uchun u bo'yicha qidira olmaydi)
+      cols.push("cl.name LIKE ? ESCAPE '\\'", "cl.tg LIKE ? ESCAPE '\\'"); a.push(like, like);
+      const digits = q.replace(/\D/g, ''); if (digits.length >= 3) { cols.push("REPLACE(cl.phone,'+','') LIKE ? ESCAPE '\\'"); a.push(esc(digits)); }
+    }
+    where.push(`(${cols.join(' OR ')})`); args.push(...a);
+  }
   if (photo) where.push('EXISTS (SELECT 1 FROM job_photos p WHERE p.job_id = j.id)');
   if (nophone) where.push("j.client_id IS NULL AND j.kind = 'work' AND r.id IS NULL"); // telefoni kiritilmagan, bekor qilinmagan ishlar
   return ctx.db.prepare(`${JOB_SELECT} WHERE ${where.join(' AND ')} ORDER BY j.work_date DESC, j.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
@@ -452,7 +463,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    ticker: getSetting(db, 'ticker_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
+    ticker: getSetting(db, 'ticker_text') || '', thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -482,9 +493,9 @@ route('POST', '/api/jobs', (ctx) => {
       const cl = db.prepare('SELECT id, name, tg FROM clients WHERE phone=?').get(p.phone); clientId = cl.id;
       if ((!cl.name && p.clientName) || (!cl.tg && p.clientTg)) db.prepare('UPDATE clients SET name=?, tg=? WHERE id=?').run(cl.name || p.clientName, cl.tg || p.clientTg, cl.id);
     }
-    const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at,client_id)
-      VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now(), clientId).lastInsertRowid);
+    const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at,client_id,pay_method)
+      VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now(), clientId, p.payMethod).lastInsertRowid);
     for (const l of p.lines.slice(1)) db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(id, l.film.id, l.mm, l.film.cost_per_m, l.cost);
     if (p.appointmentId) db.prepare("UPDATE appointments SET status='done', job_id=? WHERE id=?").run(id, p.appointmentId);
     if (p.photoId) { // surat faqat o'zi yuklagan, hali bog'lanmagan bo'lsa ishga ulanadi
@@ -541,9 +552,9 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
     if (j.kind !== 'work') throw new HttpError(400, 'invalid_field', { field: 'id' });
     if (db.prepare('SELECT 1 FROM jobs WHERE reversal_of=?').get(j.id)) throw new HttpError(409, 'already_reversed');
     const n = F.negateJob(j);
-    const rid = Number(db.prepare(`INSERT INTO jobs(id,kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at)
-      VALUES(?,'reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(nextJobId(db), j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now()).lastInsertRowid);
+    const rid = Number(db.prepare(`INSERT INTO jobs(id,kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at,pay_method)
+      VALUES(?,'reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now(), j.pay_method).lastInsertRowid);
     for (const l of filmLines(j)) db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(l.film_mm, l.film_id); // plyonka omborga qaytadi
     for (const e of db.prepare('SELECT * FROM job_extra_films WHERE job_id=?').all(j.id)) { // bekor yozuvida ham qo'shimcha plyonkalar teskari ishora bilan (hisobotlar to'g'ri jamlansin)
       db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(rid, e.film_id, -e.film_mm, e.cost_per_m, -e.cost);
@@ -557,13 +568,14 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
 });
 
 route('GET', '/api/jobs', (ctx) => {
-  const { db, user } = ctx; const { from, to } = range(ctx, db);
+  const { db, user } = ctx;
+  const q = String(ctx.query.q || '').trim().slice(0, 40);
+  const { from, to } = q.length >= 2 ? { from: '2015-01-01', to: today(db) } : range(ctx, db); // qidiruv — barcha sanalar bo'yicha
   const limit = Math.min(Math.max(parseInt(ctx.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(ctx.query.offset, 10) || 0, 0);
   let masterId = user.role === 'master' ? user.id : (ctx.query.master ? Number(ctx.query.master) : null);
   if (masterId !== null && !Number.isInteger(masterId)) throw bad('master');
-  const q = String(ctx.query.q || '').trim().slice(0, 40);
-  const rows = listJobs(ctx, { from, to, masterId, q, photo: ctx.query.photo === '1', nophone: ctx.query.nophone === '1', limit: limit + 1, offset });
+  const rows = listJobs(ctx, { from, to, masterId, q: q.length >= 2 ? q : '', photo: ctx.query.photo === '1', nophone: ctx.query.nophone === '1', limit: limit + 1, offset });
   return { jobs: rows.slice(0, limit).map((r) => jobDto(ctx, r)), has_more: rows.length > limit };
 });
 
@@ -700,6 +712,45 @@ route('POST', '/api/cars/:id/delete', { owner: true }, (ctx) => {
   return { ok: true };
 });
 
+/* ----- Ustalarga to'lovlar: ishlab topgani (barcha ishlardan usta ulushi) − berilgani = qoldiq. To'lovni faqat egasi yozadi; usta o'zinikini ko'radi ----- */
+const earnedOf = (db, id) => db.prepare('SELECT COALESCE(SUM(master_share),0) s FROM jobs WHERE master_id=?').get(id).s;
+const paidOf = (db, id) => db.prepare('SELECT COALESCE(SUM(amount),0) s FROM payouts WHERE master_id=?').get(id).s;
+const payoutDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, amount: r.amount, paid_on: r.paid_on, note: r.note });
+const PAYOUT_SELECT = 'SELECT p.*, u.full_name AS master_name FROM payouts p JOIN users u ON u.id = p.master_id';
+route('GET', '/api/payouts', (ctx) => {
+  const { db, user } = ctx;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  if (user.role === 'master') {
+    const earned = earnedOf(db, user.id), paid = paidOf(db, user.id);
+    return { earned, paid, balance: earned - paid, items: db.prepare(`${PAYOUT_SELECT} WHERE p.master_id=? ORDER BY p.paid_on DESC, p.id DESC LIMIT 100`).all(user.id).map(payoutDto) };
+  }
+  const masters = db.prepare("SELECT id, full_name FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all().map((u) => {
+    const earned = earnedOf(db, u.id), paid = paidOf(db, u.id); return { id: u.id, name: u.full_name, earned, paid, balance: earned - paid };
+  });
+  const mid = ctx.query.master ? Number(ctx.query.master) : null;
+  const items = db.prepare(`${PAYOUT_SELECT} ${mid ? 'WHERE p.master_id=?' : ''} ORDER BY p.paid_on DESC, p.id DESC LIMIT 100`).all(...(mid ? [mid] : [])).map(payoutDto);
+  return { masters, items };
+});
+route('POST', '/api/payouts', { owner: true }, (ctx) => {
+  const { db } = ctx; const b = ctx.body;
+  const u = db.prepare("SELECT id FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
+  if (!u) throw bad('master_id');
+  const amount = num(b.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const t = today(db); const paidOn = b.paid_on === undefined || b.paid_on === '' ? t : b.paid_on;
+  if (!isDate(paidOn) || paidOn > t) throw bad('paid_on');
+  const note = text(b.note, 'note', { max: 200 });
+  const id = Number(db.prepare('INSERT INTO payouts(master_id,amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?,?)').run(u.id, amount, paidOn, note, ctx.user.id, now()).lastInsertRowid);
+  audit(ctx, 'payout_create', 'payout', id, { master_id: u.id, amount, paid_on: paidOn });
+  return { payout: payoutDto(db.prepare(`${PAYOUT_SELECT} WHERE p.id=?`).get(id)), balance: earnedOf(db, u.id) - paidOf(db, u.id) };
+});
+route('POST', '/api/payouts/:id/delete', { owner: true }, (ctx) => {
+  const p = ctx.db.prepare('SELECT * FROM payouts WHERE id=?').get(Number(ctx.params.id));
+  if (!p) throw new HttpError(404, 'not_found');
+  ctx.db.prepare('DELETE FROM payouts WHERE id=?').run(p.id);
+  audit(ctx, 'payout_delete', 'payout', p.id, { master_id: p.master_id, amount: p.amount, paid_on: p.paid_on });
+  return { ok: true, balance: earnedOf(ctx.db, p.master_id) - paidOf(ctx.db, p.master_id) };
+});
+
 /* ----- Mashina surati: old tomondan (mijozlar bazasi). Ish bilan birga bazada saqlanadi ----- */
 const PHOTO_MAX = 3_000_000;
 const isJpeg = (b) => b && b.length > 1000 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF; // JPEG imzosi; boshqa fayl turi qabul qilinmaydi
@@ -746,6 +797,7 @@ route('GET', '/api/summary', (ctx) => {
     stock: { total_m: films.reduce((s, f) => s + f.stock_m, 0), rolls: Math.round(films.reduce((s, f) => s + f.rolls_equiv, 0) * 100) / 100, value: films.reduce((s, f) => s + f.stock_value, 0), low: films.filter((f) => f.low) },
     by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, ...shareView(ctx, r.owner_share, r.partner_share) })),
     by_film: byFilm.map((r) => ({ id: r.id, name: r.name, film_m: m(r.film_mm), film_cost: r.film_cost })),
+    by_pay: db.prepare(`SELECT j.pay_method AS method, COALESCE(SUM(j.revenue),0) revenue FROM jobs j WHERE j.work_date BETWEEN ? AND ? ${mWhere} GROUP BY j.pay_method`).all(...mArgs).filter((r) => r.revenue !== 0),
   };
 });
 
@@ -1072,7 +1124,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
+  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -1107,6 +1159,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     if (!CITIES[ctx.body.weather_city]) throw bad('weather_city');
     if (ctx.body.weather_city !== cityOf(ctx.db)) ch.weather_city = { from: cityOf(ctx.db), to: ctx.body.weather_city };
     setSetting(ctx.db, 'weather_city', ctx.body.weather_city);
+  }
+  if (ctx.body.thanks_text !== undefined) {
+    const th = text(ctx.body.thanks_text, 'thanks_text', { max: 600, multiline: true });
+    if (th !== (getSetting(ctx.db, 'thanks_text') || '')) ch.thanks_text = true;
+    setSetting(ctx.db, 'thanks_text', th);
   }
   if (ctx.body.ticker_text !== undefined) {
     const tk = text(ctx.body.ticker_text, 'ticker_text', { max: 1500, multiline: true });
@@ -1278,7 +1335,7 @@ module.exports = { HttpError, matchRoute, today, isDate, WINDOW_KEYS, buildOwner
 route('POST', '/api/users/:id/delete', { owner: true }, (ctx) => {
   const u = ctx.db.prepare("SELECT * FROM users WHERE id=? AND role IN ('master','partner') AND deleted_at IS NULL").get(Number(ctx.params.id));
   if (!u) throw new HttpError(404, 'not_found');
-  const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) + (SELECT COUNT(*) FROM appointments WHERE master_id=@i OR created_by=@i) c').get({ i: u.id }).c > 0;
+  const used = ctx.db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM payouts WHERE master_id=@i OR created_by=@i) + (SELECT COUNT(*) FROM film_movements WHERE user_id=@i) + (SELECT COUNT(*) FROM appointments WHERE master_id=@i OR created_by=@i) c').get({ i: u.id }).c > 0;
   tx(ctx.db, () => {
     killUser(ctx.db, u.id);
     if (used) ctx.db.prepare('UPDATE users SET active=0, deleted_at=?, username=? WHERE id=?').run(now(), `${u.username}~${u.id}`, u.id);

@@ -21,7 +21,7 @@
         <div class="row-r"><b>${esc(T.meters(f.stock_m))}</b><small>${esc(t('film.rolls', { n: T.num(f.rolls_equiv, 1) }))}</small></div></button>`;
     };
     setView(seq, `${pageHead(t('nav.stock'), `<div class="head-r">${curSwitch()}${isOwner() ? `<button class="btn tint sm" data-act="film-new">${icon('plus')} ${esc(t('film.add'))}</button>` : ''}</div>`)}
-      ${isOwner() ? `<div class="btn-row"><button class="btn tint" data-act="film-import">${esc(t('film.import'))}</button></div>` : ''}
+      ${isOwner() ? `<div class="btn-row"><button class="btn tint" data-act="film-import">${esc(t('film.import'))}</button><button class="btn tint" data-act="order-list">${esc(t('ord.btn'))}</button></div>` : ''}
       <section class="stats three">${[['stock', t('s.stock'), T.meters(tot), ''], ['stock', t('film.rolls_total'), T.num(rolls, 1), ''], ['coins', t('film.value'), T.money(val), '']].map(([i, l, v]) => `<article class="stat gray"><p class="stat-l">${esc(l)}</p><p class="stat-v">${esc(v)}</p></article>`).join('')}</section>
       ${films.length ? `<div class="list">${films.map(row).join('')}</div>` : `<div class="empty">${icon('stock')}<p>${esc(t('film.none'))}</p></div>`}`);
   }
@@ -152,7 +152,7 @@
   /* =================== YANA (egasi) =================== */
   async function vMore(seq) {
     const item = (href, ic, label, sub) => `<a class="row" href="${href}"><span class="row-ic">${icon(ic)}</span><div class="row-main"><b>${esc(label)}</b>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>${icon('chevron', 'chev')}</a>`;
-    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
+    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
   }
 
   /* =================== USTALAR =================== */
@@ -289,6 +289,9 @@
   forms.unit = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  forms.thanks = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { thanks_text: f.elements.thanks_text.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.weather = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { weather_city: f.elements.weather_city.value }); T.toast(t('saved')); C.loadWeather(); } catch (e) { fail(e); }
   });
@@ -321,6 +324,9 @@
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
       <form data-form="unit" class="card stack"><h2>${esc(t('set.unit'))}</h2><p class="hint">${esc(t('set.unit_hint'))}</p>
         <div class="group">${frow(t('f.film_unit'), `<select name="film_unit"><option value="m"${s.film_unit === 'm' ? ' selected' : ''}>${esc(t('unit.m'))}</option><option value="m2"${s.film_unit === 'm2' ? ' selected' : ''}>${esc(t('unit.m2'))}</option></select>`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label></div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="weather" class="card stack"><h2>${esc(t('set.weather'))}</h2><p class="hint">${esc(t('set.weather_hint'))}</p>
         <div class="group">${frow(t('f.weather_city'), `<select name="weather_city">${(s.weather_cities || []).map((c) => `<option value="${c}"${c === s.weather_city ? ' selected' : ''}>${esc(t('city.' + c))}</option>`).join('')}</select>`)}</div>
@@ -428,7 +434,51 @@
   });
   forms.password = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/me/password', { current: f.current.value, next: f.next.value }); f.reset(); T.toast(t('p.password_ok')); } catch (e) { fail(e); } });
 
-  Object.assign(C.ROUTES, { stock: vStock, reports: vReports, more: vMore, masters: vMasters, settings: vSettings, audit: vAudit, profile: vProfile });
+  /* =================== USTALARGA TO'LOVLAR =================== */
+  let poData = null;
+  async function vPayouts(seq) {
+    const r = await api('GET', '/payouts'); poData = r;
+    const sums = (x) => `<div class="group kvs">${kv(t('po.earned'), esc(T.money(x.earned)))}${kv(t('po.paid'), esc(T.money(x.paid)))}${kv(t('po.balance'), esc(T.money(x.balance)), 'strong ' + (x.balance < 0 ? 'neg' : ''))}</div>`;
+    const hist = (items, del) => (items.length ? `<div class="list">${items.map((p) => `<${del ? 'button' : 'div'} class="row"${del ? ` data-act="po-del" data-id="${p.id}"` : ''}><div class="row-main"><b>${esc(T.money(p.amount))}</b><div class="row-sub">${esc(T.date(p.paid_on))}${del ? ` · ${esc(p.master_name)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></${del ? 'button' : 'div'}>`).join('')}</div>` : `<div class="empty small">${esc(t('po.empty'))}</div>`);
+    if (S.user.role === 'master') {
+      return setView(seq, `${pageHead(t('po.mine'))}<p class="hint">${esc(t('po.master_hint'))}</p>${sums(r)}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, false)}`);
+    }
+    const rows = r.masters.map((m) => `<section class="card"><div class="card-head"><h2>${esc(m.name)}</h2><button class="btn tint sm" data-act="po-give" data-id="${m.id}">${icon('plus')} ${esc(t('po.give'))}</button></div>${sums(m)}${m.balance < 0 ? `<p class="hint warn">${esc(t('po.over'))}</p>` : ''}</section>`).join('');
+    setView(seq, `${pageHead(t('po.title'))}<p class="hint">${esc(t('po.hint'))}</p>${rows || `<div class="empty small">${esc(t('empty.data'))}</div>`}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, true)}`);
+  }
+  actions['po-give'] = (el) => {
+    const m = poData.masters.find((x) => x.id === +el.dataset.id); if (!m) return;
+    const s = T.sheet(`${sheetHead(`${t('po.give')}: ${m.name}`)}<form data-form="payout" class="stack" autocomplete="off"><input type="hidden" name="master_id" value="${m.id}">
+      <p class="hint in0">${esc(t('po.balance'))}: ${esc(T.money(m.balance))}</p>
+      <div class="group">${frow(t('f.amount'), T.curField('amount', { required: true, som: m.balance > 0 ? m.balance : '' }))}
+      ${frow(t('f.paid_on'), `<input type="date" name="paid_on" value="${S.meta.today}" max="${S.meta.today}">`)}
+      ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
+      <button class="btn primary big" type="submit">${esc(t('po.give'))}</button></form>`);
+    $$('.cur-wrap', s).forEach(T.curFieldEq);
+  };
+  forms.payout = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    try { await api('POST', '/payouts', { master_id: Number(d.master_id), amount: a, paid_on: d.paid_on, note: d.note || '' }); T.closeSheet(); T.toast(t('po.saved')); C.route(); } catch (e) { fail(e); }
+  });
+  actions['po-del'] = (el) => {
+    const p = poData.items.find((x) => x.id === +el.dataset.id); if (!p) return;
+    T.sheet(`${sheetHead(t('po.delete'))}<div class="stack"><p>${esc(t('po.del_q', { a: T.money(p.amount), n: p.master_name }))}</p><button class="btn danger big" data-act="po-del-do" data-id="${p.id}">${esc(t('po.delete'))}</button></div>`);
+  };
+  actions['po-del-do'] = (el) => busy(el, async () => { try { await api('POST', `/payouts/${el.dataset.id}/delete`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
+
+  /* ----- Nimani buyurtma qilish: tugayotgan plyonkalar ro'yxati (nusxalash / yuborish) ----- */
+  actions['order-list'] = () => {
+    const low = films.filter((f) => f.active && (f.low || f.empty));
+    const txt = low.length ? `${t('ord.head')}\n${low.map((f) => `• ${t('ord.line', { name: f.name, m: T.meters(f.stock_m) })}`).join('\n')}` : '';
+    T.sheet(`${sheetHead(t('ord.title'))}<div class="stack"><p class="hint in0">${esc(t('ord.hint'))}</p>${low.length
+      ? `<div class="group"><textarea id="ord-text" rows="${low.length + 3}" readonly>${esc(txt)}</textarea></div><div class="btn-row"><button class="btn primary" data-act="order-copy">${esc(t('ord.copy'))}</button>${navigator.share ? `<button class="btn tint" data-act="order-share">${esc(t('ord.share'))}</button>` : ''}</div>`
+      : `<div class="empty small">${esc(t('ord.none'))}</div>`}</div>`);
+  };
+  actions['order-copy'] = async () => { const v = $('#ord-text')?.value || ''; try { await navigator.clipboard.writeText(v); T.toast(t('ord.copied')); } catch { $('#ord-text')?.select(); } };
+  actions['order-share'] = () => { navigator.share({ text: $('#ord-text')?.value || '' }).catch(() => {}); };
+
+  Object.assign(C.ROUTES, { payouts: vPayouts, stock: vStock, reports: vReports, more: vMore, masters: vMasters, settings: vSettings, audit: vAudit, profile: vProfile });
 
   /* =================== UMUMIY HODISALAR =================== */
   Object.assign(actions, {

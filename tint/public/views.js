@@ -39,12 +39,13 @@
 
   async function homeMaster(seq) {
     const td = S.meta.today; const ms = td.slice(0, 8) + '01';
-    const [sum, jobs, ser] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`)]);
+    const [sum, jobs, ser, po] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`), api('GET', '/payouts').catch(() => null)]);
     const card = (title, x, hero, k) => `<button type="button" class="stat tap big ${hero ? 'hero green' : 'blue'}" data-act="home-detail" data-k="${k}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></button>`;
     const rows = ser.series.map((r) => chartRow(r, 'day'));
     setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
       <section class="stats two">${card(t('m.today'), sum.today, true, 'm_today')}${card(t('m.month'), sum.month, false, 'm_month')}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
+      ${po ? `<a class="row card-row" href="#/payouts"><span class="row-ic">${icon('coins')}</span><div class="row-main"><b>${esc(t('po.balance'))}</b><div class="row-sub">${esc(t('po.mine'))}</div></div><div class="row-r"><b class="${po.balance < 0 ? 'neg' : ''}">${esc(T.money(po.balance))}</b></div></a>` : ''}
       <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
       <section class="card"><div class="card-head"><h2>${esc(t('m.recent'))}</h2><a href="#/jobs" class="link">${esc(t('all'))}</a></div>${jobs.jobs.length ? `<div class="list">${jobs.jobs.map(jobRow).join('')}</div>` : `<div class="empty small">${esc(t('empty.jobs'))}</div>`}</section>`);
     jobs.jobs.forEach((j) => S.jobs.set(j.id, j));
@@ -52,8 +53,9 @@
 
   /* ----- Bosh sahifa kartalari: bosilganda tafsilot (jami + ishlar bo'yicha) ----- */
   // val — har bir ishdagi mos qiymat; head — oyna tepasidagi jami qatorlar
+  const payRows = (sum) => ((sum && sum.by_pay) || []).map((r) => kv(esc(t('pay.' + r.method)), esc(T.money(r.revenue)))).join('');
   const DETAIL = {
-    revenue: { title: () => t('s.revenue'), val: (j) => j.revenue, head: (tt) => kv(t('s.cars'), esc(T.num(tt.cars))) + `<div class="kv"><span>${esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) }))}</span></div>` + kv(t('total'), esc(T.money(tt.revenue)), 'strong') },
+    revenue: { title: () => t('s.revenue'), val: (j) => j.revenue, head: (tt, sum) => kv(t('s.cars'), esc(T.num(tt.cars))) + `<div class="kv"><span>${esc(t('s.avg', { v: T.money(tt.cars ? Math.round(tt.revenue / tt.cars) : 0) }))}</span></div>` + kv(t('total'), esc(T.money(tt.revenue)), 'strong') + payRows(sum) },
     expenses: { title: () => t('s.expenses'), val: (j) => j.film_cost + j.other_expenses, sub: (j) => `${t('r.film_cost')}: ${T.money(j.film_cost)}${j.other_expenses ? ` · ${t('r.other')}: ${T.money(j.other_expenses)}` : ''}`, head: (tt) => kv(t('r.film_cost'), esc(T.money(tt.film_cost))) + kv(t('r.other'), esc(T.money(tt.other_expenses))) + kv(t('total'), esc(T.money(tt.expenses)), 'strong') },
     net: { title: () => t('s.net'), val: (j) => j.net_profit, head: (tt) => kv(t('r.revenue'), esc(T.money(tt.revenue))) + kv(`− ${t('r.film_cost')}`, esc(T.money(tt.film_cost))) + kv(`− ${t('r.other')}`, esc(T.money(tt.other_expenses))) + kv(t('s.net'), esc(T.money(tt.net_profit)), 'strong ' + T.cls(tt.net_profit)) },
     owner: { title: () => mineL('s.owner'), val: (j) => j.owner_share, head: (tt) => kv(mineL('s.owner'), esc(T.money(tt.owner_share)), 'strong') + kv(t('s.net'), esc(T.money(tt.net_profit))) + kv('%', esc(share(tt.owner_share, tt.net_profit))) },
@@ -92,6 +94,18 @@
     const box = sheet.querySelector('.sheet'); if (!box) return; // pastga surilgan bo'lsa (yopilgan) — hech narsa qilmaymiz
     box.innerHTML = `<div class="sheet-grab"></div>${body}`;
   };
+  // Ishdan keyin mijozga tayyor xabar: SMS (matn bilan) yoki Telegram (matn nusxalanadi, chat ochiladi)
+  actions['client-msg'] = (el) => {
+    const j = S.jobs.get(Number(el.dataset.id)); if (!j || !j.client_phone) return;
+    const txt = S.meta.thanks || t('msg.default');
+    T.closeSheet();
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('msg.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
+      <div class="stack"><p class="hint in0">${esc(j.client_name || j.client_phone)}</p><div class="group"><p class="note-text msg-text">${esc(txt)}</p></div>
+      <div class="btn-row"><a class="btn primary" href="sms:${esc(j.client_phone)}?&body=${encodeURIComponent(txt)}">${esc(t('msg.sms'))}</a>
+      <a class="btn tint" data-act="msg-copy" data-txt="${esc(txt)}" href="https://t.me/${esc(j.client_tg || j.client_phone)}" target="_blank" rel="noopener">${esc(t('msg.tg'))}</a></div>
+      <p class="hint">${esc(t('msg.hint'))}</p></div>`);
+  };
+  actions['msg-copy'] = (el) => { try { navigator.clipboard?.writeText(el.dataset.txt); T.toast(t('msg.copied')); } catch { /* nusxalab bo'lmasa — matn ekranda turibdi */ } return 'native'; };
   actions['detail-jobs'] = () => { T.closeSheet(); location.hash = '#/jobs'; };
   actions['home-master'] = (el) => { S.jobMaster = String(el.dataset.id); location.hash = '#/jobs'; };
   // Klaviatura bilan ham ochiladi (role=button bo'lgan kartalar)
@@ -179,6 +193,7 @@
     const masterSel = isStaff() ? `<select data-act="job-master" aria-label="${esc(t('f.master_id'))}"><option value="">${esc(t('all_masters'))}</option>${opts(S.meta.masters.map((m) => ({ id: m.id, name: m.full_name })), S.jobMaster)}</select>` : '';
     setView(seq, `${pageHead(t('nav.jobs'), right)}${rangeBar()}
       <div class="searchbar">${icon('search')}<input type="search" id="job-q" placeholder="${esc(t('search.ph'))}" value="${esc(S.jobQ)}" autocomplete="off">${masterSel}</div>
+      <p class="hint" id="q-all" ${S.jobQ.length >= 2 ? '' : 'hidden'}>${esc(t('search.all_dates'))}</p>
       <div id="jobs-list"></div>`);
     await loadJobs(seq, true);
   }
@@ -204,7 +219,7 @@
   actions['more-jobs'] = (el) => busy(el, () => loadJobs(S.seq, false));
   actions['job-master'] = null;
   document.addEventListener('change', (e) => { if (e.target.matches('[data-act="job-master"]')) { S.jobMaster = e.target.value; loadJobs(S.seq, true).catch(fail); } });
-  let jq; document.addEventListener('input', (e) => { if (e.target.id === 'job-q') { clearTimeout(jq); jq = setTimeout(() => { S.jobQ = e.target.value.trim(); loadJobs(S.seq, true).catch(fail); }, 250); } });
+  let jq; document.addEventListener('input', (e) => { if (e.target.id === 'job-q') { clearTimeout(jq); jq = setTimeout(() => { S.jobQ = e.target.value.trim(); const qa = $('#q-all'); if (qa) qa.hidden = S.jobQ.length < 2; loadJobs(S.seq, true).catch(fail); }, 250); } });
 
   /* ----- Ish kartochkasi ----- */
   actions.job = (el) => {
@@ -219,13 +234,14 @@
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(mineL('r.owner_share'), esc(T.money(j.owner_share))) + (hasPartner() ? kv(otherL(), esc(T.money(j.other_share))) : '');
     else rows += kv(t('r.my_share'), esc(T.money(j.master_share)), 'strong');
+    if (j.kind === 'work') rows += kv(t('f.pay_method'), esc(t('pay.' + (j.pay_method || 'cash'))));
     if (j.windows?.length) rows += `<div class="kv col"><span>${esc(t('win.title'))}</span><ul class="win-show">${j.windows.map((w) => `<li>${esc(winText(w))}</li>`).join('')}</ul></div>`;
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = adm && j.kind === 'work' && !j.reversed;
     const canAttach = j.kind === 'work' && !j.reversed && !j.client_phone && (adm || S.user.role === 'master'); // telefon keyin qo'shiladi
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       ${j.photo_id ? `<img class="job-photo" alt="" src="/api/job-photos/${j.photo_id}">` : ''}
-      <div class="group kvs">${rows}</div>${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
+      <div class="group kvs">${rows}</div>${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}${j.kind === 'work' && !j.reversed && j.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="client-msg" data-id="${j.id}">${icon('send')} ${esc(t('msg.send'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
       ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
   };
@@ -273,7 +289,8 @@
     setView(seq, `${pageHead(t('add.title'))}
       <form data-form="job" class="stack" autocomplete="off" novalidate>
         ${ap ? T.apBanner(ap) : ''}
-        <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}</div>
+        <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}
+          ${frow(t('f.pay_method'), `<select name="pay_method">${['cash', 'card', 'transfer'].map((k) => `<option value="${k}"${k === (C.store.get('lastPay') || 'cash') ? ' selected' : ''}>${esc(t('pay.' + k))}</option>`).join('')}</select>`)}</div>
         <div class="group">
           ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), ap ? ap.master_id : '')}</select>`) : ''}
           <input type="hidden" name="car" value="${esc(ap ? ap.car : '')}"><input type="hidden" name="plate" value="${esc(ap ? ap.plate : '')}"><input type="hidden" name="photo_id" value="">
@@ -312,7 +329,7 @@
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
-    windows: T.carWindows?.(d) || [],
+    windows: T.carWindows?.(d) || [], pay_method: d.pay_method || 'cash',
     extra_films: extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,
   });
 
@@ -426,14 +443,14 @@
     await busy($('button[type=submit]', f), async () => {
       try {
         const r = await api('POST', '/jobs', p); S.apPrefill = null; T.carPending?.(carDiff);
-        C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
+        C.store.set('lastPay', p.pay_method); C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isStaff(); const adm = isOwner();
         const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc([r.job.car, r.job.plate].filter(Boolean).join(' · '))}</p></div>
           <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
           ${T.carSaveBtn?.(carDiff) || ''}
-          ${!r.job.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="attach-phone" data-id="${r.job.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}
+          ${!r.job.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="attach-phone" data-id="${r.job.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}${r.job.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="client-msg" data-id="${r.job.id}">${icon('send')} ${esc(t('msg.send'))}</button>` : ''}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
           ${adm ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
       } catch (e) { fail(e); }
