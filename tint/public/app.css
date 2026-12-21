@@ -296,3 +296,13 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 /* Mijozlar ro'yxati: kattaroq mashina surati */
 .thumb.big { width: 64px; height: 64px; border-radius: 12px; } .thumb.big.ph .ic { width: 26px; height: 26px; }
 .cl-main .row-main b { font-size: 16px; }
+
+/* Telefon: yuqori panel — chapda logo va nom, o'ngda til (kompyuterda yon panelda bor) */
+.topbar { display: none; }
+@media (max-width: 899.98px) {
+  .topbar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; padding: calc(var(--safe-t) + 8px) 16px 8px; background: var(--bg); border-bottom: .5px solid var(--sep); }
+  .topbar .tb-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .topbar .tb-brand img { width: 28px; height: 28px; border-radius: 7px; flex: none; object-fit: cover; }
+  .topbar .tb-brand b { font-size: 17px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main { padding-top: 4px; }
+}

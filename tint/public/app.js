@@ -87,7 +87,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.20-partner1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-topbar2</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -149,13 +149,15 @@
   };
   const MORE_GROUP = ['more', 'clients', 'masters', 'settings', 'audit', 'profile', 'stock'];
 
+  const BRAND = 'Reboot Autotuning'; // studiya nomi (tarjima qilinmaydi)
   function renderShell() {
     const items = NAV[S.user.role];
     const navBtn = (n, cls) => `<a href="#/${n.id}" class="${cls}${n.accent ? ' accent' : ''}" data-nav="${n.id}" data-group="${n.group || ''}">${icon(n.icon)}<span>${esc(t(n.short ? 'nav.add_short' : 'nav.' + n.id))}</span></a>`;
     app.innerHTML = `<div class="shell">
-      <aside class="side"><div class="brand"><img src="icon.svg" alt="" width="36" height="36"><div><b>${esc(t('app.name'))}</b><small>${esc(S.user.full_name)}</small></div></div>
+      <aside class="side"><div class="brand"><img src="icon.svg" alt="" width="36" height="36"><div><b>${BRAND}</b><small>${esc(S.user.full_name)}</small></div></div>
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
         <div class="side-foot">${langSeg()}</div></aside>
+      <header class="topbar"><span class="tb-brand"><img src="logo-192.png" alt="" width="28" height="28"><b>${BRAND}</b></span>${langSeg()}</header>
       <div class="main"><main id="view" tabindex="-1"></main></div>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
