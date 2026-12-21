@@ -17,6 +17,18 @@
   const find = (id) => (cache || []).find((c) => c.id === Number(id));
   const num = (v) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
   const fmtN = (n) => String(n).replace('.', ',');
+  // Eni × bo'yi: ikkalasi 10 dan kichik bo'lsa — metr deb olinadi (1,3 × 0,9 → 130 × 90 sm), "Размер, м" maydoni bilan bir xil
+  function pair(wv, hv) {
+    let w = num(wv), h = num(hv); if (!w || !h) return null;
+    if (w < 10 && h < 10) { w = Math.round(w * 1000) / 10; h = Math.round(h * 1000) / 10; }
+    return [w, h];
+  }
+  // Maydonni tark etganda metrdagi qiymatlar santimetrga aylantirib ko'rsatiladi
+  function normRow(row) {
+    const sz = pair($('.cw', row).value, $('.ch', row).value); if (!sz) return false;
+    const a = fmtN(sz[0]), b = fmtN(sz[1]); const ch = $('.cw', row).value.trim() !== a || $('.ch', row).value.trim() !== b;
+    $('.cw', row).value = a; $('.ch', row).value = b; return ch;
+  }
 
   /* ---------- Qatorlar (oyna + eni × bo'yi) — forma ham, egasi oynasi ham shuni ishlatadi ---------- */
   const rowsHtml = (sizes, withCheck, checked = []) => `<div class="car-rows">${PARTS.map((k) => {
@@ -30,8 +42,8 @@
   function readRows(root) {
     const out = {};
     for (const row of $$('.car-row', root)) {
-      const w = num($('.cw', row).value), h = num($('.ch', row).value);
-      if (w && h) out[row.dataset.k] = { w_cm: w, h_cm: h };
+      const sz = pair($('.cw', row).value, $('.ch', row).value);
+      if (sz) out[row.dataset.k] = { w_cm: sz[0], h_cm: sz[1] };
     }
     return out;
   }
@@ -66,6 +78,7 @@
     box.innerHTML = `<div class="car-sel"><div><b>${esc(c.name)}</b><small>${esc(t('car.sizes_n', { a: have, b: PARTS.length }))}</small></div>
       <span><button type="button" class="btn plain" data-act="car-pick">${esc(t('car.change'))}</button><button type="button" class="btn plain" data-act="car-clear">${esc(t('car.clear'))}</button></span></div>
       <p class="hint in0">${esc(t('car.parts'))}</p>${rowsHtml(sizes, true, checked)}
+      <p class="hint in0">${esc(t('car.hint'))}</p>
       <p class="hint in0 car-mir" hidden>${esc(t('car.mirror'))}</p>
       <button type="button" class="btn tint car-save" data-act="car-save" hidden>${esc(t('car.save_sizes'))}</button>`;
     refreshSave(f);
@@ -108,7 +121,12 @@
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
     if (e.target.classList?.contains('cpart')) { saveState(f); syncLines(f); T.draft?.save(f); }
+    else if (e.target.closest('#car-block .car-in')) { // eni/bo'yi yozib bo'lindi: metr → sm
+      for (const row of $$('#car-block .car-row', f)) normRow(row);
+      saveState(f); refreshSave(f); syncLines(f); T.draft?.save(f);
+    }
   });
+  document.addEventListener('change', (e) => { const row = e.target.closest('form[data-form="car-edit"] .car-row'); if (row) { for (const r of $$('.car-row', row.closest('form'))) normRow(r); } });
   // Qoralama tiklanganda yashirin maydonlar o'zgaradi (hodisa chiqmaydi) — blok qayta chiziladi, qatorlar (_gen) tiklanadi
   T.draftApplied = (f) => {
     if (!hid(f, 'car_model')?.value) return;
