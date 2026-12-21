@@ -341,3 +341,10 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .tk-clip { flex: 1; min-width: 0; overflow: hidden; }
 .wx { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 0 12px; border-right: .5px solid var(--sep); color: var(--text); font-size: 14px; }
 .wx[hidden] { display: none; } .wx .ic { width: 18px; height: 18px; color: var(--accent); } .wx b { font-weight: 700; }
+
+/* Kam plyonka ogohlantirishi — ixcham, bir qator */
+.banner.low { padding: 8px 12px; gap: 8px; margin-bottom: 10px; font-size: 13.5px; }
+.banner.low > .ic:first-child { width: 20px; height: 20px; flex: none; }
+.banner.low div { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.banner.low b { display: inline; font-size: 13.5px; color: var(--text); }
+.banner.low .chev { width: 16px; height: 16px; flex: none; color: var(--muted); }

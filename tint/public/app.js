@@ -123,7 +123,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-extras1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-extras2</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -249,7 +249,8 @@
   // o.act berilsa karta tugmaga aylanadi: bosilganda tafsilot oynasi ochiladi (views.js: home-detail)
   const stat = (o) => { const inner = `<div class="stat-ic">${icon(o.icon)}</div><p class="stat-l">${esc(o.label)}</p><p class="stat-v ${o.cls || ''}">${o.value}</p>${o.sub ? `<p class="stat-s">${o.sub}</p>` : ''}`;
     return o.act ? `<button type="button" class="stat tap ${o.tone || ''}" data-act="home-detail" data-k="${o.act}">${inner}</button>` : `<article class="stat ${o.tone || ''}">${inner}</article>`; };
-  const lowBanner = (films) => (films.length ? `<a class="banner warn" href="${isStaff() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}</b><span>${films.map((f) => `${esc(f.name)}: ${esc(T.meters(f.stock_m))}`).join(' · ')}</span></div></a>` : '');
+  // Kam qolgan plyonka: bir qatorli ixcham chiziq (nomlar sig'masa "…"); bosilsa ombor ochiladi
+  const lowBanner = (films) => (films.length ? `<a class="banner warn low" href="${isStaff() ? '#/stock' : '#/add'}">${icon('alert')}<div><b>${esc(t('low.title'))}:</b> ${films.map((f) => `${esc(f.name)} ${esc(T.meters(f.stock_m))}`).join(' · ')}</div>${icon('chevron', 'chev')}</a>` : '');
   const opts = (list, sel, label = (x) => x.name) => list.map((x) => `<option value="${x.id}"${String(x.id) === String(sel) ? ' selected' : ''}>${esc(label(x))}</option>`).join('');
   const fd = (form) => Object.fromEntries(new FormData(form));
   const frow = (label, input, hint = '') => `<label class="frow"><span>${esc(label)}</span>${input}</label>${hint ? `<p class="hint in">${esc(hint)}</p>` : ''}`;
