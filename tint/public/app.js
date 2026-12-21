@@ -46,7 +46,7 @@
     const items = custom.length ? custom : t('tick.list').split('\n').filter(Boolean);
     const one = items.map((x) => `<span>${esc(x)}</span>`).join('');
     const sec = Math.max(30, Math.round(items.join(' ').length / 5)); // ~5 belgi/soniya: o'qishga qulay tezlik
-    return `<div class="tk-track" style="animation-duration:${sec}s">${one}${one}</div>`;
+    return `<div class="tk-track" style="--tk:${sec}s">${one}${one}</div>`;
   }
   function refreshTicker() { const el = document.getElementById('ticker'); if (el) el.innerHTML = tickerHtml(); }
   function setLang(l, persist = true) {
@@ -96,7 +96,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-ticker1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.21-ticker2</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
