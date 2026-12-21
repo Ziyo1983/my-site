@@ -102,14 +102,21 @@
 
   /* =================== ISHLAR RO'YXATI =================== */
   const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
-  // "150×50" (sm) yoki "1,5×0,5" (m); x, ×, kirill х, * — hammasi bo'ladi. Ikkala son 10 dan kichik bo'lsa — metr deb olinadi.
+  // Eni × bo'yi — har qanday yozuv qabul qilinadi: "150×50", "1,5 x 0,5", "130 на 90", "1.3м 0.9м", "1300x900 мm", "130 90".
+  // Birlik yozilsa (м, см, мм) — o'sha; yozilmasa: ikkala son 10 dan kichik — metr, biror son 400 dan katta — millimetr, aks holda santimetr.
   function parseSize(s) {
-    const p = String(s || '').trim().replace(/,/g, '.').split(/\s*[x×х*]\s*/i);
-    if (p.length !== 2) return null;
-    let [w, h] = p.map(Number); if (!(w > 0 && h > 0)) return null;
-    if (w < 10 && h < 10) { w *= 100; h *= 100; }
-    return [Math.round(w * 10) / 10, Math.round(h * 10) / 10];
+    const str = String(s || '').toLowerCase().replace(/,/g, '.');
+    const re = /(\d+(?:\.\d+)?)\s*(мм|mm|см|sm|cm|м|m)?/g; const nums = []; let m;
+    while ((m = re.exec(str))) nums.push({ v: Number(m[1]), u: m[2] ? (/^(мм|mm)$/.test(m[2]) ? 'mm' : /^(м|m)$/.test(m[2]) ? 'm' : 'cm') : '' });
+    if (nums.length !== 2 || !nums.every((n) => n.v > 0)) return null;
+    const unit = nums[0].u || nums[1].u; // bitta songa birlik yozilgan bo'lsa — ikkinchisiga ham shu
+    const conv = (n) => { const u = n.u || (unit === 'm' && n.v >= 10 ? 'cm' : unit); return u === 'm' ? n.v * 100 : u === 'mm' ? n.v / 10 : n.v; }; // "1.3 м × 90" — 90 sm
+    let [w, h] = nums.map(conv);
+    if (!unit) { if (nums[0].v < 10 && nums[1].v < 10) { w *= 100; h *= 100; } else if (nums[0].v > 400 || nums[1].v > 400) { w /= 10; h /= 10; } }
+    w = Math.round(w * 10) / 10; h = Math.round(h * 10) / 10;
+    return w > 0 && h > 0 ? [w, h] : null;
   }
+  T.parseSize = parseSize;
   const winText = (w) => `${t('win.' + w.key)}${w.w_cm ? ` — ${T.num(w.w_cm, 1)}×${T.num(w.h_cm, 1)} ${t('u.cm')}` : ''}${w.vlt ? ` · ${w.vlt}%` : ''}`;
   // Ro'yxatda oynalar bitta qisqa qator: "Oynalar: 6 · 3,2 kv.m" (to'liq ro'yxat — ish kartochkasida)
   function winSum(j) {

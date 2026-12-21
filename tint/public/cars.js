@@ -17,11 +17,10 @@
   const find = (id) => (cache || []).find((c) => c.id === Number(id));
   const num = (v) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
   const fmtN = (n) => String(n).replace('.', ',');
-  // Eni × bo'yi: ikkalasi 10 dan kichik bo'lsa — metr deb olinadi (1,3 × 0,9 → 130 × 90 sm), "Размер, м" maydoni bilan bir xil
+  // Eni × bo'yi: metr, santimetr yoki millimetr, birlik bilan yoki birliksiz — T.parseSize (views.js) hammasini tushunadi
   function pair(wv, hv) {
-    let w = num(wv), h = num(hv); if (!w || !h) return null;
-    if (w < 10 && h < 10) { w = Math.round(w * 1000) / 10; h = Math.round(h * 1000) / 10; }
-    return [w, h];
+    const a = String(wv ?? '').trim(), b = String(hv ?? '').trim();
+    return T.parseSize(a) || (b ? T.parseSize(`${a} x ${b}`) : null); // bitta maydonga "130x90" yozilsa (ikkinchisida eski son bo'lsa ham) — shu olinadi
   }
   // Maydonni tark etganda metrdagi qiymatlar santimetrga aylantirib ko'rsatiladi
   function normRow(row) {
