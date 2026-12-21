@@ -306,3 +306,18 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
   .topbar .tb-brand b { font-size: 17px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .main { padding-top: 4px; }
 }
+
+/* Mashinalar katalogi */
+.car-block { padding-bottom: 6px; }
+.car-sel { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 4px; }
+.car-sel b { display: block; font-size: 17px; } .car-sel small { color: var(--muted); font-size: 12.5px; }
+.car-rows { display: flex; flex-direction: column; }
+.car-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; min-height: 48px; border-top: .5px solid var(--sep); }
+.car-chk { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; font-weight: 500; }
+.car-chk input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.car-nm { flex: 1; min-width: 0; font-weight: 500; }
+.car-in { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); }
+.car-in input { width: 66px; min-width: 0; text-align: center; background: var(--fill); border: 0; border-radius: var(--r-sm); padding: 8px 4px; min-height: 40px; color: var(--text); font: inherit; }
+.car-in small { font-size: 12px; }
+.car-save { margin: 8px 16px 10px; width: calc(100% - 32px); }
+@media (max-width: 380px) { .car-in input { width: 56px; } }

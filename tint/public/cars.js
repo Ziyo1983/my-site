@@ -1,0 +1,219 @@
+'use strict';
+// Mashinalar katalogi: model nomi + oyna o'lchamlari (sm).
+//  1) "Yangi ish" formasida: usta mashinani bazadan tanlaydi, kerakli oynalarni belgilaydi — o'lchamlar o'zi qatorga tushadi
+//     (plyonka sarfi va zahira % mavjud mantiqdan hisoblanadi). Yangi/o'zgargan o'lchamlarni saqlash mumkin.
+//  2) "Yana → Mashinalar" (faqat egasi): bazani yuritish.
+// O'lchamlarni dastur o'zi o'ylab topmaydi: ularni egasi yoki usta bir marta o'lchab kiritadi.
+(function (T) {
+  const { t, esc, icon } = T;
+  const C = T.core; const { S, api, fail, $, $$, setView, pageHead, busy, isOwner } = C;
+  const { actions, forms } = T;
+  const sheetHead = (title) => `<div class="sheet-head"><h2>${esc(title)}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>`;
+  const PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
+  const MIRROR = { front_right: 'front_left', rear_right: 'rear_left' }; // o'ng tomon chapdagidek bo'lishi odatiy
+
+  let cache = null; // [{id,name,sizes}]
+  const load = async (force) => { if (!cache || force) cache = (await api('GET', '/cars')).cars; return cache; };
+  const find = (id) => (cache || []).find((c) => c.id === Number(id));
+  const num = (v) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
+  const fmtN = (n) => String(n).replace('.', ',');
+
+  /* ---------- Qatorlar (oyna + eni × bo'yi) — forma ham, egasi oynasi ham shuni ishlatadi ---------- */
+  const rowsHtml = (sizes, withCheck, checked = []) => `<div class="car-rows">${PARTS.map((k) => {
+    const s = sizes[k];
+    return `<div class="car-row" data-k="${k}">${withCheck
+      ? `<label class="car-chk"><input type="checkbox" class="cpart" data-k="${k}"${checked.includes(k) ? ' checked' : ''}><span>${esc(t('win.' + k))}</span></label>`
+      : `<span class="car-nm">${esc(t('win.' + k))}</span>`}
+      <span class="car-in"><input class="cw" inputmode="decimal" autocomplete="off" placeholder="${esc(t('car.w'))}" aria-label="${esc(t('win.' + k) + ', ' + t('car.w'))}" value="${s ? esc(fmtN(s.w_cm)) : ''}"><i>×</i><input class="ch" inputmode="decimal" autocomplete="off" placeholder="${esc(t('car.h'))}" aria-label="${esc(t('win.' + k) + ', ' + t('car.h'))}" value="${s ? esc(fmtN(s.h_cm)) : ''}"><small>${esc(t('car.cm'))}</small></span></div>`;
+  }).join('')}</div>`;
+  // Qatorlardan {kalit: {w_cm,h_cm}} (faqat to'liq to'ldirilganlar)
+  function readRows(root) {
+    const out = {};
+    for (const row of $$('.car-row', root)) {
+      const w = num($('.cw', row).value), h = num($('.ch', row).value);
+      if (w && h) out[row.dataset.k] = { w_cm: w, h_cm: h };
+    }
+    return out;
+  }
+  // O'ng oyna bo'sh (yoki avtomatik to'ldirilgan) bo'lsa — chapdagidek qo'yiladi
+  function mirror(root, row) {
+    const k = row.dataset.k;
+    const right = Object.keys(MIRROR).find((r) => MIRROR[r] === k); if (!right) return false;
+    const rr = $(`.car-row[data-k="${right}"]`, root); const rw = $('.cw', rr), rh = $('.ch', rr);
+    const empty = !rw.value.trim() && !rh.value.trim();
+    if (!(empty || rr.dataset.mirror === '1')) return false;
+    rw.value = $('.cw', row).value; rh.value = $('.ch', row).value; rr.dataset.mirror = '1';
+    return true;
+  }
+  const sameSize = (a, b) => !!a && !!b && a.w_cm === b.w_cm && a.h_cm === b.h_cm;
+
+  /* ================= 1) "Yangi ish" formasi ================= */
+  const blockEmpty = () => `<button type="button" class="photo-pick car-pick" data-act="car-pick"><span class="photo-ph">${icon('car')}</span><span class="photo-tx"><b>${esc(t('car.pick'))}</b><small>${esc(t('car.pick_hint'))}</small></span></button>`;
+  const hid = (f, n) => f.elements[n];
+  const chosen = (f) => (hid(f, 'car_model')?.value ? find(hid(f, 'car_model').value) : null);
+  let curForm = null;
+
+  // Forma uchun usta tanlagan holat: car_model (id), car_parts ("a,b"), car_sizes (JSON) — yashirin maydonlar (qoralama ham shularni saqlaydi)
+  const stateSizes = (f) => { try { return JSON.parse(hid(f, 'car_sizes').value || '{}'); } catch { return {}; } };
+  const stateParts = (f) => (hid(f, 'car_parts').value || '').split(',').filter((k) => PARTS.includes(k));
+
+  function renderBlock(f) {
+    const box = $('#car-block', f); if (!box) return;
+    const c = chosen(f);
+    if (!c) { box.innerHTML = blockEmpty(); return; }
+    const sizes = stateSizes(f); const checked = stateParts(f);
+    const have = PARTS.filter((k) => c.sizes[k]).length;
+    box.innerHTML = `<div class="car-sel"><div><b>${esc(c.name)}</b><small>${esc(t('car.sizes_n', { a: have, b: PARTS.length }))}</small></div>
+      <span><button type="button" class="btn plain" data-act="car-pick">${esc(t('car.change'))}</button><button type="button" class="btn plain" data-act="car-clear">${esc(t('car.clear'))}</button></span></div>
+      <p class="hint in0">${esc(t('car.parts'))}</p>${rowsHtml(sizes, true, checked)}
+      <p class="hint in0 car-mir" hidden>${esc(t('car.mirror'))}</p>
+      <button type="button" class="btn tint car-save" data-act="car-save" hidden>${esc(t('car.save_sizes'))}</button>`;
+    refreshSave(f);
+  }
+  // Yangi yoki o'zgargan (katalogdan farqli) o'lchamlar
+  function diff(f) {
+    const c = chosen(f); if (!c) return {};
+    const cur = readRows($('#car-block', f)) ; const out = {};
+    for (const [k, s] of Object.entries(cur)) if (!sameSize(s, c.sizes[k])) out[k] = s;
+    return out;
+  }
+  function refreshSave(f) { const b = $('.car-save', f); if (b) b.hidden = !Object.keys(diff(f)).length; }
+
+  // size_expr: qatorlar belgilangan oynalardan; usta qo'lda yozgan boshqa qatorlar saqlanadi
+  function syncLines(f) {
+    const ta = f.elements.size_expr; if (!ta) return;
+    const box = $('#car-block', f); const sizes = readRows(box);
+    const checked = $$('.cpart:checked', box).map((x) => x.dataset.k).filter((k) => sizes[k]);
+    const mine = checked.map((k) => `${sizes[k].w_cm}x${sizes[k].h_cm}`);
+    const rest = ta.value.split('\n'); // oldin biz qo'ygan qatorlarni olib tashlaymiz (har birini bir martadan)
+    for (const g of f._gen || []) { const i = rest.indexOf(g); if (i >= 0) rest.splice(i, 1); }
+    const keep = rest.filter((x) => x.trim() !== '');
+    f._gen = mine;
+    ta.value = [...mine, ...keep].join('\n');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function saveState(f) {
+    const box = $('#car-block', f); if (!box) return;
+    hid(f, 'car_sizes').value = JSON.stringify(readRows(box));
+    hid(f, 'car_parts').value = $$('.cpart:checked', box).map((x) => x.dataset.k).join(',');
+  }
+  document.addEventListener('input', (e) => {
+    const inp = e.target.closest('#car-block .cw, #car-block .ch'); if (!inp) return;
+    const f = inp.closest('form[data-form="job"]'); if (!f) return;
+    const row = inp.closest('.car-row'); row.dataset.mirror = ''; // qo'lda yozildi — avtomatik belgisi olib tashlanadi
+    const box = $('#car-block', f);
+    const m = mirror(box, row); const mr = $('.car-mir', f); if (m && mr) mr.hidden = false;
+    saveState(f); refreshSave(f); syncLines(f); T.draft?.save(f);
+  });
+  document.addEventListener('change', (e) => {
+    const f = e.target.closest('form[data-form="job"]'); if (!f) return;
+    if (e.target.classList?.contains('cpart')) { saveState(f); syncLines(f); T.draft?.save(f); }
+  });
+  // Qoralama tiklanganda yashirin maydonlar o'zgaradi (hodisa chiqmaydi) — blok qayta chiziladi, qatorlar (_gen) tiklanadi
+  T.draftApplied = (f) => {
+    if (!hid(f, 'car_model')?.value) return;
+    load().then(() => { const sz = stateSizes(f); f._gen = stateParts(f).filter((k) => sz[k]).map((k) => `${sz[k].w_cm}x${sz[k].h_cm}`); renderBlock(f); }).catch(() => {});
+  };
+
+  actions['car-pick'] = async (el) => {
+    curForm = el.closest('form[data-form="job"]'); if (!curForm) return;
+    let list; try { list = await load(true); } catch (e) { return fail(e); }
+    const s = T.sheet(`${sheetHead(t('car.pick'))}<div class="stack"><input type="search" id="car-q" autocomplete="off" autocapitalize="words" placeholder="${esc(t('car.search'))}"><div id="car-list" class="list"></div></div>`);
+    const draw = () => {
+      const q = $('#car-q', s).value.trim().toLowerCase();
+      const hit = list.filter((c) => !q || c.name.toLowerCase().includes(q));
+      const exact = list.some((c) => c.name.toLowerCase() === q);
+      $('#car-list', s).innerHTML = hit.map((c) => `<button type="button" class="row" data-act="car-choose" data-id="${c.id}"><span class="row-ic">${icon('car')}</span><div class="row-main"><b>${esc(c.name)}</b><div class="row-sub">${esc(t('car.sizes_n', { a: Object.keys(c.sizes).length, b: PARTS.length }))}</div></div></button>`).join('')
+        + (q && !exact ? `<button type="button" class="row" data-act="car-new-pick" data-n="${esc($('#car-q', s).value.trim())}"><span class="row-ic">${icon('plus')}</span><div class="row-main"><b>${esc(t('car.add_new', { n: $('#car-q', s).value.trim() }))}</b></div></button>` : '')
+        + (!list.length && !q ? `<p class="hint">${esc(t('car.none'))}</p>` : '');
+    };
+    $('#car-q', s).addEventListener('input', draw); draw(); $('#car-q', s).focus();
+  };
+  function choose(c) {
+    const f = curForm; if (!f || !f.isConnected) return;
+    // oldingi mashinaning qatorlarini olib tashlaymiz
+    if (f._gen?.length) { const ta = f.elements.size_expr; const rest = ta.value.split('\n'); for (const g of f._gen) { const i = rest.indexOf(g); if (i >= 0) rest.splice(i, 1); } ta.value = rest.filter((x) => x.trim()).join('\n'); f._gen = []; }
+    hid(f, 'car_model').value = String(c.id); hid(f, 'car_parts').value = ''; hid(f, 'car_sizes').value = JSON.stringify(c.sizes);
+    f.elements.car.value = c.name;
+    renderBlock(f); T.closeSheet(); T.draft?.save(f);
+    f.elements.size_expr?.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  actions['car-choose'] = (el) => { const c = find(el.dataset.id); if (c) choose(c); };
+  actions['car-new-pick'] = async (el) => {
+    try {
+      const r = await api('POST', '/cars', { name: el.dataset.n }); cache = null; await load(true); choose(find(r.car.id) || r.car);
+    } catch (e) {
+      if (e.code === 'exists' && e.data?.id) { await load(true); const c = find(e.data.id); if (c) return choose(c); }
+      fail(e);
+    }
+  };
+  actions['car-clear'] = (el) => {
+    const f = el.closest('form'); if (!f._gen) f._gen = [];
+    const ta = f.elements.size_expr; const rest = ta.value.split('\n'); for (const g of f._gen) { const i = rest.indexOf(g); if (i >= 0) rest.splice(i, 1); }
+    ta.value = rest.filter((x) => x.trim()).join('\n'); f._gen = [];
+    hid(f, 'car_model').value = ''; hid(f, 'car_parts').value = ''; hid(f, 'car_sizes').value = ''; f.elements.car.value = '';
+    renderBlock(f); ta.dispatchEvent(new Event('input', { bubbles: true })); T.draft?.save(f);
+  };
+  async function saveDiff(c, d) {
+    const r = await api('PATCH', `/cars/${c.id}`, { sizes: d }); cache = null; await load(true); T.toast(t('car.saved')); return r;
+  }
+  actions['car-save'] = (el) => {
+    const f = el.closest('form'); const c = chosen(f); const d = diff(f); if (!c || !Object.keys(d).length) return;
+    busy(el, async () => { try { await saveDiff(c, d); renderBlock(f); } catch (e) { fail(e); } });
+  };
+  // Forma saqlangandan keyin "Saqlash" taklifi (usta oldin bosmagan bo'lsa)
+  T.carDiff = (f) => { const c = chosen(f); const d = c ? diff(f) : {}; return Object.keys(d).length ? { id: c.id, d } : null; };
+  T.carSaveBtn = (x) => (x ? `<button class="btn tint" data-act="car-save-after">${icon('car')} ${esc(t('car.save_sizes'))}</button>` : '');
+  let pending = null; T.carPending = (x) => { pending = x; };
+  actions['car-save-after'] = (el) => {
+    const x = pending; if (!x) return;
+    busy(el, async () => { try { await api('PATCH', `/cars/${x.id}`, { sizes: x.d }); cache = null; pending = null; el.remove(); T.toast(t('car.saved')); } catch (e) { fail(e); } });
+  };
+  // Ish yozuviga oynalar (belgilanganlari, o'lchami borlari) — mavjud "windows" maydoni
+  T.carWindows = (d) => {
+    let sizes = {}; try { sizes = JSON.parse(d.car_sizes || '{}'); } catch { /* bo'sh */ }
+    return String(d.car_parts || '').split(',').filter((k) => PARTS.includes(k) && sizes[k]).map((k) => ({ key: k, w_cm: sizes[k].w_cm, h_cm: sizes[k].h_cm }));
+  };
+  // Forma chizilganda blokni to'ldiradi (views.js chaqiradi)
+  T.carBlockHtml = () => (S.user.role === 'partner' ? '' : `<div class="group car-block" id="car-block">${blockEmpty()}</div><input type="hidden" name="car_sizes" value=""><input type="hidden" name="car_parts" value=""><input type="hidden" name="car_model" value="">`);
+
+  /* ================= 2) Yana → Mashinalar (egasi) ================= */
+  async function vCars(seq) {
+    const list = await load(true);
+    setView(seq, `${pageHead(t('car.title'), `<button class="btn tint sm" data-act="car-new">${icon('plus')} ${esc(t('car.add'))}</button>`)}
+      <p class="hint">${esc(t('car.hint'))}</p>
+      ${list.length ? `<div class="list">${list.map((c) => `<button type="button" class="row" data-act="car-edit" data-id="${c.id}"><span class="row-ic">${icon('car')}</span><div class="row-main"><b>${esc(c.name)}</b><div class="row-sub">${esc(t('car.sizes_n', { a: Object.keys(c.sizes).length, b: PARTS.length }))}</div></div>${icon('chevron', 'chev')}</button>`).join('')}</div>`
+        : `<div class="empty">${icon('car')}<p>${esc(t('car.empty'))}</p></div>`}`);
+  }
+  const carForm = (c) => `<form data-form="car-edit" class="stack" autocomplete="off" novalidate><input type="hidden" name="id" value="${c ? c.id : ''}">
+    <div class="group"><label class="frow"><span>${esc(t('car.name'))}</span><input name="name" maxlength="60" required value="${esc(c ? c.name : '')}" autocapitalize="words"></label></div>
+    ${rowsHtml(c ? c.sizes : {}, false)}
+    <p class="hint in0">${esc(t('car.hint'))}</p>
+    <button class="btn primary big" type="submit">${esc(t('save'))}</button>
+    ${c ? `<button type="button" class="btn danger" data-act="car-del" data-id="${c.id}">${esc(t('car.delete'))}</button>` : ''}</form>`;
+  actions['car-new'] = () => { T.sheet(sheetHead(t('car.new')) + carForm(null)); };
+  actions['car-edit'] = (el) => { const c = find(el.dataset.id); if (c) T.sheet(sheetHead(c.name) + carForm(c)); };
+  document.addEventListener('input', (e) => {
+    const inp = e.target.closest('form[data-form="car-edit"] .cw, form[data-form="car-edit"] .ch'); if (!inp) return;
+    const row = inp.closest('.car-row'); row.dataset.mirror = ''; mirror(inp.closest('form'), row);
+  });
+  forms['car-edit'] = (f) => busy($('button[type=submit]', f), async () => {
+    try {
+      const id = f.elements.id.value; const rows = readRows(f); const old = id ? find(id).sizes : {};
+      if (!id) { await api('POST', '/cars', { name: f.elements.name.value, sizes: rows }); }
+      else {
+        const sizes = { ...rows }; for (const k of Object.keys(old)) if (!rows[k]) sizes[k] = null; // tozalangan qator — o'chiriladi
+        await api('PATCH', `/cars/${id}`, { name: f.elements.name.value, sizes });
+      }
+      cache = null; T.closeSheet(); T.toast(t('saved')); C.route();
+    } catch (e) { fail(e); }
+  });
+  actions['car-del'] = (el) => {
+    const c = find(el.dataset.id); if (!c) return; T.closeSheet();
+    T.sheet(`${sheetHead(c.name)}<div class="stack"><p>${esc(t('car.delete_q', { n: c.name }))}</p><button class="btn danger big" data-act="car-del-do" data-id="${c.id}">${esc(t('car.delete'))}</button></div>`);
+  };
+  actions['car-del-do'] = (el) => busy(el, async () => { try { await api('POST', `/cars/${el.dataset.id}/delete`); cache = null; T.closeSheet(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
+
+  Object.assign(C.ROUTES, { cars: vCars });
+  T.cars = { load };
+})(window.TINT);

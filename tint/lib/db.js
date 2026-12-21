@@ -334,6 +334,18 @@ ALTER TABLE appointments ADD COLUMN phone TEXT NOT NULL DEFAULT '';`;
 
 // v15: mijozga Telegram nomi. Ishlar o'zgarmas bo'lib qoladi, faqat bo'sh client_id'ni BIR MARTA to'ldirish mumkin
 // (telefon keyin qo'shilganda). Boshqa barcha ustunlar uchun trigger avvalgidek to'sadi.
+// v16: mashinalar katalogi — model nomi va oyna o'lchamlari (sm), JSON: {kalit: {w_cm, h_cm}}. O'zgartirish mumkin (ishlar emas, ma'lumotnoma).
+const SCHEMA_V16 = `
+CREATE TABLE car_models (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL UNIQUE,
+  sizes TEXT NOT NULL DEFAULT '{}',
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);`;
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -373,7 +385,11 @@ function migrate(db, maxVersion = 99) {
     db.exec('BEGIN');
     try { db.exec(SCHEMA_V14); db.exec('PRAGMA user_version = 14'); db.exec('COMMIT'); v = 14; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
-  if (v < 15 && maxVersion >= 15) migrateV15(db);
+  if (v < 15 && maxVersion >= 15) { migrateV15(db); v = 15; }
+  if (v < 16 && maxVersion >= 16) {
+    db.exec('BEGIN');
+    try { db.exec(SCHEMA_V16); db.exec('PRAGMA user_version = 16'); db.exec('COMMIT'); v = 16; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
 }
 
 function migrateV1(db) {

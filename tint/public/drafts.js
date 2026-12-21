@@ -92,6 +92,7 @@
     }
     for (const box of f.querySelectorAll('.xfilm')) { const ta = box.querySelector('textarea'); if (ta?.value) fire(ta, 'input'); }
     if (d.vals.photo_id) restorePhoto(f, d.vals.photo_id);
+    T.draftApplied?.(f, d); // boshqa modullar (masalan mashina katalogi) o'z blokini qayta chizadi
     if (document.activeElement && f.contains(document.activeElement)) document.activeElement.blur(); // klaviatura o'zi chiqib ketmasin
     if (!f.querySelector('.draft-note')) {
       f.insertAdjacentHTML('afterbegin', `<p class="hint draft-note">${T.esc(T.t('draft.restored'))} <button type="button" class="link" data-act="draft-reset">${T.esc(T.t('draft.reset'))}</button></p>`);

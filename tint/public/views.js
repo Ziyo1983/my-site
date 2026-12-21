@@ -274,6 +274,7 @@
           <button type="button" class="photo-pick" id="photo-pick" data-act="photo-pick"><span class="photo-ph">${icon('camera')}</span><span class="photo-tx"><b>${esc(t('photo.take'))}</b><small>${esc(t('photo.hint'))}</small></span></button>
           ${frow(t('f.client_phone'), `<input name="client_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(ap ? ap.phone : '')}">`, t('cl.phone_hint'))}
         </div>
+        ${T.carBlockHtml?.() || ''}
         <div class="group">
           ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
         </div>
@@ -304,7 +305,7 @@
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
-    windows: [],
+    windows: T.carWindows?.(d) || [],
     extra_films: extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,
   });
 
@@ -414,15 +415,17 @@
     if (!d.photo_id) { $('#photo-pick', f)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return T.toast(t('photo.required'), 'err'); }
     if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
     for (const box of f.querySelectorAll('.xfilm')) { const el = f.elements['xsize_' + box.dataset.i]; if (areaOf(el.value).bad) { el.focus(); return T.toast(t('win.size_bad'), 'err'); } }
+    const carDiff = T.carDiff?.(f);
     await busy($('button[type=submit]', f), async () => {
       try {
-        const r = await api('POST', '/jobs', p); S.apPrefill = null;
+        const r = await api('POST', '/jobs', p); S.apPrefill = null; T.carPending?.(carDiff);
         C.store.set('lastFilm', p.film_id); C.store.set('lastTint', p.tint_type_id);
         await C.loadMeta(); S.jobs.set(r.job.id, r.job);
         const own = isStaff(); const adm = isOwner();
         const totals = own ? '' : inCur(cur, () => `<div class="group kvs"><h3>${esc(t('m.earned'))}</h3>${kv(t('m.today'), esc(T.money(r.today.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.today.cars }))}</small>`, 'strong')}${kv(t('m.month'), esc(T.money(r.month.master_share)) + ` <small>· ${esc(t('m.cars_n', { n: r.month.cars }))}</small>`, 'strong')}</div>`);
         T.sheet(`<div class="done"><div class="done-ic">${icon('check')}</div><h2>${esc(t('add.saved'))}</h2><p class="muted">${esc([r.job.car, r.job.plate].filter(Boolean).join(' · '))}</p></div>
           <div class="group kvs">${inCur(cur, () => resultRows(r.job))}</div>${totals}
+          ${T.carSaveBtn?.(carDiff) || ''}
           ${!r.job.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="attach-phone" data-id="${r.job.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}
           <div class="btn-row"><button class="btn tint" data-act="add-another">${esc(t('add.another'))}</button><button class="btn primary" data-act="go-home">${esc(t('done'))}</button></div>
           ${adm ? `<div class="btn-row"><button class="btn danger" data-act="reverse-ask" data-id="${r.job.id}">${icon('undo')} ${esc(t('job.reverse'))}</button><button class="btn danger" data-act="delete-ask" data-id="${r.job.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);

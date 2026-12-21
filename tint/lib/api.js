@@ -35,6 +35,8 @@ function normTg(v) {
 }
 
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
+// Mashina katalogi: oyna qismlari (hozircha faqat tonirovka). "other" katalogda yo'q.
+const CAR_PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
 const WINDOW_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
 
 /* ---------- Yordamchilar ---------- */
@@ -629,6 +631,63 @@ route('POST', '/api/clients/:id/reminded', { owner: true }, (ctx) => {
   if (!c) throw new HttpError(404, 'not_found');
   db.prepare('UPDATE clients SET reminded_at=? WHERE id=?').run(now(), c.id);
   audit(ctx, 'client_reminded', 'client', c.id, {});
+  return { ok: true };
+});
+
+
+/* ----- Mashinalar katalogi: model nomi + oyna o'lchamlari (sm). Egasi va usta o'qiydi/yozadi, sherik — yo'q. O'lchamlarni faqat egasi/usta kiritadi, dastur o'zi o'ylab topmaydi ----- */
+const carKey = (n) => n.toLowerCase().replace(/\s+/g, ' ');
+const carDto = (r) => { let sizes = {}; try { sizes = JSON.parse(r.sizes || '{}'); } catch { /* buzilgan JSON — bo'sh */ } return { id: r.id, name: r.name, sizes }; };
+// {kalit: {w_cm,h_cm} | null} → tozalangan; null — o'chirish (faqat egasi)
+function parseCarSizes(v, canDelete) {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'object' || Array.isArray(v)) throw bad('sizes');
+  const out = {};
+  for (const [k, w] of Object.entries(v)) {
+    if (!CAR_PARTS.includes(k)) throw bad('sizes');
+    if (w === null) { if (!canDelete) throw new HttpError(403, 'forbidden'); out[k] = null; continue; }
+    if (!w || typeof w !== 'object') throw bad('sizes');
+    const wc = num(w.w_cm, 'sizes', { min: 1, max: 500 }), hc = num(w.h_cm, 'sizes', { min: 1, max: 500 });
+    out[k] = { w_cm: Math.round(wc * 10) / 10, h_cm: Math.round(hc * 10) / 10 };
+  }
+  return out;
+}
+const needCarUser = (ctx) => { if (ctx.user.role === 'partner') throw new HttpError(403, 'forbidden'); };
+route('GET', '/api/cars', (ctx) => {
+  needCarUser(ctx);
+  return { cars: ctx.db.prepare('SELECT * FROM car_models ORDER BY name COLLATE NOCASE').all().map(carDto), parts: CAR_PARTS };
+});
+route('POST', '/api/cars', (ctx) => {
+  needCarUser(ctx); const { db, user } = ctx;
+  const name = text(ctx.body.name, 'name', { min: 2, max: 60 });
+  const dup = db.prepare('SELECT id FROM car_models WHERE name_key=?').get(carKey(name));
+  if (dup) throw new HttpError(409, 'exists', { id: dup.id });
+  const sizes = parseCarSizes(ctx.body.sizes, false);
+  const id = Number(db.prepare('INSERT INTO car_models(name,name_key,sizes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(name, carKey(name), JSON.stringify(sizes), user.id, now(), now()).lastInsertRowid);
+  audit(ctx, 'car_create', 'car', id, { name, parts: Object.keys(sizes).length });
+  return { car: carDto(db.prepare('SELECT * FROM car_models WHERE id=?').get(id)) };
+});
+route('PATCH', '/api/cars/:id', (ctx) => {
+  needCarUser(ctx); const { db, user } = ctx;
+  const c = db.prepare('SELECT * FROM car_models WHERE id=?').get(Number(ctx.params.id));
+  if (!c) throw new HttpError(404, 'not_found');
+  const b = ctx.body; const cur = carDto(c).sizes; let name = c.name;
+  if (b.name !== undefined) {
+    if (user.role !== 'owner') throw new HttpError(403, 'forbidden');
+    name = text(b.name, 'name', { min: 2, max: 60 });
+    if (db.prepare('SELECT 1 FROM car_models WHERE name_key=? AND id<>?').get(carKey(name), c.id)) throw new HttpError(409, 'exists');
+  }
+  const upd = parseCarSizes(b.sizes, user.role === 'owner');
+  for (const [k, w] of Object.entries(upd)) { if (w === null) delete cur[k]; else cur[k] = w; }
+  db.prepare('UPDATE car_models SET name=?, name_key=?, sizes=?, updated_at=? WHERE id=?').run(name, carKey(name), JSON.stringify(cur), now(), c.id);
+  audit(ctx, 'car_update', 'car', c.id, { name, changed: Object.keys(upd) });
+  return { car: carDto(db.prepare('SELECT * FROM car_models WHERE id=?').get(c.id)) };
+});
+route('POST', '/api/cars/:id/delete', { owner: true }, (ctx) => {
+  const c = ctx.db.prepare('SELECT id, name FROM car_models WHERE id=?').get(Number(ctx.params.id));
+  if (!c) throw new HttpError(404, 'not_found');
+  ctx.db.prepare('DELETE FROM car_models WHERE id=?').run(c.id);
+  audit(ctx, 'car_delete', 'car', c.id, { name: c.name });
   return { ok: true };
 });
 
