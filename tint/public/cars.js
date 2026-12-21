@@ -9,8 +9,43 @@
   const C = T.core; const { S, api, fail, $, $$, setView, pageHead, busy, isOwner } = C;
   const { actions, forms } = T;
   const sheetHead = (title) => `<div class="sheet-head"><h2>${esc(title)}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>`;
-  const PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
-  const MIRROR = { front_right: 'front_left', rear_right: 'rear_left' }; // o'ng tomon chapdagidek bo'lishi odatiy
+  const GLASS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
+  const BODY = ['hood', 'roof', 'trunk', 'bumper_front', 'bumper_rear', 'fender_left', 'fender_right', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'mirrors', 'headlights', 'sills'];
+  const PARTS = [...GLASS, ...BODY]; // api.js CAR_PARTS bilan bir xil tartib
+  const GROUPS = [['glass', GLASS], ['body', BODY]];
+  const MIRROR = { front_right: 'front_left', rear_right: 'rear_left', fender_right: 'fender_left', door_fr: 'door_fl', door_rr: 'door_rl' }; // o'ng tomon chapdagidek bo'lishi odatiy
+
+  /* ---------- Mashina sxemasi (yuqoridan ko'rinish): detalni bosish = belgilash. Rasm tashqi emas — SVG ---------- */
+  // Har bir zona: kalit + shakl. "mirrors", "headlights", "sills" — ikki tomoni bitta kalit bilan
+  const R = (x, y, w, h, rx = 4) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+  const P = (d) => `<path d="${d}"/>`;
+  const ZONES = [
+    ['bumper_front', P('M66 40 Q66 12 120 10 Q174 12 174 40 Z')],
+    ['headlights', R(52, 44, 26, 14, 5) + R(162, 44, 26, 14, 5)],
+    ['hood', R(80, 44, 80, 96, 6)],
+    ['fender_left', P('M50 66 L78 66 L78 150 L50 150 Z')], ['fender_right', P('M162 66 L190 66 L190 150 L162 150 Z')],
+    ['mirrors', R(34, 152, 14, 18, 4) + R(192, 152, 14, 18, 4)],
+    ['windshield', P('M80 144 L160 144 L170 190 L70 190 Z')],
+    ['door_fl', R(50, 192, 20, 80, 3)], ['door_fr', R(170, 192, 20, 80, 3)],
+    ['front_left', R(72, 192, 12, 80, 3)], ['front_right', R(156, 192, 12, 80, 3)],
+    ['roof', R(86, 192, 68, 140, 6)], ['sunroof', R(98, 214, 44, 52, 5)],
+    ['door_rl', R(50, 276, 20, 76, 3)], ['door_rr', R(170, 276, 20, 76, 3)],
+    ['rear_left', R(72, 276, 12, 64, 3)], ['rear_right', R(156, 276, 12, 64, 3)],
+    ['rear_window', P('M88 336 L152 336 L160 352 L80 352 Z')],
+    ['sills', R(40, 192, 8, 160, 3) + R(192, 192, 8, 160, 3)],
+    ['trunk', R(80, 356, 80, 46, 6)],
+    ['bumper_rear', P('M66 404 Q66 432 120 434 Q174 432 174 404 Z')]
+  ];
+  const schemeHtml = () => `<div class="car-scheme-wrap"><svg class="car-scheme" viewBox="0 0 240 444" role="group" aria-label="${esc(t('car.scheme'))}"><path class="car-bg" d="M46 64 Q46 28 120 26 Q194 28 194 64 L200 384 Q200 416 120 418 Q40 416 40 384 Z"/>${ZONES.map(([k, g]) => `<g class="z" data-act="car-zone" data-k="${k}"><title>${esc(t('win.' + k))}</title>${g}</g>`).join('')}</svg>
+    <p class="car-cap" id="car-cap" aria-live="polite">${esc(t('car.scheme_hint'))}</p></div>`;
+  const hasSize = (root, k) => { const row = $(`.car-row[data-k="${k}"]`, root); return !!row && !!pair($('.cw', row).value, $('.ch', row).value); };
+  // Sxemadagi rang: belgilangan (.on), o'lchami borlari (.has)
+  function paintScheme(root) {
+    for (const g of $$('.car-scheme .z', root)) {
+      const k = g.dataset.k; const chk = $(`.cpart[data-k="${k}"]`, root);
+      g.classList.toggle('on', !!chk?.checked); g.classList.toggle('has', hasSize(root, k));
+    }
+  }
 
   let cache = null; // [{id,name,sizes}]
   const load = async (force) => { if (!cache || force) cache = (await api('GET', '/cars')).cars; return cache; };
@@ -30,13 +65,18 @@
   }
 
   /* ---------- Qatorlar (oyna + eni × bo'yi) — forma ham, egasi oynasi ham shuni ishlatadi ---------- */
-  const rowsHtml = (sizes, withCheck, checked = []) => `<div class="car-rows">${PARTS.map((k) => {
+  const rowHtml = (k, sizes, withCheck, checked) => {
     const s = sizes[k];
     return `<div class="car-row" data-k="${k}">${withCheck
       ? `<label class="car-chk"><input type="checkbox" class="cpart" data-k="${k}"${checked.includes(k) ? ' checked' : ''}><span>${esc(t('win.' + k))}</span></label>`
       : `<span class="car-nm">${esc(t('win.' + k))}</span>`}
       <span class="car-in"><input class="cw" inputmode="decimal" autocomplete="off" placeholder="${esc(t('car.w'))}" aria-label="${esc(t('win.' + k) + ', ' + t('car.w'))}" value="${s ? esc(fmtN(s.w_cm)) : ''}"><i>×</i><input class="ch" inputmode="decimal" autocomplete="off" placeholder="${esc(t('car.h'))}" aria-label="${esc(t('win.' + k) + ', ' + t('car.h'))}" value="${s ? esc(fmtN(s.h_cm)) : ''}"><small>${esc(t('car.cm'))}</small></span></div>`;
-  }).join('')}</div>`;
+  };
+  // Ikki guruh: oynalar (doim ochiq) va kuzov/PPF (belgilangan yoki o'lchami bo'lsa ochiq)
+  const rowsHtml = (sizes, withCheck, checked = []) => GROUPS.map(([g, keys]) => {
+    const open = g === 'glass' || keys.some((k) => sizes[k] || checked.includes(k));
+    return `<details class="car-grp" data-g="${g}"${open ? ' open' : ''}><summary>${esc(t('car.grp_' + g))}</summary><div class="car-rows">${keys.map((k) => rowHtml(k, sizes, withCheck, checked)).join('')}</div></details>`;
+  }).join('');
   // Qatorlardan {kalit: {w_cm,h_cm}} (faqat to'liq to'ldirilganlar)
   function readRows(root) {
     const out = {};
@@ -76,11 +116,11 @@
     const have = PARTS.filter((k) => c.sizes[k]).length;
     box.innerHTML = `<div class="car-sel"><div><b>${esc(c.name)}</b><small>${esc(t('car.sizes_n', { a: have, b: PARTS.length }))}</small></div>
       <span><button type="button" class="btn plain" data-act="car-pick">${esc(t('car.change'))}</button><button type="button" class="btn plain" data-act="car-clear">${esc(t('car.clear'))}</button></span></div>
-      <p class="hint in0">${esc(t('car.parts'))}</p>${rowsHtml(sizes, true, checked)}
+      ${schemeHtml()}<p class="hint in0">${esc(t('car.parts'))}</p>${rowsHtml(sizes, true, checked)}
       <p class="hint in0">${esc(t('car.hint'))}</p>
       <p class="hint in0 car-mir" hidden>${esc(t('car.mirror'))}</p>
       <button type="button" class="btn tint car-save" data-act="car-save" hidden>${esc(t('car.save_sizes'))}</button>`;
-    refreshSave(f);
+    refreshSave(f); paintScheme(box);
   }
   // Yangi yoki o'zgargan (katalogdan farqli) o'lchamlar
   function diff(f) {
@@ -115,14 +155,14 @@
     const row = inp.closest('.car-row'); row.dataset.mirror = ''; // qo'lda yozildi — avtomatik belgisi olib tashlanadi
     const box = $('#car-block', f);
     const m = mirror(box, row); const mr = $('.car-mir', f); if (m && mr) mr.hidden = false;
-    saveState(f); refreshSave(f); syncLines(f); T.draft?.save(f);
+    saveState(f); refreshSave(f); syncLines(f); paintScheme(box); T.draft?.save(f);
   });
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
-    if (e.target.classList?.contains('cpart')) { saveState(f); syncLines(f); T.draft?.save(f); }
+    if (e.target.classList?.contains('cpart')) { saveState(f); syncLines(f); paintScheme(f); T.draft?.save(f); }
     else if (e.target.closest('#car-block .car-in')) { // eni/bo'yi yozib bo'lindi: metr → sm
       for (const row of $$('#car-block .car-row', f)) normRow(row);
-      saveState(f); refreshSave(f); syncLines(f); T.draft?.save(f);
+      saveState(f); refreshSave(f); syncLines(f); paintScheme(f); T.draft?.save(f);
     }
   });
   document.addEventListener('change', (e) => { const row = e.target.closest('form[data-form="car-edit"] .car-row'); if (row) { for (const r of $$('.car-row', row.closest('form'))) normRow(r); } });
@@ -130,6 +170,19 @@
   T.draftApplied = (f) => {
     if (!hid(f, 'car_model')?.value) return;
     load().then(() => { const sz = stateSizes(f); f._gen = stateParts(f).filter((k) => sz[k]).map((k) => `${sz[k].w_cm}x${sz[k].h_cm}`); renderBlock(f); }).catch(() => {});
+  };
+
+  // Sxemada detalni bosish: ish formasida — belgi almashadi; o'lchami yo'q bo'lsa qator ochilib, eniga kursor qo'yiladi
+  actions['car-zone'] = (el) => {
+    const k = el.dataset.k; const root = el.closest('form'); if (!root) return;
+    const row = $(`.car-row[data-k="${k}"]`, root); if (!row) return;
+    const chk = $('.cpart', row); const det = row.closest('details'); if (det) det.open = true;
+    if (chk) { chk.checked = !chk.checked; chk.dispatchEvent(new Event('change', { bubbles: true })); }
+    const sz = pair($('.cw', row).value, $('.ch', row).value); const cap = $('#car-cap', root);
+    const name = t('win.' + k);
+    if (cap) cap.textContent = chk && !chk.checked ? t('car.zone_off', { n: name }) : sz ? t('car.zone_set', { n: name, w: fmtN(sz[0]), h: fmtN(sz[1]) }) : t('car.zone_nosz', { n: name });
+    if (!sz && (!chk || chk.checked)) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('.cw', row).focus({ preventScroll: true }); }
+    paintScheme(root);
   };
 
   actions['car-pick'] = async (el) => {
@@ -204,15 +257,15 @@
   }
   const carForm = (c) => `<form data-form="car-edit" class="stack" autocomplete="off" novalidate><input type="hidden" name="id" value="${c ? c.id : ''}">
     <div class="group"><label class="frow"><span>${esc(t('car.name'))}</span><input name="name" maxlength="60" required value="${esc(c ? c.name : '')}" autocapitalize="words"></label></div>
-    ${rowsHtml(c ? c.sizes : {}, false)}
+    ${schemeHtml()}${rowsHtml(c ? c.sizes : {}, false)}
     <p class="hint in0">${esc(t('car.hint'))}</p>
     <button class="btn primary big" type="submit">${esc(t('save'))}</button>
     ${c ? `<button type="button" class="btn danger" data-act="car-del" data-id="${c.id}">${esc(t('car.delete'))}</button>` : ''}</form>`;
-  actions['car-new'] = () => { T.sheet(sheetHead(t('car.new')) + carForm(null)); };
-  actions['car-edit'] = (el) => { const c = find(el.dataset.id); if (c) T.sheet(sheetHead(c.name) + carForm(c)); };
+  actions['car-new'] = () => { const sh = T.sheet(sheetHead(t('car.new')) + carForm(null)); paintScheme(sh); };
+  actions['car-edit'] = (el) => { const c = find(el.dataset.id); if (c) { const sh = T.sheet(sheetHead(c.name) + carForm(c)); paintScheme(sh); } };
   document.addEventListener('input', (e) => {
     const inp = e.target.closest('form[data-form="car-edit"] .cw, form[data-form="car-edit"] .ch'); if (!inp) return;
-    const row = inp.closest('.car-row'); row.dataset.mirror = ''; mirror(inp.closest('form'), row);
+    const row = inp.closest('.car-row'); row.dataset.mirror = ''; mirror(inp.closest('form'), row); paintScheme(inp.closest('form'));
   });
   forms['car-edit'] = (f) => busy($('button[type=submit]', f), async () => {
     try {

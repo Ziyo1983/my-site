@@ -32,7 +32,7 @@ test('katalog: qo\'shish, takror nom rad etiladi, o\'lcham tekshiruvi', async ()
   const dup = await call(owner, 'POST', '/api/cars', { name: 'byd yuan up' });
   assert.equal(dup.status, 409); assert.equal(dup.json.id, r.json.car.id);
   assert.equal((await call(owner, 'POST', '/api/cars', { name: 'X' })).status, 400);
-  assert.equal((await call(owner, 'POST', '/api/cars', { name: 'Kia K5', sizes: { hood: { w_cm: 1, h_cm: 1 } } })).status, 400);
+  assert.equal((await call(owner, 'POST', '/api/cars', { name: 'Kia K5', sizes: { wheel: { w_cm: 1, h_cm: 1 } } })).status, 400);
   assert.equal((await call(owner, 'POST', '/api/cars', { name: 'Kia K5', sizes: { windshield: { w_cm: 0, h_cm: 50 } } })).status, 400);
   assert.equal((await call(owner, 'POST', '/api/cars', { name: 'Kia K5', sizes: { windshield: { w_cm: 501, h_cm: 50 } } })).status, 400);
 });
@@ -69,4 +69,13 @@ test('yugurma satr matni: faqat egasi yozadi, hamma meta orqali ko\'radi', async
   assert.equal((await call(owner, 'PUT', '/api/settings', { ticker_text: ' Birinchi \n\n Ikkinchi ' })).status, 200);
   assert.equal((await call(m1, 'GET', '/api/meta')).json.ticker, 'Birinchi\n\nIkkinchi'); // bo'sh qatorni mijoz tashlab yuboradi
   assert.equal((await call(owner, 'PUT', '/api/settings', { ticker_text: 'a'.repeat(1501) })).status, 400);
+});
+
+test('PPF detallari: katalogga yoziladi, ish yozuviga o\'tadi, noma\'lum detal rad etiladi', async () => {
+  const r = await call(m1, 'POST', '/api/cars', { name: 'Tesla Model 3', sizes: { hood: { w_cm: '140', h_cm: 120 }, door_fl: { w_cm: 110, h_cm: 80 }, sills: { w_cm: 180, h_cm: 20 } } });
+  assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.json.car.sizes).sort(), ['door_fl', 'hood', 'sills']);
+  assert.ok((await call(m1, 'GET', '/api/cars')).json.parts.includes('bumper_front'));
+  const j = await call(m1, 'POST', '/api/jobs', { tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 100000, car: 'Tesla Model 3', windows: [{ key: 'hood', w_cm: 140, h_cm: 120 }, { key: 'door_fl', w_cm: 110, h_cm: 80 }, { key: 'windshield', w_cm: 130, h_cm: 90 }] });
+  assert.equal(j.status, 200); assert.deepEqual(j.json.job.windows.map((w) => w.key), ['hood', 'door_fl', 'windshield']);
+  assert.equal((await call(m1, 'PATCH', `/api/cars/${r.json.car.id}`, { sizes: { wheel: { w_cm: 1, h_cm: 1 } } })).status, 400);
 });

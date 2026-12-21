@@ -309,7 +309,7 @@ test('oynalar: belgilangan oynalar o\'lcham va qoraytirish bilan saqlanadi, usta
   assert.deepEqual(o.windows, r.body.job.windows);
   assert.deepEqual((await master.get('/api/jobs?from=2024-01-01&to=2030-01-01&q=Oyna')).body.jobs[0].windows, r.body.job.windows);
   assert.equal((await master.post('/api/jobs', base)).body.job.windows.length, 0); // oynasiz ham mumkin
-  for (const bad of [[{ key: 'roof' }], [{ key: 'windshield' }, { key: 'windshield' }], [{ key: 'windshield', w_cm: 100 }], [{ key: 'windshield', w_cm: 0, h_cm: 5 }], [{ key: 'windshield', vlt: 101 }], [{ key: 'windshield', vlt: 12.5 }], 'x', [null]]) {
+  for (const bad of [[{ key: 'wheel' }], [{ key: 'windshield' }, { key: 'windshield' }], [{ key: 'windshield', w_cm: 100 }], [{ key: 'windshield', w_cm: 0, h_cm: 5 }], [{ key: 'windshield', vlt: 101 }], [{ key: 'windshield', vlt: 12.5 }], 'x', [null]]) {
     assert.equal((await master.post('/api/jobs', { ...base, windows: bad })).status, 400, JSON.stringify(bad));
   }
   const x = await owner.get('/api/export?from=2024-01-01&to=2030-01-01&group=day');

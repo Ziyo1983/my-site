@@ -45,8 +45,10 @@ function normIg(v) {
 // Oynalar ro'yxati (belgilanadigan). Tartib interfeysda ham shu.
 // Mashina katalogi: oyna qismlari (hozircha faqat tonirovka). "other" katalogda yo'q.
 const PAY_METHODS = ['cash', 'card', 'transfer']; // to'lov usullari: naqd, karta, o'tkazma
-const CAR_PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof'];
-const WINDOW_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
+// Oyna + kuzov detallari (PPF). O'lchamlarni egasi/usta kiritadi
+const CAR_PARTS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof',
+  'hood', 'roof', 'trunk', 'bumper_front', 'bumper_rear', 'fender_left', 'fender_right', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'mirrors', 'headlights', 'sills'];
+const WINDOW_KEYS = [...CAR_PARTS, 'other'];
 
 /* ---------- Yordamchilar ---------- */
 const now = () => new Date().toISOString();

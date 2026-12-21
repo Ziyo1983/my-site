@@ -115,7 +115,7 @@
   });
 
   /* =================== ISHLAR RO'YXATI =================== */
-  const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'other'];
+  const WIN_KEYS = ['windshield', 'front_left', 'front_right', 'rear_left', 'rear_right', 'rear_window', 'sunroof', 'hood', 'roof', 'trunk', 'bumper_front', 'bumper_rear', 'fender_left', 'fender_right', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'mirrors', 'headlights', 'sills', 'other'];
   // Eni × bo'yi — har qanday yozuv qabul qilinadi: "150×50", "1,5 x 0,5", "130 на 90", "1.3м 0.9м", "1300x900 мm", "130 90".
   // Birlik yozilsa (м, см, мм) — o'sha; yozilmasa: ikkala son 10 dan kichik — metr, biror son 400 dan katta — millimetr, aks holda santimetr.
   function parseSize(s) {
