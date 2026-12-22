@@ -477,6 +477,12 @@ route('POST', '/api/me/password', (ctx) => {
   return { ok: true, setCookie: A.createSession(ctx.db, ctx.user.id) };
 });
 
+// Sherik egasiga shu oy o'tkazishi kerak bo'lgan ulush (lentadagi {amount}): oy foydasining egasi qismi − studiya xarajatlari, shundan sherik ulushi ayiriladi
+function ownerDue(db, pbp) {
+  const t = today(db); const from = t.slice(0, 8) + '01';
+  const base = Math.max(0, totals(db, from, t, null, 0).owner_share - db.prepare('SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on BETWEEN ? AND ?').get(from, t).s);
+  return base - Math.round((base * pbp) / 10000);
+}
 // Yuqori lenta matni rolga qarab: usta — 'ticker_text' (shablonda {name} — ustaning ismi), sherik — 'ticker_partner'; egasiga standart ro'yxat
 const tickerFor = (db, user) => (user.role === 'master' ? getSetting(db, 'ticker_text') : user.role === 'partner' ? getSetting(db, 'ticker_partner') : '') || '';
 const ownerFirstName = (db) => String(db.prepare("SELECT full_name FROM users WHERE role='owner' AND deleted_at IS NULL ORDER BY id LIMIT 1").get()?.full_name || '').trim().split(/\s+/)[0] || '';
@@ -486,7 +492,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
+    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
