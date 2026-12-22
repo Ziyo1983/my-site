@@ -477,10 +477,11 @@ route('POST', '/api/me/password', (ctx) => {
   return { ok: true, setCookie: A.createSession(ctx.db, ctx.user.id) };
 });
 
-// Sherik egasiga shu oy o'tkazishi kerak bo'lgan ulush (lentadagi {amount}): oy foydasining egasi qismi − studiya xarajatlari, shundan sherik ulushi ayiriladi
+// Sherik egasiga BUGUN o'tkazishi kerak bo'lgan ulush (lentadagi {amount}): bugungi ishlardan egasining qismi, shundan sherik ulushi ayiriladi.
+// Egasi har kuni oladi, shuning uchun kunlik; studiya xarajatlari (oylik) bu yerda hisobga olinmaydi.
 function ownerDue(db, pbp) {
-  const t = today(db); const from = t.slice(0, 8) + '01';
-  const base = Math.max(0, totals(db, from, t, null, 0).owner_share - db.prepare('SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on BETWEEN ? AND ?').get(from, t).s);
+  const t = today(db);
+  const base = Math.max(0, totals(db, t, t, null, 0).owner_share);
   return base - Math.round((base * pbp) / 10000);
 }
 // Yuqori lenta matni rolga qarab: usta — 'ticker_text' (shablonda {name} — ustaning ismi), sherik — 'ticker_partner'; egasiga standart ro'yxat

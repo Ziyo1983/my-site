@@ -78,7 +78,7 @@ test('sherik: ulush bo\'linadi, huquqlar cheklangan, ish yozadi, Excel yo\'q', a
   assert.equal((await owner.get('/api/meta')).body.partner.pct, 50);
   const oj = (await owner.get('/api/jobs?from=2025-01-01&to=2028-12-31')).body.jobs.find((x) => x.id === j0.body.job.id);
   const pj = (await partner.get('/api/jobs?from=2025-01-01&to=2028-12-31')).body.jobs.find((x) => x.id === j0.body.job.id);
-  // lentadagi {amount}: sherikka egasining shu oydagi ulushi (50% bo'lingan), egasi va ustaga berilmaydi
+  // lentadagi {amount}: sherikka egasining bugungi ulushi (50% bo'lingan), egasi va ustaga berilmaydi
   assert.equal((await partner.get('/api/meta')).body.owner_due, own0 - Math.round(own0 * 0.5));
   assert.equal((await owner.get('/api/meta')).body.owner_due, undefined);
   assert.equal((await master.get('/api/meta')).body.owner_due, undefined);
