@@ -71,7 +71,7 @@
   function detailRow(j, d) {
     S.jobs.set(j.id, j);
     const v = d.val(j); const rev = j.kind === 'reversal';
-    const sub = d.sub ? d.sub(j) : `${j.tint_name} · ${j.film_name}`;
+    const sub = d.sub ? d.sub(j) : [j.tint_name, j.film_name].filter(Boolean).join(' · ');
     return `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
       <div class="row-sub">${esc(T.date(j.work_date))} · ${esc(sub)}${isStaff() && j.master_name ? ` · ${esc(j.master_name)}` : ''}</div></div>
       <div class="row-r"><b class="${d.fmt ? '' : T.cls(v)}">${esc(d.fmt ? d.fmt(v) : T.money(v))}</b></div></button>`;
@@ -145,7 +145,7 @@
     const amount = isStaff() ? j.net_profit : j.master_share;
     const sum = rev ? '' : winSum(j);
     const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
-      <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isStaff() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
+      <div class="row-sub">${esc(j.no_film ? j.tint_name : `${j.tint_name} · ${j.film_name} · ${T.meters(j.film_m)}`)}${isStaff() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
     // Egasi: yozuvni chapga surib "O'chirish" tugmasini ochadi (iPhone'dagidek)
     return isOwner() ? `<div class="swipe"><button type="button" class="swipe-del" data-act="delete-ask" data-id="${j.id}" tabindex="-1">${icon('trash')}<span>${esc(t('job.delete'))}</span></button>${row}</div>` : row;
@@ -229,8 +229,8 @@
     let rows = kv(t('f.work_date'), esc(T.dateFull(j.work_date))) + (own ? kv(t('f.master_id'), esc(j.master_name)) : '')
       + (j.client_phone ? kv(t('f.client_phone'), `<a href="tel:${esc(j.client_phone)}">${esc(j.client_phone)}</a>` + (j.client_name ? ` <small>· ${esc(j.client_name)}</small>` : '') + (j.client_tg ? ` <small>· <a href="https://t.me/${esc(j.client_tg)}" target="_blank" rel="noopener">@${esc(j.client_tg)}</a></small>` : '')) : '')
       + (j.car || j.plate ? kv(t('f.car'), esc(j.car) + (j.car && j.plate ? ' · ' : '') + esc(j.plate)) : '') + kv(t('f.tint_type_id'), esc(j.tint_name))
-      + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : kv(t('f.film_id'), esc(j.film_name)))
-      + kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '') + kv(t('r.revenue'), esc(T.money(j.revenue)))
+      + (j.films ? j.films.map((x) => kv(x.name, esc(T.meters(x.film_m)) + (own ? ` <small>· ${esc(T.money(x.film_cost))}</small>` : ''), rev ? 'neg' : '')).join('') : (j.no_film ? '' : kv(t('f.film_id'), esc(j.film_name))))
+      + (j.no_film ? '' : kv(t('r.film_used'), esc(T.meters(j.film_m)), rev ? 'neg' : '')) + kv(t('r.revenue'), esc(T.money(j.revenue)))
       + (own ? kv(t('r.film_cost'), esc(T.money(j.film_cost)) + (j.films ? '' : ` <small>(${esc(T.money(j.film_cost_per_m))}/${esc(t('u.m'))})</small>`)) : '')
       + (j.other_expenses ? kv(t('r.other'), esc(T.money(j.other_expenses))) : '');
     if (own) rows += kv(t('r.net'), esc(T.money(j.net_profit)), 'strong ' + T.cls(j.net_profit)) + kv(t('r.master_share', { p: T.num(j.master_percent, 2) }), esc(T.money(j.master_share))) + kv(mineL('r.owner_share'), esc(T.money(j.owner_share))) + (hasPartner() ? kv(otherL(), esc(T.money(j.other_share))) : '');
@@ -300,6 +300,8 @@
           ${frow(t('f.client_phone'), `<input name="client_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(ap ? ap.phone : '')}">`, t('cl.phone_hint'))}
         </div>
         ${T.carBlockHtml?.() || ''}
+        <div class="group">${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}</div>
+        <div id="film-sec" class="stack">
         <div class="group">
           ${frow(t('f.film_id'), `<select name="film_id">${filmOptions(films, defFilm.id)}</select>`)}
         </div>
@@ -311,11 +313,11 @@
         <p class="hint in0" id="film-auto" hidden>${esc(t('add.film_auto'))}</p>
         <div id="extra-films" class="stack"></div>
         <button type="button" class="btn tint" data-act="film-add">${esc(t('film.add'))}</button>
+        </div>
         <details class="more"><summary>${esc(t('add.more'))}</summary>
           <div class="group">
             ${frow(t('f.client_name'), `<input name="client_name" maxlength="60" autocomplete="off">`)}
             ${frow(t('f.client_tg'), `<input name="client_tg" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="@nik">`)}
-            ${frow(t('f.tint_type_id'), `<select name="tint_type_id">${opts(m.tint_types, lastTint)}</select>`)}
             ${frow(t('f.work_date'), `<input type="date" name="work_date" value="${m.today}" max="${m.today}"${minDate}>`)}
             ${frow(t('f.other_expenses'), T.curField('other_expenses'))}
             <label class="frow area"><span>${esc(t('f.note'))}</span><textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t('add.note_ph'))}"></textarea></label>
@@ -326,12 +328,14 @@
       </form>`);
   }
 
+  // Plyonkasiz xizmat (polirovka, keramika, ximchistka): plyonka va o'lcham maydonlari yashiriladi
+  const isSvc = (id) => !!S.meta.tint_types.find((x) => x.id === Number(id))?.no_film;
   const jobPayload = (d) => ({
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
-    tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
+    tint_type_id: Number(d.tint_type_id), film_id: isSvc(d.tint_type_id) ? undefined : Number(d.film_id), film_m: isSvc(d.tint_type_id) ? undefined : T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: T.carWindows?.(d) || [], pay_method: d.pay_method || 'cash',
-    extra_films: extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,
+    extra_films: isSvc(d.tint_type_id) ? [] : extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,
   });
 
   // Hisob-kitob summa kiritilgan valyutada ko'rsatiladi (so'm yozilsa — so'mda, $ yozilsa — dollarda), yuqoridagi umumiy tugmadan qat'i nazar
@@ -339,7 +343,7 @@
   function inCur(cur, fn) { const prev = T.cur; T.cur = cur; try { return fn(); } finally { T.cur = prev; } }
   // Hisob natijasi: usta faqat o'z ulushini ko'radi (server shuni qaytaradi), egasi to'liq
   function resultRows(p) {
-    let h = kv(t('r.film_used'), esc(T.meters(p.film_m))) + kv(t('r.revenue'), esc(T.money(p.revenue)));
+    let h = (p.no_film ? '' : kv(t('r.film_used'), esc(T.meters(p.film_m)))) + kv(t('r.revenue'), esc(T.money(p.revenue)));
     if (isStaff()) h += kv(t('r.film_cost'), esc(T.money(p.film_cost)));
     if (p.other_expenses) h += kv(t('r.other'), esc(T.money(p.other_expenses)));
     if (isStaff()) return h + kv(t('r.net'), esc(T.money(p.net_profit)), 'strong ' + T.cls(p.net_profit)) + kv(t('r.master_share', { p: T.num(p.master_percent, 2) }), esc(T.money(p.master_share))) + kv(mineL('r.owner_share'), esc(T.money(p.owner_share)), 'big') + (hasPartner() ? kv(otherL(), esc(T.money(p.other_share))) : '');
@@ -350,7 +354,7 @@
   async function runPreview(form) {
     const box = $('#preview'); if (!box) return;
     const d = fd(form); const p = jobPayload(d); const cur = fieldCur(form);
-    if (!(p.film_m > 0) || Number.isNaN(p.revenue)) { box.innerHTML = `<p class="muted">${esc(t('add.preview_empty'))}</p>`; return; }
+    if ((!isSvc(d.tint_type_id) && !(p.film_m > 0)) || Number.isNaN(p.revenue)) { box.innerHTML = `<p class="muted">${esc(t('add.preview_empty'))}</p>`; return; }
     const my = ++pvSeq;
     try {
       const r = await api('POST', '/jobs/preview', { ...p, windows: [] }); if (my !== pvSeq) return; // oynalar hisobga ta'sir qilmaydi
@@ -432,13 +436,14 @@
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
     const c = e.target;
+    if (c.name === 'tint_type_id') { const svc = isSvc(c.value); const sec = $('#film-sec', f); sec.hidden = svc; sec.querySelectorAll('input,select,textarea').forEach((x) => { x.disabled = svc; }); const fm = f.elements.film_m; if (fm) fm.required = !svc; return; }
     if (c.name === 'film_id' || /^xfilm_\d+$/.test(c.name)) autoFilm(f);
   });
   forms.job = async (f) => {
     const d = fd(f); const p = jobPayload(d); const cur = fieldCur(f);
     if (f.dataset.uploading) return T.toast(t('photo.uploading'), 'err');
     if (!d.photo_id) { $('#photo-pick', f)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return T.toast(t('photo.required'), 'err'); }
-    if (sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
+    if (!isSvc(d.tint_type_id) && sizeArea(f).bad) { f.elements.size_expr.focus(); return T.toast(t('win.size_bad'), 'err'); }
     for (const box of f.querySelectorAll('.xfilm')) { const el = f.elements['xsize_' + box.dataset.i]; if (areaOf(el.value).bad) { el.focus(); return T.toast(t('win.size_bad'), 'err'); } }
     const carDiff = T.carDiff?.(f);
     await busy($('button[type=submit]', f), async () => {
