@@ -30,7 +30,7 @@
       stat({ act: 'cars', icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
     ].join('');
     const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow tap" role="button" tabindex="0" data-act="home-master" data-id="${m.id}"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
-    setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
+    setView(seq, `${pageHead(t('home.title'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
       <section class="stats">${cards}</section>
       <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
       <div class="grid2"><section class="card tap" role="button" tabindex="0" data-act="home-detail" data-k="split"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: mineL('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, ...(hasPartner() ? [{ label: otherL(), value: tt.other_share, color: 'var(--c-partner)' }] : []), { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
@@ -42,7 +42,7 @@
     const [sum, jobs, ser, po] = await Promise.all([api('GET', `/summary?from=${ms}&to=${td}`), api('GET', `/jobs?from=${ms}&to=${td}&limit=5`), api('GET', `/series?from=${ms}&to=${td}&group=day`), api('GET', '/payouts').catch(() => null)]);
     const card = (title, x, hero, k) => `<button type="button" class="stat tap big ${hero ? 'hero green' : 'blue'}" data-act="home-detail" data-k="${k}"><p class="stat-l">${esc(title)}</p><p class="stat-v">${esc(T.money(x.master_share))}</p><p class="stat-s">${esc(t('m.line', { n: x.cars, m: T.meters(x.film_m) }))}</p><p class="stat-s">${esc(t('m.line2', { r: T.money(x.revenue) }))}</p></button>`;
     const rows = ser.series.map((r) => chartRow(r, 'day'));
-    setView(seq, `${pageHead(t('nav.home'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
+    setView(seq, `${pageHead(t('home.title'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
       <section class="stats two">${card(t('m.today'), sum.today, true, 'm_today')}${card(t('m.month'), sum.month, false, 'm_month')}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
       ${po ? `<a class="row card-row" href="#/payouts"><span class="row-ic">${icon('coins')}</span><div class="row-main"><b>${esc(t('po.balance'))}</b><div class="row-sub">${esc(t('po.mine'))}</div></div><div class="row-r"><b class="${po.balance < 0 ? 'neg' : ''}">${esc(T.money(po.balance))}</b></div></a>` : ''}
