@@ -130,7 +130,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.22-view1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.22-exp1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -190,7 +190,7 @@
       { id: 'stock', icon: 'stock', tab: 0, side: 1, group: 'more' }, { id: 'profile', icon: 'user', tab: 0, side: 1, group: 'more' },
     ],
   };
-  const MORE_GROUP = ['more', 'clients', 'cars', 'payouts', 'masters', 'settings', 'audit', 'profile', 'stock'];
+  const MORE_GROUP = ['more', 'clients', 'cars', 'payouts', 'expenses', 'masters', 'settings', 'audit', 'profile', 'stock'];
 
   const BRAND = 'Reboot Autotuning'; // studiya nomi (tarjima qilinmaydi)
   // Ko'rish rejimi bannerı (faqat egasining o'z qurilmasida; usta bundan bexabar)
@@ -209,7 +209,7 @@
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'clients', 'cars', 'payouts', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'payouts', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'clients', 'cars', 'payouts', 'expenses', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'payouts', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'profile'] };
 
   function route() {
     if (!S.user) return;

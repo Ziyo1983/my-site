@@ -123,8 +123,9 @@
   let lastSeries = [];
   async function vReports(seq) {
     const g = S.group;
-    const r = await api('GET', `/series?${qs()}&group=${g}`); lastSeries = r.series;
     const own = isStaff();
+    const [r, sm] = await Promise.all([api('GET', `/series?${qs()}&group=${g}`), own ? api('GET', `/summary?${qs()}`) : Promise.resolve(null)]); lastSeries = r.series;
+    const expCard = sm && sm.studio_exp !== null ? `<section class="card"><div class="group kvs">${kv(t('rep.studio_exp'), esc(T.money(sm.studio_exp)))}${kv(t('rep.after_exp'), esc(T.money(sm.after_exp)), 'strong ' + T.cls(sm.after_exp))}</div>${isOwner() ? `<a class="btn tint sm" href="#/expenses">${esc(t('nav.expenses'))}</a>` : ''}<p class="hint">${esc(t('rep.after_hint'))}</p></section>` : '';
     const cols = own ? ['cars', 'revenue', 'film_cost', 'other_expenses', 'net_profit', 'owner_share', ...(hasPartner() ? ['other_share'] : []), 'master_share'] : ['cars', 'revenue', 'other_expenses', 'master_share'];
     const head = (k) => ({ cars: t('s.cars'), revenue: t('s.revenue'), film_cost: t('r.film_cost'), other_expenses: t('r.other'), net_profit: t('s.net'), owner_share: mineL('s.owner'), other_share: otherL(), master_share: own ? t('s.master') : t('r.my_share') }[k]);
     const tot = Object.fromEntries(cols.map((k) => [k, r.series.reduce((a, x) => a + x[k], 0)]));
@@ -133,6 +134,7 @@
     const rows = r.series.filter((x) => x.cars !== 0 || x.revenue !== 0);
     setView(seq, `${pageHead(t('nav.reports'), `<div class="head-r">${curSwitch()}${isOwner() ? `<button class="btn tint sm" data-act="export">${icon('download')} ${esc(t('export'))}</button>` : ''}</div>`)}${rangeBar()}
       <div class="seg" role="group">${['day', 'week', 'month'].map((x) => `<button data-act="group" data-v="${x}" class="${g === x ? 'on' : ''}">${esc(t('g.' + x))}</button>`).join('')}</div>
+      ${expCard}
       <section class="card flush">${rows.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('f.period'))}</th>${cols.map((k) => `<th class="${k === 'cars' ? '' : 'n'}">${esc(head(k))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((x) => `<tr><th>${esc(label(x.period))}</th>${cols.map((k) => cell(k, x[k])).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr><th>${esc(t('total'))}</th>${cols.map((k) => cell(k, tot[k])).join('')}</tr></tfoot></table></div>` : `<div class="empty">${icon('chart')}<p>${esc(t('empty.data'))}</p></div>`}</section>
@@ -152,7 +154,7 @@
   /* =================== YANA (egasi) =================== */
   async function vMore(seq) {
     const item = (href, ic, label, sub) => `<a class="row" href="${href}"><span class="row-ic">${icon(ic)}</span><div class="row-main"><b>${esc(label)}</b>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>${icon('chevron', 'chev')}</a>`;
-    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
+    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/expenses', 'minus', t('nav.expenses'), t('more.expenses')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
   }
 
   /* =================== USTALAR =================== */

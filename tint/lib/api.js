@@ -767,6 +767,75 @@ route('POST', '/api/payouts/:id/delete', { owner: true }, (ctx) => {
   return { ok: true, balance: earnedOf(ctx.db, p.master_id) - paidOf(ctx.db, p.master_id) };
 });
 
+/* ----- Studiya xarajatlari: ijara, kommunal, reklama, sarf materiallari... Faqat egasi yozadi; egasi va sherik ko'radi.
+   Ustalarga to'lovlar bu yerga yozilmaydi — ular ish ulushida allaqachon hisobga olingan. Takrorlanuvchi xarajat har oyda o'zi qo'shiladi. ----- */
+const EXPENSE_CATS = ['rent', 'utilities', 'ads', 'supplies', 'salary', 'tools', 'other'];
+const ymNext = (ym) => { const [y, mo] = ym.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+const ymPrev = (ym) => { const [y, mo] = ym.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
+// Muddati kelgan oylar uchun shablondan xarajat yaratadi (oyiga bir marta; "last_made" — oxirgi yaratilgan oy)
+function runRecurring(db) {
+  const t = today(db);
+  const list = db.prepare('SELECT * FROM expense_templates WHERE active=1 AND last_made < ?').all(t.slice(0, 7));
+  if (!list.length) return;
+  tx(db, () => {
+    for (const tp of list) {
+      let ym = ymNext(tp.last_made); let last = tp.last_made; let guard = 0;
+      while (ym <= t.slice(0, 7) && guard++ < 60) {
+        const date = `${ym}-${String(tp.day).padStart(2, '0')}`; if (date > t) break;
+        db.prepare('INSERT INTO expenses(spent_on,category,amount,pay_method,note,template_id,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(date, tp.category, tp.amount, tp.pay_method, tp.note, tp.id, tp.created_by, now());
+        last = ym; ym = ymNext(ym);
+      }
+      if (last !== tp.last_made) db.prepare('UPDATE expense_templates SET last_made=? WHERE id=?').run(last, tp.id);
+    }
+  });
+}
+const expenseDto = (r) => ({ id: r.id, spent_on: r.spent_on, category: r.category, amount: r.amount, pay_method: r.pay_method, note: r.note, recurring: r.template_id !== null });
+const templateDto = (r) => ({ id: r.id, category: r.category, amount: r.amount, day: r.day, note: r.note });
+route('GET', '/api/expenses', { staff: true }, (ctx) => {
+  const { db } = ctx; runRecurring(db); const { from, to } = range(ctx, db);
+  const total = db.prepare('SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on BETWEEN ? AND ?').get(from, to).s;
+  return {
+    from, to, total, categories: EXPENSE_CATS,
+    items: db.prepare('SELECT * FROM expenses WHERE spent_on BETWEEN ? AND ? ORDER BY spent_on DESC, id DESC LIMIT 500').all(from, to).map(expenseDto),
+    by_cat: db.prepare('SELECT category, SUM(amount) amount FROM expenses WHERE spent_on BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC').all(from, to),
+    templates: db.prepare('SELECT * FROM expense_templates WHERE active=1 ORDER BY day, id').all().map(templateDto),
+  };
+});
+route('POST', '/api/expenses', { owner: true }, (ctx) => {
+  const { db, user } = ctx; const b = ctx.body; const t = today(db);
+  const category = String(b.category ?? ''); if (!EXPENSE_CATS.includes(category)) throw bad('category');
+  const amount = num(b.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const spentOn = b.spent_on === undefined || b.spent_on === '' ? t : b.spent_on; if (!isDate(spentOn) || spentOn > t) throw bad('spent_on');
+  const pay = b.pay_method === undefined || b.pay_method === '' ? 'cash' : String(b.pay_method); if (!PAY_METHODS.includes(pay)) throw bad('pay_method');
+  const note = text(b.note, 'note', { max: 200 });
+  const id = tx(db, () => {
+    let tid = null;
+    if (b.repeat === true || b.repeat === 'on' || b.repeat === 1) {
+      tid = Number(db.prepare('INSERT INTO expense_templates(category,amount,day,pay_method,note,last_made,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(category, amount, Math.min(28, Number(spentOn.slice(8))), pay, note, spentOn.slice(0, 7), user.id, now()).lastInsertRowid);
+    }
+    return Number(db.prepare('INSERT INTO expenses(spent_on,category,amount,pay_method,note,template_id,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(spentOn, category, amount, pay, note, tid, user.id, now()).lastInsertRowid);
+  });
+  audit(ctx, 'expense_create', 'expense', id, { category, amount, spent_on: spentOn, repeat: !!b.repeat });
+  return { expense: expenseDto(db.prepare('SELECT * FROM expenses WHERE id=?').get(id)) };
+});
+route('POST', '/api/expenses/:id/delete', { owner: true }, (ctx) => {
+  const e = ctx.db.prepare('SELECT * FROM expenses WHERE id=?').get(Number(ctx.params.id));
+  if (!e) throw new HttpError(404, 'not_found');
+  ctx.db.prepare('DELETE FROM expenses WHERE id=?').run(e.id);
+  audit(ctx, 'expense_delete', 'expense', e.id, { category: e.category, amount: e.amount, spent_on: e.spent_on });
+  return { ok: true };
+});
+route('POST', '/api/expense-templates/:id/stop', { owner: true }, (ctx) => {
+  const tp = ctx.db.prepare('SELECT * FROM expense_templates WHERE id=? AND active=1').get(Number(ctx.params.id));
+  if (!tp) throw new HttpError(404, 'not_found');
+  ctx.db.prepare('UPDATE expense_templates SET active=0 WHERE id=?').run(tp.id);
+  audit(ctx, 'expense_stop', 'expense', tp.id, { category: tp.category, amount: tp.amount });
+  return { ok: true };
+});
+
 /* ----- Mashina surati: old tomondan (mijozlar bazasi). Ish bilan birga bazada saqlanadi ----- */
 const PHOTO_MAX = 3_000_000;
 const isJpeg = (b) => b && b.length > 1000 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF; // JPEG imzosi; boshqa fayl turi qabul qilinmaydi
@@ -808,8 +877,12 @@ route('GET', '/api/summary', (ctx) => {
       SELECT f.id, f.name, e.film_mm, e.cost FROM job_extra_films e JOIN jobs j ON j.id=e.job_id JOIN films f ON f.id=e.film_id
         WHERE j.work_date BETWEEN ? AND ? ${mWhere}
     ) GROUP BY id HAVING film_mm <> 0 ORDER BY film_mm DESC`).all(...mArgs, ...mArgs);
+  runRecurring(db);
+  const tot0 = totals(db, from, to, masterId, pbp);
+  const studioExp = masterId ? null : db.prepare('SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on BETWEEN ? AND ?').get(from, to).s;
   return {
-    from, to, totals: (({ partner_share, ...t }) => ({ ...t, ...shareView(ctx, t.owner_share, partner_share) }))(totals(db, from, to, masterId, pbp)),
+    from, to, studio_exp: studioExp, after_exp: studioExp === null ? null : tot0.net_profit - tot0.master_share - studioExp,
+    totals: (({ partner_share, ...t }) => ({ ...t, ...shareView(ctx, t.owner_share, partner_share) }))(tot0),
     stock: { total_m: films.reduce((s, f) => s + f.stock_m, 0), rolls: Math.round(films.reduce((s, f) => s + f.rolls_equiv, 0) * 100) / 100, value: films.reduce((s, f) => s + f.stock_value, 0), low: films.filter((f) => f.low) },
     by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, ...shareView(ctx, r.owner_share, r.partner_share) })),
     by_film: byFilm.map((r) => ({ id: r.id, name: r.name, film_m: m(r.film_mm), film_cost: r.film_cost })),

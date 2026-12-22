@@ -370,6 +370,37 @@ function migrateV18(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v19: studiya xarajatlari (ijara, kommunal, reklama...) va takrorlanuvchi xarajat shablonlari
+function migrateV19(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE expense_templates (
+      id INTEGER PRIMARY KEY,
+      category TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 28),
+      pay_method TEXT NOT NULL DEFAULT 'cash',
+      note TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+      last_made TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE expenses (
+      id INTEGER PRIMARY KEY,
+      spent_on TEXT NOT NULL,
+      category TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      pay_method TEXT NOT NULL DEFAULT 'cash',
+      note TEXT NOT NULL DEFAULT '',
+      template_id INTEGER REFERENCES expense_templates(id),
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    ); CREATE INDEX expenses_date ON expenses(spent_on);`);
+    db.exec('PRAGMA user_version = 19'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -419,6 +450,7 @@ function migrate(db, maxVersion = 99) {
     try { db.exec(SCHEMA_V17); db.exec('PRAGMA user_version = 17'); db.exec('COMMIT'); v = 17; } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
   if (v < 18 && maxVersion >= 18) { migrateV18(db); v = 18; }
+  if (v < 19 && maxVersion >= 19) { migrateV19(db); v = 19; }
 }
 
 function migrateV1(db) {
