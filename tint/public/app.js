@@ -7,7 +7,7 @@
   const app = document.getElementById('app');
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private rejim */ } } };
 
-  const S = { user: null, meta: null, theme: 'auto', range: { preset: 'today', from: null, to: null }, group: 'day', jobQ: '', jobMaster: '', seq: 0, installEvt: null, langTouched: false, jobs: new Map() };
+  const S = { user: null, meta: null, theme: 'auto', range: { preset: 'today', from: null, to: null }, group: 'day', jobQ: '', jobMaster: '', seq: 0, installEvt: null, langTouched: false, jobs: new Map(), viewAs: (() => { try { return sessionStorage.getItem('viewAs') || ''; } catch { return ''; } })() };
   const isOwner = () => S.user?.role === 'owner';
   const isStaff = () => S.user?.role === 'owner' || S.user?.role === 'partner'; // egasi yoki sherik: barcha raqamlar ko'rinadi
   // Ulush nomlari: sherik uchun "Mening ulushim / Egasi ulushi", egasi uchun eski nom + "Sherik ulushi"
@@ -19,7 +19,7 @@
   class ApiError extends Error { constructor(code, data, status) { super(code); this.code = code; this.data = data || {}; this.status = status; } }
   async function api(method, path, body) {
     let res;
-    try { res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tint' }, body: body !== undefined ? JSON.stringify(body) : undefined }); }
+    try { res = await fetch('/api' + path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tint', ...(S.viewAs && !path.startsWith('/view-as') ? { 'X-View-As': S.viewAs } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined }); }
     catch { throw new ApiError('network', {}, 0); }
     let data = {}; try { data = await res.json(); } catch { /* json emas */ }
     if (!res.ok) {
@@ -103,7 +103,10 @@
       if (st.user) return enter(st.user, true);
       if (T.joinBoot && await T.joinBoot()) return;
       showLogin();
-    } catch (e) { showOffline(); }
+    } catch (e) {
+      if (S.viewAs && e.status === 404) { try { sessionStorage.removeItem('viewAs'); } catch { /* bo'sh */ } S.viewAs = ''; return boot(); } // ko'rilayotgan odam endi yo'q
+      showOffline();
+    }
   }
 
   // Ilova xotiradan o'chib qayta ochilsa (iPhone shunday qiladi) — oxirgi ochiq sahifaga qaytadi (24 soat ichida)
@@ -127,7 +130,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.22-bism1</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.22-view1</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -190,6 +193,8 @@
   const MORE_GROUP = ['more', 'clients', 'cars', 'payouts', 'masters', 'settings', 'audit', 'profile', 'stock'];
 
   const BRAND = 'Reboot Autotuning'; // studiya nomi (tarjima qilinmaydi)
+  // Ko'rish rejimi bannerı (faqat egasining o'z qurilmasida; usta bundan bexabar)
+  const viewBanner = () => (S.viewAs ? `<div class="view-banner" role="status"><span>${icon('user')} ${esc(t('vw.banner', { name: S.user.full_name, role: t('role.' + S.user.role) }))}</span><span><button type="button" data-act="view-open">${esc(t('vw.change'))}</button><button type="button" data-act="view-exit">${esc(t('vw.exit'))}</button></span></div>` : '');
   function renderShell() {
     const items = NAV[S.user.role];
     const navBtn = (n, cls) => `<a href="#/${n.id}" class="${cls}${n.accent ? ' accent' : ''}" data-nav="${n.id}" data-group="${n.group || ''}">${icon(n.icon)}<span>${esc(t(n.short ? 'nav.add_short' : 'nav.' + n.id))}</span></a>`;
@@ -198,7 +203,7 @@
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
         <div class="side-foot">${igBtn()}${langSeg()}</div></aside>
       <header class="topbar"><span class="tb-brand"><img src="logo-192.png" alt="" width="28" height="28"><b>${BRAND}</b></span><span class="tb-r">${igBtn()}${langSeg()}</span></header>
-      <div class="main"><div class="ticker" id="ticker"><button type="button" class="wx" id="wx" data-act="wx-info" hidden></button><div class="tk-clip" id="tk-clip">${tickerHtml()}</div></div><main id="view" tabindex="-1"></main></div>
+      <div class="main">${viewBanner()}<div class="ticker" id="ticker"><button type="button" class="wx" id="wx" data-act="wx-info" hidden></button><div class="tk-clip" id="tk-clip">${tickerHtml()}</div></div><main id="view" tabindex="-1"></main></div>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
 

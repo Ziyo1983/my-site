@@ -440,6 +440,17 @@ route('POST', '/api/logout', { public: true }, (ctx) => {
 });
 
 route('GET', '/api/me', (ctx) => ({ user: userDto(ctx.user) }));
+// Ko'rish rejimi (egasi): kimning ko'zi bilan ko'rish mumkin. Kirish jurnalga yoziladi (jurnalni faqat egasi ko'radi)
+route('GET', '/api/view-as/targets', { owner: true }, (ctx) => ({
+  targets: ctx.db.prepare("SELECT id, full_name, role, active FROM users WHERE role IN ('master','partner') AND deleted_at IS NULL ORDER BY role, active DESC, full_name").all()
+    .map((u) => ({ id: u.id, name: u.full_name, role: u.role, active: !!u.active }))
+}));
+route('POST', '/api/view-as', { owner: true }, (ctx) => {
+  const u = ctx.db.prepare("SELECT id, full_name, role FROM users WHERE id=? AND role IN ('master','partner') AND deleted_at IS NULL").get(Number(ctx.body.user_id));
+  if (!u) throw new HttpError(404, 'not_found');
+  audit(ctx, 'view_as', 'user', u.id, { name: u.full_name, role: u.role });
+  return { ok: true, user: userDto(ctx.db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
+});
 
 route('PATCH', '/api/me', (ctx) => {
   const b = ctx.body; const sets = []; const args = []; const changed = {};

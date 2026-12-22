@@ -360,3 +360,9 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .car-grp > summary::-webkit-details-marker { display: none; }
 .car-grp > summary::after { content: "›"; color: var(--muted); font-size: 20px; transition: transform .2s var(--ease); }
 .car-grp[open] > summary::after { transform: rotate(90deg); }
+
+/* Ko'rish rejimi bannerı (egasi usta/sherik ko'zi bilan ko'rganda) */
+.view-banner { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--orange); color: #000; font-size: 13.5px; font-weight: 600; }
+.view-banner > span { display: inline-flex; align-items: center; gap: 6px; }
+.view-banner .ic { width: 18px; height: 18px; }
+.view-banner button { padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.14); font-weight: 700; font-size: 13px; color: #000; }

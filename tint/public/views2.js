@@ -152,7 +152,7 @@
   /* =================== YANA (egasi) =================== */
   async function vMore(seq) {
     const item = (href, ic, label, sub) => `<a class="row" href="${href}"><span class="row-ic">${icon(ic)}</span><div class="row-main"><b>${esc(label)}</b>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>${icon('chevron', 'chev')}</a>`;
-    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
+    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '')}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
   }
 
   /* =================== USTALAR =================== */
@@ -480,6 +480,17 @@
   actions['order-copy'] = async () => { const v = $('#ord-text')?.value || ''; try { await navigator.clipboard.writeText(v); T.toast(t('ord.copied')); } catch { $('#ord-text')?.select(); } };
   actions['order-share'] = () => { navigator.share({ text: $('#ord-text')?.value || '' }).catch(() => {}); };
 
+  /* ---- Ko'rish rejimi: egasi usta/sherik ko'zi bilan ko'radi (faqat o'qish) ---- */
+  const viewSwitch = (id) => { try { if (id) sessionStorage.setItem('viewAs', String(id)); else sessionStorage.removeItem('viewAs'); } catch { /* bo'sh */ } location.hash = '#/home'; location.reload(); };
+  T.viewAsActions = {
+    'view-open': async () => {
+      let r; try { r = await api('GET', '/view-as/targets'); } catch (e) { return fail(e); }
+      T.sheet(`${sheetHead(t('vw.title'))}<div class="stack"><p class="hint">${esc(t('vw.hint'))}</p><div class="list">${r.targets.map((u) => `<button type="button" class="row" data-act="view-pick" data-id="${u.id}"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(u.name)}</b><div class="row-sub">${esc(t('role.' + u.role))}${u.active ? '' : ' · ' + esc(t('vw.off'))}</div></div></button>`).join('') || `<p class="hint">${esc(t('vw.none'))}</p>`}</div>${S.viewAs ? `<button type="button" class="btn tint big" data-act="view-exit">${esc(t('vw.mine'))}</button>` : ''}</div>`);
+    },
+    'view-pick': (el) => busy(el, async () => { try { await api('POST', '/view-as', { user_id: Number(el.dataset.id) }); viewSwitch(el.dataset.id); } catch (e) { fail(e); } }),
+    'view-exit': () => viewSwitch(''),
+  };
+  Object.assign(T.actions, T.viewAsActions);
   Object.assign(C.ROUTES, { payouts: vPayouts, stock: vStock, reports: vReports, more: vMore, masters: vMasters, settings: vSettings, audit: vAudit, profile: vProfile });
 
   /* =================== UMUMIY HODISALAR =================== */

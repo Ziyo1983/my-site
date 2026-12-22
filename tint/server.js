@@ -74,7 +74,15 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
       if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, 'csrf');
     }
     const token = parseCookies(req.headers.cookie).sid || '';
-    const user = A.findSessionUser(db, token);
+    let user = A.findSessionUser(db, token);
+    // "Ko'rish rejimi": faqat egasi, faqat o'qish (GET). Usta/sherikning sessiyasi, ma'lumoti va holatiga tegmaydi, uning nomidan hech narsa yozilmaydi.
+    const viewAs = req.headers['x-view-as'];
+    if (viewAs && user?.role === 'owner' && !url.pathname.startsWith('/api/view-as')) {
+      if (mutating) throw new HttpError(403, 'view_only');
+      const target = db.prepare("SELECT * FROM users WHERE id=? AND role<>'owner' AND deleted_at IS NULL").get(Number(viewAs));
+      if (!target) throw new HttpError(404, 'not_found');
+      user = target;
+    }
     const { r, params } = found;
     if (!r.opts.public && !user) throw new HttpError(401, 'unauthorized');
     if (r.opts.owner && user.role !== 'owner') throw new HttpError(403, 'forbidden');
