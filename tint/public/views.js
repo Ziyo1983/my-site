@@ -46,6 +46,7 @@
       <section class="stats two">${card(t('m.today'), sum.today, true, 'm_today')}${card(t('m.month'), sum.month, false, 'm_month')}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
       ${po ? `<a class="row card-row" href="#/payouts"><span class="row-ic">${icon('coins')}</span><div class="row-main"><b>${esc(t('po.balance'))}</b><div class="row-sub">${esc(t('po.mine'))}</div></div><div class="row-r"><b class="${po.balance < 0 ? 'neg' : ''}">${esc(T.money(po.balance))}</b></div></a>` : ''}
+      <a class="row card-row" href="#/defects"><span class="row-ic">${icon('alert')}</span><div class="row-main"><b>${esc(t('nav.defects'))}</b><div class="row-sub">${esc(t('more.defects_m'))}</div></div>${icon('chevron', 'chev')}</a>
       <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
       <section class="card"><div class="card-head"><h2>${esc(t('m.recent'))}</h2><a href="#/jobs" class="link">${esc(t('all'))}</a></div>${jobs.jobs.length ? `<div class="list">${jobs.jobs.map(jobRow).join('')}</div>` : `<div class="empty small">${esc(t('empty.jobs'))}</div>`}</section>`);
     jobs.jobs.forEach((j) => S.jobs.set(j.id, j));

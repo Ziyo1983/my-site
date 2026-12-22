@@ -731,17 +731,19 @@ route('POST', '/api/cars/:id/delete', { owner: true }, (ctx) => {
 /* ----- Ustalarga to'lovlar: ishlab topgani (barcha ishlardan usta ulushi) − berilgani = qoldiq. To'lovni faqat egasi yozadi; usta o'zinikini ko'radi ----- */
 const earnedOf = (db, id) => db.prepare('SELECT COALESCE(SUM(master_share),0) s FROM jobs WHERE master_id=?').get(id).s;
 const paidOf = (db, id) => db.prepare('SELECT COALESCE(SUM(amount),0) s FROM payouts WHERE master_id=?').get(id).s;
+const deductedOf = (db, id) => db.prepare("SELECT COALESCE(SUM(deduct),0) s FROM defects WHERE master_id=? AND status='deduct'").get(id).s;
+const balanceOf = (db, id) => earnedOf(db, id) - paidOf(db, id) - deductedOf(db, id);
 const payoutDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, amount: r.amount, paid_on: r.paid_on, note: r.note });
 const PAYOUT_SELECT = 'SELECT p.*, u.full_name AS master_name FROM payouts p JOIN users u ON u.id = p.master_id';
 route('GET', '/api/payouts', (ctx) => {
   const { db, user } = ctx;
   if (user.role === 'partner') throw new HttpError(403, 'forbidden');
   if (user.role === 'master') {
-    const earned = earnedOf(db, user.id), paid = paidOf(db, user.id);
-    return { earned, paid, balance: earned - paid, items: db.prepare(`${PAYOUT_SELECT} WHERE p.master_id=? ORDER BY p.paid_on DESC, p.id DESC LIMIT 100`).all(user.id).map(payoutDto) };
+    const earned = earnedOf(db, user.id), paid = paidOf(db, user.id), deducted = deductedOf(db, user.id);
+    return { earned, paid, deducted, balance: earned - paid - deducted, items: db.prepare(`${PAYOUT_SELECT} WHERE p.master_id=? ORDER BY p.paid_on DESC, p.id DESC LIMIT 100`).all(user.id).map(payoutDto) };
   }
   const masters = db.prepare("SELECT id, full_name FROM users WHERE role='master' AND deleted_at IS NULL ORDER BY active DESC, full_name").all().map((u) => {
-    const earned = earnedOf(db, u.id), paid = paidOf(db, u.id); return { id: u.id, name: u.full_name, earned, paid, balance: earned - paid };
+    const earned = earnedOf(db, u.id), paid = paidOf(db, u.id), deducted = deductedOf(db, u.id); return { id: u.id, name: u.full_name, earned, paid, deducted, balance: earned - paid - deducted };
   });
   const mid = ctx.query.master ? Number(ctx.query.master) : null;
   const items = db.prepare(`${PAYOUT_SELECT} ${mid ? 'WHERE p.master_id=?' : ''} ORDER BY p.paid_on DESC, p.id DESC LIMIT 100`).all(...(mid ? [mid] : [])).map(payoutDto);
@@ -757,14 +759,14 @@ route('POST', '/api/payouts', { owner: true }, (ctx) => {
   const note = text(b.note, 'note', { max: 200 });
   const id = Number(db.prepare('INSERT INTO payouts(master_id,amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?,?)').run(u.id, amount, paidOn, note, ctx.user.id, now()).lastInsertRowid);
   audit(ctx, 'payout_create', 'payout', id, { master_id: u.id, amount, paid_on: paidOn });
-  return { payout: payoutDto(db.prepare(`${PAYOUT_SELECT} WHERE p.id=?`).get(id)), balance: earnedOf(db, u.id) - paidOf(db, u.id) };
+  return { payout: payoutDto(db.prepare(`${PAYOUT_SELECT} WHERE p.id=?`).get(id)), balance: balanceOf(db, u.id) };
 });
 route('POST', '/api/payouts/:id/delete', { owner: true }, (ctx) => {
   const p = ctx.db.prepare('SELECT * FROM payouts WHERE id=?').get(Number(ctx.params.id));
   if (!p) throw new HttpError(404, 'not_found');
   ctx.db.prepare('DELETE FROM payouts WHERE id=?').run(p.id);
   audit(ctx, 'payout_delete', 'payout', p.id, { master_id: p.master_id, amount: p.amount, paid_on: p.paid_on });
-  return { ok: true, balance: earnedOf(ctx.db, p.master_id) - paidOf(ctx.db, p.master_id) };
+  return { ok: true, balance: balanceOf(ctx.db, p.master_id) };
 });
 
 /* ----- Studiya xarajatlari: ijara, kommunal, reklama, sarf materiallari... Faqat egasi yozadi; egasi va sherik ko'radi.
@@ -833,6 +835,82 @@ route('POST', '/api/expense-templates/:id/stop', { owner: true }, (ctx) => {
   if (!tp) throw new HttpError(404, 'not_found');
   ctx.db.prepare('UPDATE expense_templates SET active=0 WHERE id=?').run(tp.id);
   audit(ctx, 'expense_stop', 'expense', tp.id, { category: tp.category, amount: tp.amount });
+  return { ok: true };
+});
+
+/* ----- Brak: usta o'zi yozadi (qaysi plyonka, qaysi o'lcham). Plyonka ombordan yechiladi, egasiga xabar boradi.
+   Egasi qaror qiladi: "ushlab qolish" (usta balansidan ayiriladi) yoki "studiya hisobiga". Tannarx ustaga faqat ushlab qolinganda ko'rinadi. ----- */
+const defectDto = (ctx, r) => {
+  const owner = ctx.user.role === 'owner';
+  const d = { id: r.id, master_id: r.master_id, master_name: r.master_name, film_name: r.film_name, film_m: m(r.film_mm), w_cm: r.w_cm, h_cm: r.h_cm, car: r.car, reason: r.reason, occurred_on: r.occurred_on, status: r.status };
+  if (owner) { d.cost = r.cost; d.deduct = r.deduct; } else if (r.status === 'deduct') d.deduct = r.deduct;
+  return d;
+};
+const DEFECT_SELECT = 'SELECT d.*, u.full_name AS master_name, f.name AS film_name FROM defects d JOIN users u ON u.id=d.master_id JOIN films f ON f.id=d.film_id';
+const defectsNew = (db) => db.prepare("SELECT COUNT(*) c FROM defects WHERE status='new'").get().c;
+route('GET', '/api/defects', (ctx) => {
+  const { db, user } = ctx; if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  const own = user.role === 'master';
+  const rows = db.prepare(`${DEFECT_SELECT} ${own ? 'WHERE d.master_id=?' : ''} ORDER BY (d.status='new') DESC, d.occurred_on DESC, d.id DESC LIMIT 300`).all(...(own ? [user.id] : []));
+  return { items: rows.map((r) => defectDto(ctx, r)), new_count: own ? undefined : defectsNew(db) };
+});
+route('POST', '/api/defects', (ctx) => {
+  const { db, user } = ctx; const b = ctx.body;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  let masterId = user.id;
+  if (user.role === 'owner' && b.master_id !== undefined && b.master_id !== '') { // egasi ustaning o'rniga yozishi mumkin
+    const mu = db.prepare("SELECT id FROM users WHERE id=? AND role='master' AND deleted_at IS NULL").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
+    if (!mu) throw bad('master_id'); masterId = mu.id;
+  } else if (user.role === 'owner') throw bad('master_id');
+  const filmId = num(b.film_id, 'film_id', { int: true, min: 1 });
+  const mm = Math.round(num(b.film_m, 'film_m', { min: 0.01, max: 1000 }) * 1000);
+  const wc = b.w_cm === undefined || b.w_cm === null || b.w_cm === '' ? null : Math.round(num(b.w_cm, 'w_cm', { min: 0.1, max: 2000 }) * 10) / 10;
+  const hc = b.h_cm === undefined || b.h_cm === null || b.h_cm === '' ? null : Math.round(num(b.h_cm, 'h_cm', { min: 0.1, max: 2000 }) * 10) / 10;
+  if ((wc === null) !== (hc === null)) throw bad('w_cm');
+  const car = text(b.car, 'car', { max: 80 }); const reason = text(b.reason, 'reason', { max: 200 });
+  const t = today(db); const on = b.occurred_on === undefined || b.occurred_on === '' ? t : b.occurred_on; if (!isDate(on) || on > t) throw bad('occurred_on');
+  const out = tx(db, () => {
+    const film = db.prepare('SELECT * FROM films WHERE id=?').get(filmId); if (!film) throw bad('film_id');
+    if (film.stock_mm < mm) throw new HttpError(409, 'insufficient_stock', { available_m: m(film.stock_mm) });
+    const cost = Math.round((mm * film.cost_per_m) / 1000);
+    db.prepare('UPDATE films SET stock_mm = stock_mm - ? WHERE id=?').run(mm, film.id);
+    const id = Number(db.prepare('INSERT INTO defects(master_id,film_id,film_mm,w_cm,h_cm,cost,car,reason,occurred_on,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(masterId, film.id, mm, wc, hc, cost, car, reason, on, user.id, now()).lastInsertRowid);
+    db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'adjust', ?, NULL, 0, ?, ?, ?)")
+      .run(film.id, -mm, `Defect #${id}`, user.id, now());
+    return { id, film, cost };
+  });
+  const row = db.prepare(`${DEFECT_SELECT} WHERE d.id=?`).get(out.id);
+  audit(ctx, 'defect_create', 'defect', out.id, { master_id: masterId, film_id: out.film.id, film_m: m(mm), cost: out.cost });
+  // Egasiga xabar: Telegram (sozlangan bo'lsa) + telefonga push
+  const size = wc !== null ? `${wc}×${hc} cm` : '';
+  TG.enqueueDefect(db, { master: row.master_name, film: row.film_name, size, m: m(mm), car, loss: out.cost, reason });
+  for (const o of db.prepare("SELECT id, lang FROM users WHERE role='owner' AND active=1").all()) {
+    const T0 = { ru: ['Брак', 'потеря'], uz: ['Brak', 'zarar'], en: ['Defect', 'loss'] }[o.lang] || ['Брак', 'потеря'];
+    PUSH.notifyUser(db, o.id, { title: `${T0[0]}: ${row.master_name}`, body: `${row.film_name}${size ? ', ' + size : ''} · ${T0[1]} ${String(out.cost).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}`, url: '/#/defects', tag: `defect-${out.id}` }).catch(() => {});
+  }
+  return { defect: defectDto(ctx, row) };
+});
+// Egasi qarori: 'deduct' (ushlab qolish, summa tahrirlanadi) yoki 'studio' (studiya hisobiga)
+route('POST', '/api/defects/:id/decide', { owner: true }, (ctx) => {
+  const { db } = ctx; const d = db.prepare('SELECT * FROM defects WHERE id=?').get(Number(ctx.params.id));
+  if (!d || d.status === 'cancelled') throw new HttpError(404, 'not_found');
+  const dec = String(ctx.body.decision ?? ''); if (dec !== 'deduct' && dec !== 'studio') throw bad('decision');
+  const deduct = dec === 'deduct' ? (ctx.body.amount === undefined || ctx.body.amount === '' ? d.cost : num(ctx.body.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY })) : 0;
+  db.prepare('UPDATE defects SET status=?, deduct=?, decided_by=?, decided_at=? WHERE id=?').run(dec, deduct, ctx.user.id, now(), d.id);
+  audit(ctx, 'defect_decide', 'defect', d.id, { master_id: d.master_id, decision: dec, deduct, cost: d.cost });
+  return { defect: defectDto(ctx, db.prepare(`${DEFECT_SELECT} WHERE d.id=?`).get(d.id)), balance: balanceOf(db, d.master_id) };
+});
+// Xato yozilgan brak: bekor qilinadi, plyonka omborga qaytadi
+route('POST', '/api/defects/:id/cancel', { owner: true }, (ctx) => {
+  const { db } = ctx; const d = db.prepare('SELECT * FROM defects WHERE id=?').get(Number(ctx.params.id));
+  if (!d || d.status === 'cancelled') throw new HttpError(404, 'not_found');
+  tx(db, () => {
+    db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(d.film_mm, d.film_id);
+    db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'adjust', ?, NULL, 0, ?, ?, ?)").run(d.film_id, d.film_mm, `Defect #${d.id} cancelled`, ctx.user.id, now());
+    db.prepare("UPDATE defects SET status='cancelled', deduct=0, decided_by=?, decided_at=? WHERE id=?").run(ctx.user.id, now(), d.id);
+  });
+  audit(ctx, 'defect_cancel', 'defect', d.id, { master_id: d.master_id, film_m: m(d.film_mm) });
   return { ok: true };
 });
 
@@ -1118,7 +1196,7 @@ route('POST', '/api/join/poll', { public: true }, (ctx) => {
   return { status: 'approved', user: userDto(u), setCookie: token, cookieDays: DEVICE_DAYS };
 });
 
-route('GET', '/api/pending', { owner: true }, (ctx) => ({ count: pendingDevices(ctx.db).length }));
+route('GET', '/api/pending', { owner: true }, (ctx) => ({ count: pendingDevices(ctx.db).length, defects: defectsNew(ctx.db) }));
 
 const deviceDecision = (ctx, status) => {
   const d = ctx.db.prepare('SELECT * FROM devices WHERE id=?').get(Number(ctx.params.id));

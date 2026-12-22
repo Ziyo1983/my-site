@@ -54,5 +54,83 @@
   };
   actions['ex-stop-do'] = (el) => busy(el, async () => { try { await api('POST', `/expense-templates/${el.dataset.id}/stop`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
 
-  Object.assign(C.ROUTES, { expenses: vExpenses });
+  /* ================= Brak (usta yozadi, egasi qaror qiladi) ================= */
+  let defData = { items: [] };
+  const STATUS_CLS = { new: 'warn', deduct: 'neg', studio: '', cancelled: '' };
+  const sizeText = (d) => (d.w_cm ? `${T.num(d.w_cm, 1)}×${T.num(d.h_cm, 1)} ${t('u.cm')}` : '');
+  const defSub = (d, own) => [T.date(d.occurred_on), own ? d.master_name : '', d.film_name, sizeText(d), `${T.num(d.film_m, 2)} ${t('u.m')}`, d.car, d.reason].filter(Boolean).join(' · ');
+  const defState = (d) => (d.status === 'deduct' ? t('def.st_deduct', { a: T.money(d.deduct) }) : t('def.st_' + d.status));
+  async function vDefects(seq) {
+    const r = await api('GET', '/defects'); defData = r;
+    const own = S.user.role === 'owner';
+    const row = (d) => `<button type="button" class="row" data-act="def-open" data-id="${d.id}"><div class="row-main"><b>${esc(own ? d.master_name : d.film_name)}${own && d.cost !== undefined ? ` · ${esc(T.money(d.cost))}` : ''}</b><div class="row-sub">${esc(defSub(d, false))}</div></div><span class="pill ${STATUS_CLS[d.status] || ''}">${esc(defState(d))}</span></button>`;
+    const fresh = r.items.filter((d) => d.status === 'new'); const rest = r.items.filter((d) => d.status !== 'new');
+    setView(seq, `${pageHead(t('def.title'), `<button class="btn tint sm" data-act="def-add">${icon('plus')} ${esc(t('def.add'))}</button>`)}
+      <p class="hint">${esc(own ? t('def.hint_owner') : t('def.hint_master'))}</p>
+      ${fresh.length ? `<h3 class="date-head">${esc(t('def.new'))}</h3><div class="list">${fresh.map(row).join('')}</div>` : ''}
+      ${rest.length ? `<h3 class="date-head">${esc(t('def.history'))}</h3><div class="list">${rest.map(row).join('')}</div>` : ''}
+      ${r.items.length ? '' : `<div class="empty">${icon('alert')}<p>${esc(t('def.none'))}</p></div>`}`);
+  }
+  // Plyonka sarfi: yuza + zahira % ni plyonka eniga bo'lib (ish formasidagi hisob bilan bir xil)
+  const filmUse = (sz, film) => (sz && film?.width_mm > 0 ? Math.max(0.01, Math.round(((sz[0] * sz[1] / 10000) * (1 + (T.waste > 0 ? T.waste : 0) / 100) / (film.width_mm / 1000)) * 100) / 100) : 0);
+  actions['def-add'] = async () => {
+    const owner = S.user.role === 'owner'; let masters = [];
+    if (owner) { try { masters = (await api('GET', '/users')).users.filter((u) => u.role === 'master' && u.active); } catch (e) { return fail(e); } }
+    const films = (S.meta.films || []).filter((f) => f.active !== false);
+    if (!films.length) return T.toast(t('def.no_films'), 'err');
+    const s = T.sheet(`${sheetHead(t('def.add'))}<form data-form="defect" class="stack" autocomplete="off"><p class="hint in0">${esc(t('def.form_hint'))}</p>
+      <div class="group">${owner ? frow(t('f.master_id'), `<select name="master_id">${masters.map((u) => `<option value="${u.id}">${esc(u.full_name)}</option>`).join('')}</select>`) : ''}
+      ${frow(t('f.film_id'), `<select name="film_id">${films.map((f) => `<option value="${f.id}">${esc(f.name)} · ${esc(T.num(f.stock_m, 1))} ${esc(t('u.m'))}</option>`).join('')}</select>`)}
+      ${frow(t('def.size'), '<input name="size" inputmode="text" autocapitalize="off" spellcheck="false" placeholder="60×45">')}
+      ${frow(t('def.film_m'), '<input name="film_m" inputmode="decimal" placeholder="0,5" required>')}
+      ${frow(t('f.car'), '<input name="car" maxlength="80" autocapitalize="words">')}
+      ${frow(t('f.reason'), '<input name="reason" maxlength="200">')}</div>
+      <p class="hint in0" id="def-info"></p>
+      <button class="btn primary big" type="submit">${esc(t('def.save'))}</button></form>`);
+    const f = $('form[data-form=defect]', s); const info = $('#def-info', f);
+    const recalc = () => {
+      const film = films.find((x) => x.id === Number(f.elements.film_id.value)); const sz = T.parseSize(f.elements.size.value);
+      const mv = filmUse(sz, film);
+      info.textContent = f.elements.size.value.trim() && !sz ? t('win.size_bad') : '';
+      if (mv > 0 && f.elements.film_m.dataset.manual !== '1') { f.elements.film_m.value = String(mv).replace('.', ','); info.textContent = t('def.auto', { m: T.num(mv, 2) }); }
+    };
+    f.addEventListener('input', (e) => { if (e.target.name === 'film_m') e.target.dataset.manual = e.target.value.trim() ? '1' : ''; else if (e.target.name === 'size') recalc(); });
+    f.addEventListener('change', (e) => { if (e.target.name === 'film_id') recalc(); });
+  };
+  forms.defect = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const sz = d.size.trim() ? T.parseSize(d.size) : null;
+    if (d.size.trim() && !sz) return T.toast(t('win.size_bad'), 'err');
+    const mv = Number(String(d.film_m).replace(',', '.'));
+    if (!(mv > 0)) return T.toast(t('err.invalid_field', { field: t('f.film_m') }), 'err');
+    try {
+      await api('POST', '/defects', { master_id: d.master_id || undefined, film_id: Number(d.film_id), film_m: mv, w_cm: sz ? sz[0] : undefined, h_cm: sz ? sz[1] : undefined, car: d.car || '', reason: d.reason || '' });
+      T.closeSheet(); T.toast(t('def.saved')); await C.loadMeta(); C.route();
+    } catch (e) { fail(e); }
+  });
+  actions['def-open'] = (el) => {
+    const d = defData.items.find((x) => x.id === +el.dataset.id); if (!d) return;
+    const own = S.user.role === 'owner';
+    const head = `<div class="group kvs">${kv(t('f.master_id'), esc(d.master_name))}${kv(t('f.film_id'), esc(d.film_name))}${d.w_cm ? kv(t('def.size'), esc(sizeText(d))) : ''}${kv(t('def.film_m'), esc(`${T.num(d.film_m, 2)} ${t('u.m')}`))}${d.car ? kv(t('f.car'), esc(d.car)) : ''}${d.reason ? kv(t('f.reason'), esc(d.reason)) : ''}${own ? kv(t('def.loss'), esc(T.money(d.cost)), 'strong') : ''}${kv(t('def.status'), esc(defState(d)))}</div>`;
+    if (!own || d.status === 'cancelled') return void T.sheet(`${sheetHead(t('def.title'))}<div class="stack">${head}</div>`);
+    const s = T.sheet(`${sheetHead(t('def.title'))}<div class="stack">${head}
+      <form data-form="defect-decide" class="stack" autocomplete="off"><input type="hidden" name="id" value="${d.id}">
+        <div class="group">${frow(t('def.deduct_amount'), T.curField('amount', { som: d.status === 'deduct' ? d.deduct : d.cost, required: true }))}</div>
+        <button class="btn primary big" type="submit">${esc(t('def.deduct'))}</button></form>
+      <button class="btn tint big" data-act="def-studio" data-id="${d.id}">${esc(t('def.studio'))}</button>
+      <button class="btn danger" data-act="def-cancel" data-id="${d.id}">${esc(t('def.cancel'))}</button></div>`);
+    $$('.cur-wrap', s).forEach(T.curFieldEq);
+  };
+  const decide = async (id, body) => { try { const r = await api('POST', `/defects/${id}/decide`, body); T.closeSheet(); T.toast(t('def.decided', { b: T.money(r.balance) })); C.route(); } catch (e) { fail(e); } };
+  forms['defect-decide'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    await decide(d.id, { decision: 'deduct', amount: a });
+  });
+  actions['def-studio'] = (el) => busy(el, () => decide(el.dataset.id, { decision: 'studio' }));
+  actions['def-cancel'] = (el) => {
+    T.closeSheet(); T.sheet(`${sheetHead(t('def.cancel'))}<div class="stack"><p>${esc(t('def.cancel_q'))}</p><button class="btn danger big" data-act="def-cancel-do" data-id="${el.dataset.id}">${esc(t('def.cancel'))}</button></div>`);
+  };
+  actions['def-cancel-do'] = (el) => busy(el, async () => { try { await api('POST', `/defects/${el.dataset.id}/cancel`); T.closeSheet(); await C.loadMeta(); C.route(); } catch (e) { fail(e); } });
+
+  Object.assign(C.ROUTES, { expenses: vExpenses, defects: vDefects });
 })(window.TINT);

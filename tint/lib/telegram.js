@@ -133,6 +133,19 @@ function enqueueDeviceRequest(db, name, label) {
   return true;
 }
 
+// Usta brak yozdi — egasiga xabar (o'z tilida). d: {master, film, size, car, loss, reason}
+const DEF_MSG = {
+  ru: (d) => `⚠️ Брак: ${d.master}\nПлёнка: ${d.film}${d.size ? `, ${d.size}` : ''}, ${d.m} м${d.car ? `\nМашина: ${d.car}` : ''}\nПотеря: ${d.loss}${d.reason ? `\nПричина: ${d.reason}` : ''}\nРешить: Ещё → Брак.`,
+  uz: (d) => `⚠️ Brak: ${d.master}\nPlyonka: ${d.film}${d.size ? `, ${d.size}` : ''}, ${d.m} m${d.car ? `\nMashina: ${d.car}` : ''}\nZarar: ${d.loss}${d.reason ? `\nSabab: ${d.reason}` : ''}\nHal qilish: Yana → Brak.`,
+  en: (d) => `⚠️ Defect: ${d.master}\nFilm: ${d.film}${d.size ? `, ${d.size}` : ''}, ${d.m} m${d.car ? `\nCar: ${d.car}` : ''}\nLoss: ${d.loss}${d.reason ? `\nReason: ${d.reason}` : ''}\nDecide: More → Defects.`,
+};
+function enqueueDefect(db, d) {
+  const c = config(db); if (!ready(c)) return false;
+  const lang = ownerLang(db); const L = MSG[lang] || MSG.ru;
+  enqueue(db, 'text', { text: (DEF_MSG[lang] || DEF_MSG.ru)({ ...d, loss: money(d.loss, L) }).slice(0, 1000) });
+  return true;
+}
+
 const sendText = (c, text) => tgCall(c.token, 'sendMessage', { chat_id: c.chat, text, disable_web_page_preview: true });
 function sendDocument(c, filename, body, caption, mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
   const form = new FormData();
@@ -235,4 +248,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueue, sendText, sendDocument, sendReport, sendBackup, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
+module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueueDefect, enqueue, sendText, sendDocument, sendReport, sendBackup, flush, tick, startWorker, detectChat, localNow, MSG, jobText };

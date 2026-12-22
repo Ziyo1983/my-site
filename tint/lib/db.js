@@ -401,6 +401,31 @@ function migrateV19(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v20: usta brak yozadi (plyonka ombordan yechiladi); egasi qaror qiladi: ustaning to'lovidan ushlab qolish yoki studiya hisobiga
+function migrateV20(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE defects (
+      id INTEGER PRIMARY KEY,
+      master_id INTEGER NOT NULL REFERENCES users(id),
+      film_id INTEGER NOT NULL REFERENCES films(id),
+      film_mm INTEGER NOT NULL CHECK (film_mm > 0),
+      w_cm REAL, h_cm REAL,
+      cost INTEGER NOT NULL CHECK (cost >= 0),
+      car TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      occurred_on TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','deduct','studio','cancelled')),
+      deduct INTEGER NOT NULL DEFAULT 0 CHECK (deduct >= 0),
+      decided_by INTEGER REFERENCES users(id),
+      decided_at TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    ); CREATE INDEX defects_master ON defects(master_id, occurred_on); CREATE INDEX defects_status ON defects(status);`);
+    db.exec('PRAGMA user_version = 20'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -451,6 +476,7 @@ function migrate(db, maxVersion = 99) {
   }
   if (v < 18 && maxVersion >= 18) { migrateV18(db); v = 18; }
   if (v < 19 && maxVersion >= 19) { migrateV19(db); v = 19; }
+  if (v < 20 && maxVersion >= 20) { migrateV20(db); v = 20; }
 }
 
 function migrateV1(db) {
