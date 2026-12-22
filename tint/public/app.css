@@ -354,19 +354,9 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .msg-text { padding: 12px 16px; white-space: pre-wrap; }
 #ord-text { width: 100%; background: transparent; border: 0; padding: 12px 16px; color: var(--text); font: inherit; resize: none; }
 
-/* Mashina sxemasi (PPF + oynalar): detalni bosish — belgilash */
+/* Mashina detallari guruhlari (oynalar / kuzov) */
 .car-grp { border-top: .5px solid var(--sep); }
 .car-grp > summary { list-style: none; cursor: pointer; padding: 12px 16px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 .car-grp > summary::-webkit-details-marker { display: none; }
 .car-grp > summary::after { content: "›"; color: var(--muted); font-size: 20px; transition: transform .2s var(--ease); }
 .car-grp[open] > summary::after { transform: rotate(90deg); }
-.car-scheme-wrap { padding: 8px 16px 4px; text-align: center; }
-.car-scheme { width: 100%; max-width: 230px; height: auto; display: block; margin: 0 auto; touch-action: manipulation; }
-.car-scheme .car-bg { fill: var(--card-2); stroke: var(--sep); stroke-width: 1.5; }
-.car-scheme .z { cursor: pointer; }
-.car-scheme .z rect, .car-scheme .z path { fill: var(--fill); stroke: var(--sep); stroke-width: 1; transition: fill .15s var(--ease), stroke .15s var(--ease); }
-.car-scheme .z.has rect, .car-scheme .z.has path { stroke: var(--muted); stroke-width: 1.5; }
-.car-scheme .z.on rect, .car-scheme .z.on path { fill: var(--accent); stroke: var(--accent); fill-opacity: .55; }
-.car-scheme .z.on.has rect, .car-scheme .z.on.has path { fill-opacity: .9; }
-.car-cap { min-height: 2.6em; margin-top: 6px; font-size: 13px; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .car-scheme .z rect, .car-scheme .z path { transition: none; } }

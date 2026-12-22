@@ -296,7 +296,7 @@
     try { await api('PUT', '/settings', { weather_city: f.elements.weather_city.value }); T.toast(t('saved')); C.loadWeather(); } catch (e) { fail(e); }
   });
   forms.ticker = (f) => busy($('button[type=submit]', f), async () => {
-    try { await api('PUT', '/settings', { ticker_text: f.elements.ticker_text.value.trim() }); await C.loadMeta(); C.refreshTicker(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+    try { await api('PUT', '/settings', { ticker_text: f.elements.ticker_text.value.trim(), ticker_partner: f.elements.ticker_partner.value.trim() }); await C.loadMeta(); C.refreshTicker(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
   forms.reminders = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
@@ -332,7 +332,9 @@
         <div class="group">${frow(t('f.weather_city'), `<select name="weather_city">${(s.weather_cities || []).map((c) => `<option value="${c}"${c === s.weather_city ? ' selected' : ''}>${esc(t('city.' + c))}</option>`).join('')}</select>`)}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="ticker" class="card stack"><h2>${esc(t('set.ticker'))}</h2><p class="hint">${esc(t('set.ticker_hint'))}</p>
-        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_text'))}</span><textarea name="ticker_text" rows="6" maxlength="1500" placeholder="${esc(t('tick.list').split('\n')[0])}">${esc(s.ticker_text || '')}</textarea></label></div>
+        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_text'))}</span><textarea name="ticker_text" rows="6" maxlength="1500" placeholder="${esc(t('tick.master').split('\n')[0])}">${esc(s.ticker_text || '')}</textarea></label></div>
+        <p class="hint">${esc(t('set.ticker_partner_hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_partner'))}</span><textarea name="ticker_partner" rows="4" maxlength="1500" placeholder="${esc(t('set.ticker_partner_ph'))}">${esc(s.ticker_partner || '')}</textarea></label></div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="reminders" class="card stack"><h2>${esc(t('set.reminders'))}</h2><p class="hint">${esc(t('set.reminders_hint'))}</p>
         <div class="group">${frow(t('f.reminder_days'), `<input name="reminder_days" inputmode="numeric" value="${s.reminder_days || 0}">`)}

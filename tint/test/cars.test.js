@@ -79,3 +79,14 @@ test('PPF detallari: katalogga yoziladi, ish yozuviga o\'tadi, noma\'lum detal r
   assert.equal(j.status, 200); assert.deepEqual(j.json.job.windows.map((w) => w.key), ['hood', 'door_fl', 'windshield']);
   assert.equal((await call(m1, 'PATCH', `/api/cars/${r.json.car.id}`, { sizes: { wheel: { w_cm: 1, h_cm: 1 } } })).status, 400);
 });
+
+test('lenta: har kimga o\'z matni — ustalarga, sherikka alohida; egasi ismi meta\'da', async () => {
+  await call(owner, 'PUT', '/api/settings', { ticker_text: '{name}, raqamni yoz', ticker_partner: '{owner}ning ulushi' });
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.ticker, '{name}, raqamni yoz');
+  assert.equal((await call(partner, 'GET', '/api/meta')).json.ticker, '{owner}ning ulushi');
+  const om = (await call(owner, 'GET', '/api/meta')).json; assert.equal(om.ticker, ''); assert.equal(om.owner_name, 'Owner');
+  assert.equal((await call(partner, 'GET', '/api/meta')).json.owner_name, 'Owner');
+  const s = (await call(owner, 'GET', '/api/settings')).json; assert.equal(s.ticker_partner, '{owner}ning ulushi'); assert.equal(s.ticker_text, '{name}, raqamni yoz');
+  assert.equal((await call(m1, 'PUT', '/api/settings', { ticker_partner: 'x' })).status, 403);
+  assert.equal((await call(owner, 'PUT', '/api/settings', { ticker_partner: 'a'.repeat(1501) })).status, 400);
+});
