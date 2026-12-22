@@ -243,6 +243,13 @@ function prepareJob(ctx, b) {
   const payMethod = b.pay_method === undefined || b.pay_method === '' || b.pay_method === null ? 'cash' : b.pay_method;
   if (!PAY_METHODS.includes(payMethod)) throw bad('pay_method');
   const note = text(b.note, 'note', { max: 1000, multiline: true });
+  // Qisman to'lov: olingan summa; qolgani qarzga yoziladi (daromad to'liq hisoblanadi)
+  let debt = 0;
+  if (b.paid_amount !== undefined && b.paid_amount !== null && b.paid_amount !== '') {
+    const paid = num(b.paid_amount, 'paid_amount', { int: true, min: 0, max: F.MAX_MONEY });
+    if (paid > revenue) throw bad('paid_amount');
+    debt = revenue - paid;
+  }
   const windows = parseWindows(b.windows);
   const masterBp = resolveBp(db, master);
   const calc = F.calcJob({ revenue, filmMm: totalMm, costPerM: film.cost_per_m, otherExpenses: other, masterBp, filmCost: lines.reduce((s, l) => s + l.cost, 0) });
@@ -252,7 +259,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { master, film, tint, svc, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
+  return { debt, master, film, tint, svc, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
@@ -519,6 +526,7 @@ route('POST', '/api/jobs', (ctx) => {
       VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now(), clientId, p.payMethod).lastInsertRowid);
     for (const l of p.lines.slice(1)) db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(id, l.film.id, l.mm, l.film.cost_per_m, l.cost);
+    if (p.debt > 0) db.prepare('INSERT INTO debts(job_id,amount,created_at) VALUES(?,?,?)').run(id, p.debt, now());
     if (p.appointmentId) db.prepare("UPDATE appointments SET status='done', job_id=? WHERE id=?").run(id, p.appointmentId);
     if (p.photoId) { // surat faqat o'zi yuklagan, hali bog'lanmagan bo'lsa ishga ulanadi
       const ph = db.prepare('SELECT user_id, job_id FROM job_photos WHERE id=?').get(p.photoId);
@@ -555,7 +563,7 @@ route('POST', '/api/jobs/:id/delete', { owner: true }, (ctx) => {
     setSetting(db, 'job_id_floor', nextJobId(db) - 1); // eng katta ishlatilgan raqamni saqlab qo'yamiz
     db.exec('DROP TRIGGER jobs_no_delete'); db.exec('DROP TRIGGER jobextras_no_delete');
     try {
-      for (const id of ids) { db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM job_photos WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
+      for (const id of ids) { db.prepare('DELETE FROM debt_payments WHERE debt_id IN (SELECT id FROM debts WHERE job_id=?)').run(id); db.prepare('DELETE FROM debts WHERE job_id=?').run(id); db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM job_photos WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
     } finally { db.exec(JOBS_NO_DELETE); db.exec(EXTRA_NO_DELETE); }
     audit(ctx, 'job_delete', 'job', work.id, { car: work.car, plate: work.plate, master: work.master_name, work_date: work.work_date, film_m: m(work.film_mm), revenue: work.revenue, net_profit: work.net_profit, was_reversed: !!rev, reason });
     TG.enqueueDeleted(db, { id: work.id, car: work.car, plate: work.plate, master_name: work.master_name, work_date: work.work_date, revenue: work.revenue, reason });
@@ -844,6 +852,59 @@ route('POST', '/api/expense-templates/:id/stop', { owner: true }, (ctx) => {
   return { ok: true };
 });
 
+/* ----- Mijoz qarzlari ----- */
+// Bekor qilingan (storno) ishning qarzi hisobga olinmaydi
+const DEBT_SELECT = `SELECT d.id, d.job_id, d.amount, d.created_at, j.car, j.plate, j.work_date, j.revenue, j.master_id, u.full_name AS master_name, j.tint_name,
+    cl.name AS client_name, cl.phone AS client_phone, cl.tg AS client_tg,
+    COALESCE((SELECT SUM(p.amount) FROM debt_payments p WHERE p.debt_id=d.id),0) AS settled
+  FROM debts d JOIN jobs j ON j.id=d.job_id JOIN users u ON u.id=j.master_id LEFT JOIN clients cl ON cl.id=j.client_id
+  WHERE NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of=j.id)`;
+const debtDto = (ctx, r, pays) => {
+  const d = { id: r.id, job_id: r.job_id, car: r.car, plate: r.plate, tint_name: r.tint_name, work_date: r.work_date, master_id: r.master_id, master_name: r.master_name,
+    amount: r.amount, settled: r.settled, left: r.amount - r.settled, revenue: r.revenue,
+    client_name: r.client_name || '', client_phone: r.client_phone || '', client_tg: r.client_tg || '' };
+  if (ctx.user.role === 'partner') { d.client_name = ''; d.client_phone = ''; d.client_tg = ''; } // sherik mijoz ma'lumotlarini ko'rmaydi
+  if (pays) d.payments = pays;
+  return d;
+};
+const debtFull = (ctx, id) => debtDto(ctx, ctx.db.prepare(`SELECT * FROM (${DEBT_SELECT}) WHERE id=?`).get(id),
+  ctx.db.prepare('SELECT kind, amount, pay_method, paid_on FROM debt_payments WHERE debt_id=? ORDER BY id').all(id));
+const debtsLeft = (db) => db.prepare(`SELECT COALESCE(SUM(amount - settled),0) s FROM (${DEBT_SELECT})`).get().s;
+route('GET', '/api/debts', (ctx) => {
+  const { db, user } = ctx;
+  const own = user.role === 'master';
+  const rows = db.prepare(`SELECT * FROM (${DEBT_SELECT}) ${own ? 'WHERE master_id=?' : ''} ORDER BY work_date DESC, id DESC LIMIT 500`).all(...(own ? [user.id] : []));
+  const pays = db.prepare('SELECT p.id, p.debt_id, p.kind, p.amount, p.pay_method, p.paid_on FROM debt_payments p ORDER BY p.id').all();
+  const by = new Map(); for (const p of pays) { if (!by.has(p.debt_id)) by.set(p.debt_id, []); by.get(p.debt_id).push({ kind: p.kind, amount: p.amount, pay_method: p.pay_method, paid_on: p.paid_on }); }
+  const items = rows.map((r) => debtDto(ctx, r, by.get(r.id) || []));
+  return { items, total_left: items.reduce((s, d) => s + d.left, 0), open: items.filter((d) => d.left > 0).length };
+});
+// To'lov qabul qilish: egasi hammasini, usta faqat o'z ishlari bo'yicha. Qolgan qarzdan oshmaydi.
+route('POST', '/api/debts/:id/pay', (ctx) => {
+  const { db, user } = ctx; if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  const method = ctx.body.pay_method === undefined || ctx.body.pay_method === '' ? 'cash' : ctx.body.pay_method; if (!PAY_METHODS.includes(method)) throw bad('pay_method');
+  const amount = num(ctx.body.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const out = tx(db, () => {
+    const r = db.prepare(`SELECT * FROM (${DEBT_SELECT}) WHERE id=?`).get(Number(ctx.params.id));
+    if (!r || (user.role === 'master' && r.master_id !== user.id)) throw new HttpError(404, 'not_found');
+    if (amount > r.amount - r.settled) throw bad('amount');
+    db.prepare("INSERT INTO debt_payments(debt_id,kind,amount,pay_method,paid_on,user_id,created_at) VALUES(?, 'pay', ?, ?, ?, ?, ?)").run(r.id, amount, method, today(db), user.id, now());
+    return r;
+  });
+  audit(ctx, 'debt_pay', 'debt', out.id, { job_id: out.job_id, amount, pay_method: method, left: out.amount - out.settled - amount });
+  return { debt: debtFull(ctx, out.id), total_left: debtsLeft(db) };
+});
+// Qolgan qarzni kechirish (hisobdan chiqarish) — faqat egasi
+route('POST', '/api/debts/:id/writeoff', { owner: true }, (ctx) => {
+  const { db } = ctx;
+  const r = db.prepare(`SELECT * FROM (${DEBT_SELECT}) WHERE id=?`).get(Number(ctx.params.id));
+  if (!r) throw new HttpError(404, 'not_found');
+  const left = r.amount - r.settled; if (left <= 0) throw new HttpError(409, 'exists');
+  db.prepare("INSERT INTO debt_payments(debt_id,kind,amount,pay_method,paid_on,user_id,created_at) VALUES(?, 'writeoff', ?, 'cash', ?, ?, ?)").run(r.id, left, today(db), ctx.user.id, now());
+  audit(ctx, 'debt_writeoff', 'debt', r.id, { job_id: r.job_id, amount: left });
+  return { debt: debtFull(ctx, r.id), total_left: debtsLeft(db) };
+});
+
 /* ----- Brak: usta o'zi yozadi (qaysi plyonka, qaysi o'lcham). Plyonka ombordan yechiladi, egasiga xabar boradi.
    Egasi qaror qiladi: "ushlab qolish" (usta balansidan ayiriladi) yoki "studiya hisobiga". Tannarx ustaga faqat ushlab qolinganda ko'rinadi. ----- */
 const defectDto = (ctx, r) => {
@@ -965,7 +1026,7 @@ route('GET', '/api/summary', (ctx) => {
   const tot0 = totals(db, from, to, masterId, pbp);
   const studioExp = masterId ? null : db.prepare('SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on BETWEEN ? AND ?').get(from, to).s;
   return {
-    from, to, studio_exp: studioExp, after_exp: studioExp === null ? null : tot0.net_profit - tot0.master_share - studioExp,
+    from, to, debts_left: masterId ? null : debtsLeft(db), studio_exp: studioExp, after_exp: studioExp === null ? null : tot0.net_profit - tot0.master_share - studioExp,
     totals: (({ partner_share, ...t }) => ({ ...t, ...shareView(ctx, t.owner_share, partner_share) }))(tot0),
     stock: { total_m: films.reduce((s, f) => s + f.stock_m, 0), rolls: Math.round(films.reduce((s, f) => s + f.rolls_equiv, 0) * 100) / 100, value: films.reduce((s, f) => s + f.stock_value, 0), low: films.filter((f) => f.low) },
     by_master: byMaster.map((r) => ({ id: r.id, name: r.full_name, cars: r.cars, revenue: r.revenue, net_profit: r.net_profit, master_share: r.master_share, ...shareView(ctx, r.owner_share, r.partner_share) })),

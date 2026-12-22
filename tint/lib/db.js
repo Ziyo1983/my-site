@@ -442,6 +442,32 @@ function migrateV21(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v22: mijoz qarzlari. Ish o'zgarmas va to'liq daromadi bilan hisoblanadi; qarz alohida yoziladi: ish yozilganda qancha olingan bo'lsa,
+// qolgani qarz. Keyingi to'lovlar (yoki "kechirildi") debt_payments'ga yoziladi.
+function migrateV22(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE debts (
+      id INTEGER PRIMARY KEY,
+      job_id INTEGER NOT NULL UNIQUE REFERENCES jobs(id),
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE debt_payments (
+      id INTEGER PRIMARY KEY,
+      debt_id INTEGER NOT NULL REFERENCES debts(id),
+      kind TEXT NOT NULL DEFAULT 'pay' CHECK (kind IN ('pay','writeoff')),
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      pay_method TEXT NOT NULL DEFAULT 'cash' CHECK (pay_method IN ('cash','card','transfer')),
+      paid_on TEXT NOT NULL,
+      user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX debt_payments_debt ON debt_payments(debt_id);`);
+    db.exec('PRAGMA user_version = 22'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -494,6 +520,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 19 && maxVersion >= 19) { migrateV19(db); v = 19; }
   if (v < 20 && maxVersion >= 20) { migrateV20(db); v = 20; }
   if (v < 21 && maxVersion >= 21) { migrateV21(db); v = 21; }
+  if (v < 22 && maxVersion >= 22) { migrateV22(db); v = 22; }
 }
 
 function migrateV1(db) {

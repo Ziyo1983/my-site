@@ -45,6 +45,7 @@
     setView(seq, `${pageHead(t('home.title'), curSwitch(), t('hello', { name: S.user.full_name }))}${lowBanner(sum.films_low)}
       <section class="stats two">${card(t('m.today'), sum.today, true, 'm_today')}${card(t('m.month'), sum.month, false, 'm_month')}</section>
       <a class="btn primary big" href="#/add">${icon('plus')} ${esc(t('add.title'))}</a>
+      <a class="row card-row" href="#/debts"><span class="row-ic">${icon('coins')}</span><div class="row-main"><b>${esc(t('nav.debts'))}</b><div class="row-sub">${esc(t('more.debts_m'))}</div></div>${icon('chevron', 'chev')}</a>
       ${po ? `<a class="row card-row" href="#/payouts"><span class="row-ic">${icon('coins')}</span><div class="row-main"><b>${esc(t('po.balance'))}</b><div class="row-sub">${esc(t('po.mine'))}</div></div><div class="row-r"><b class="${po.balance < 0 ? 'neg' : ''}">${esc(T.money(po.balance))}</b></div></a>` : ''}
       <a class="row card-row" href="#/defects"><span class="row-ic">${icon('alert')}</span><div class="row-main"><b>${esc(t('nav.defects'))}</b><div class="row-sub">${esc(t('more.defects_m'))}</div></div>${icon('chevron', 'chev')}</a>
       <section class="card"><h2>${esc(t('m.chart'))}</h2>${T.barChart(rows, [{ key: 'master_share', label: t('m.earned'), color: 'var(--c-net)' }], { height: 180 })}</section>
@@ -291,6 +292,7 @@
       <form data-form="job" class="stack" autocomplete="off" novalidate>
         ${ap ? T.apBanner(ap) : ''}
         <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}
+          ${frow(t('f.paid_amount'), T.curField('paid_amount'), t('debt.paid_hint'))}
           ${frow(t('f.pay_method'), `<select name="pay_method">${['cash', 'card', 'transfer'].map((k) => `<option value="${k}"${k === (C.store.get('lastPay') || 'cash') ? ' selected' : ''}>${esc(t('pay.' + k))}</option>`).join('')}</select>`)}</div>
         <div class="group">
           ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), ap ? ap.master_id : '')}</select>`) : ''}
@@ -333,6 +335,7 @@
   const jobPayload = (d) => ({
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
     tint_type_id: Number(d.tint_type_id), film_id: isSvc(d.tint_type_id) ? undefined : Number(d.film_id), film_m: isSvc(d.tint_type_id) ? undefined : T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
+    paid_amount: Number.isNaN(T.readMoney(d, 'paid_amount').som) ? undefined : T.readMoney(d, 'paid_amount').som,
     other_expenses: Number.isNaN(T.readMoney(d, 'other_expenses').som) ? 0 : T.readMoney(d, 'other_expenses').som, note: d.note || '',
     windows: T.carWindows?.(d) || [], pay_method: d.pay_method || 'cash',
     extra_films: isSvc(d.tint_type_id) ? [] : extraFromData(d), appointment_id: d.appointment_id ? Number(d.appointment_id) : undefined,

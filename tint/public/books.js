@@ -3,7 +3,7 @@
 // Xarajatlarni faqat egasi kiritadi; sherik ro'yxatni hisobotda ko'radi.
 (function (T) {
   const { t, esc, icon } = T;
-  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, pageHead, kv, fd, frow, busy, sw } = C;
+  const C = T.core; const { S, api, fail, $, $$, setView, rangeBar, qs, pageHead, kv, fd, frow, busy, sw, isOwner } = C;
   const { actions, forms } = T;
   const sheetHead = (title) => `<div class="sheet-head"><h2>${esc(title)}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>`;
   const PAY = ['cash', 'card', 'transfer'];
@@ -132,5 +132,41 @@
   };
   actions['def-cancel-do'] = (el) => busy(el, async () => { try { await api('POST', `/defects/${el.dataset.id}/cancel`); T.closeSheet(); await C.loadMeta(); C.route(); } catch (e) { fail(e); } });
 
-  Object.assign(C.ROUTES, { expenses: vExpenses, defects: vDefects });
+  /* ================= Qarzlar (mijoz to'liq to'lamagan) ================= */
+  let debtData = { items: [] };
+  const debtWho = (d) => [d.client_name, d.client_phone, [d.car, d.plate].filter(Boolean).join(' ')].filter(Boolean)[0] || t('debt.no_name');
+  async function vDebts(seq) {
+    const r = await api('GET', '/debts'); debtData = r;
+    const canPay = S.user.role !== 'partner';
+    const open = r.items.filter((d) => d.left > 0); const closed = r.items.filter((d) => d.left <= 0);
+    const row = (d) => `<button type="button" class="row" data-act="debt-open" data-id="${d.id}"><div class="row-main"><b>${esc(debtWho(d))}</b><div class="row-sub">${esc([T.date(d.work_date), d.tint_name, [d.car, d.plate].filter(Boolean).join(' '), isStaffRole() ? d.master_name : ''].filter(Boolean).join(' · '))}</div></div><div class="row-r"><b class="${d.left > 0 ? 'neg' : ''}">${esc(T.money(d.left))}</b></div></button>`;
+    setView(seq, `${pageHead(t('debt.title'))}
+      <section class="card"><div class="group kvs">${kv(t('debt.total'), esc(T.money(r.total_left)), r.total_left ? 'strong neg' : 'strong')}${kv(t('debt.open_n'), esc(T.num(r.open)))}</div></section>
+      <p class="hint">${esc(canPay ? t('debt.hint') : t('debt.hint_ro'))}</p>
+      ${open.length ? `<div class="list">${open.map(row).join('')}</div>` : `<div class="empty">${icon('check')}<p>${esc(t('debt.none'))}</p></div>`}
+      ${closed.length ? `<h3 class="date-head">${esc(t('debt.closed'))}</h3><div class="list">${closed.slice(0, 30).map(row).join('')}</div>` : ''}`);
+  }
+  const isStaffRole = () => S.user.role !== 'master';
+  actions['debt-open'] = (el) => {
+    const d = debtData.items.find((x) => x.id === +el.dataset.id); if (!d) return;
+    const canPay = S.user.role !== 'partner' && d.left > 0;
+    const hist = (d.payments || []).map((p) => kv(`${T.date(p.paid_on)} · ${p.kind === 'writeoff' ? t('debt.writeoff_k') : t('pay.' + p.pay_method)}`, esc(T.money(p.amount)))).join('');
+    const head = `<div class="group kvs">${d.client_name ? kv(t('f.client_name'), esc(d.client_name)) : ''}${d.client_phone ? kv(t('f.client_phone'), `<a href="tel:${esc(d.client_phone)}">${esc(d.client_phone)}</a>`) : ''}${kv(t('f.car'), esc([d.car, d.plate].filter(Boolean).join(' ') || '—'))}${kv(t('f.work_date'), esc(T.date(d.work_date)))}${kv(t('debt.job_sum'), esc(T.money(d.revenue)))}${kv(t('debt.owed'), esc(T.money(d.amount)))}${hist}${kv(t('debt.left'), esc(T.money(d.left)), 'strong ' + (d.left > 0 ? 'neg' : ''))}</div>`;
+    T.sheet(`${sheetHead(t('debt.title'))}<div class="stack">${head}${canPay ? `<form data-form="debt-pay" class="stack" autocomplete="off"><input type="hidden" name="id" value="${d.id}">
+      <div class="group">${frow(t('debt.take'), T.curField('amount', { som: d.left, required: true }))}
+      ${frow(t('f.pay_method'), `<select name="pay_method">${['cash', 'card', 'transfer'].map((k) => `<option value="${k}">${esc(t('pay.' + k))}</option>`).join('')}</select>`)}</div>
+      <button class="btn primary big" type="submit">${esc(t('debt.accept'))}</button></form>` : ''}
+      ${canPay && isOwner() ? `<button class="btn danger" data-act="debt-writeoff" data-id="${d.id}">${esc(t('debt.writeoff'))}</button>` : ''}</div>`);
+  };
+  forms['debt-pay'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    try { await api('POST', `/debts/${d.id}/pay`, { amount: a, pay_method: d.pay_method }); T.closeSheet(); T.toast(t('debt.accepted')); C.route(); } catch (e) { fail(e); }
+  });
+  actions['debt-writeoff'] = (el) => {
+    T.closeSheet(); T.sheet(`${sheetHead(t('debt.writeoff'))}<div class="stack"><p>${esc(t('debt.writeoff_q'))}</p><button class="btn danger big" data-act="debt-writeoff-do" data-id="${el.dataset.id}">${esc(t('debt.writeoff'))}</button></div>`);
+  };
+  actions['debt-writeoff-do'] = (el) => busy(el, async () => { try { await api('POST', `/debts/${el.dataset.id}/writeoff`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
+
+  Object.assign(C.ROUTES, { expenses: vExpenses, defects: vDefects, debts: vDebts });
 })(window.TINT);
