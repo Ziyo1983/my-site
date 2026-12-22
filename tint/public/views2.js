@@ -334,7 +334,7 @@
       <form data-form="ticker" class="card stack"><h2>${esc(t('set.ticker'))}</h2><p class="hint">${esc(t('set.ticker_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.ticker_text'))}</span><textarea name="ticker_text" rows="6" maxlength="1500" placeholder="${esc(t('tick.master').split('\n')[0])}">${esc(s.ticker_text || '')}</textarea></label></div>
         <p class="hint">${esc(t('set.ticker_partner_hint'))}</p>
-        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_partner'))}</span><textarea name="ticker_partner" rows="4" maxlength="1500" placeholder="${esc(t('set.ticker_partner_ph'))}">${esc(s.ticker_partner || '')}</textarea></label></div>
+        <div class="group"><label class="frow area"><span>${esc(t('f.ticker_partner'))}</span><textarea name="ticker_partner" rows="4" maxlength="1500" placeholder="${esc(t('tick.partner').split('\n')[0])}">${esc(s.ticker_partner || '')}</textarea></label></div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="reminders" class="card stack"><h2>${esc(t('set.reminders'))}</h2><p class="hint">${esc(t('set.reminders_hint'))}</p>
         <div class="group">${frow(t('f.reminder_days'), `<input name="reminder_days" inputmode="numeric" value="${s.reminder_days || 0}">`)}
