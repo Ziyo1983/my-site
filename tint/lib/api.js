@@ -146,14 +146,13 @@ function filmLines(j) {
   return [{ film_id: j.film_id, name: j.film_name, film_mm: j.film_mm - exMm, cost: j.film_cost - exCost }, ...ex];
 }
 const filmName = (lines) => lines.map((l) => l.name).join(' + ');
-const noFilm = (j) => !!j.film_system; // plyonkasiz xizmat: tizim plyonkasi ko'rsatilmaydi
 
 function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
   return {
     id: j.id, kind: j.kind, reversal_of: j.reversal_of, reversed: !!j.reversed_by, master_id: j.master_id, master_name: j.master_name,
-    work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', client_tg: j.client_tg || '', tint_name: j.tint_name, film_id: j.film_id, no_film: noFilm(j) || undefined, film_name: noFilm(j) ? '' : filmName(filmLines(j)),
+    work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', client_tg: j.client_tg || '', tint_name: j.tint_name, film_id: j.film_id, film_name: filmName(filmLines(j)),
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm), film_cost: l.cost })) : undefined,
-    film_m: noFilm(j) ? 0 : m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
+    film_m: m(j.film_mm), revenue: j.revenue, other_expenses: j.other_expenses, film_cost_per_m: Math.round(j.film_cost_per_m * 100) / 100,
     film_cost: j.film_cost, net_profit: j.net_profit, master_percent: bpToPct(j.master_bp), master_share: j.master_share,
     owner_share: v.owner_share, other_share: v.other_share, pay_method: j.pay_method, note: j.note, windows: winOf(j), created_at: j.created_at,
   };
@@ -161,7 +160,7 @@ function jobOwner(j, v = { owner_share: j.owner_share, other_share: 0 }) {
 function jobMaster(j) {
   return {
     id: j.id, kind: j.kind, reversed: !!j.reversed_by, work_date: j.work_date, car: j.car, plate: j.plate, photo_id: j.photo_id || null, client_phone: j.client_phone || '', client_name: j.client_name || '', client_tg: j.client_tg || '',
-    tint_name: j.tint_name, no_film: noFilm(j) || undefined, film_name: noFilm(j) ? '' : filmName(filmLines(j)), film_m: noFilm(j) ? 0 : m(j.film_mm), revenue: j.revenue,
+    tint_name: j.tint_name, film_name: filmName(filmLines(j)), film_m: m(j.film_mm), revenue: j.revenue,
     films: filmLines(j).length > 1 ? filmLines(j).map((l) => ({ name: l.name, film_m: m(l.film_mm) })) : undefined,
     other_expenses: j.other_expenses, master_share: j.master_share,
     note: j.kind === 'work' ? j.note : '', windows: winOf(j), pay_method: j.pay_method, created_at: j.created_at,
@@ -175,7 +174,7 @@ const jobDto = (ctx, j) => {
 
 // Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
 const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
-const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, f.system AS film_system, r.id AS reversed_by, cl.phone AS client_phone, cl.name AS client_name, cl.tg AS client_tg, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
+const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by, cl.phone AS client_phone, cl.name AS client_name, cl.tg AS client_tg, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
   (SELECT json_group_array(json_object('film_id', x.film_id, 'name', x.name, 'film_mm', x.film_mm, 'cost', x.cost))
      FROM (SELECT e.film_id, ef.name, e.film_mm, e.cost FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = j.id ORDER BY e.id) x) AS extras_json
   FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id LEFT JOIN clients cl ON cl.id = j.client_id`;
@@ -193,23 +192,18 @@ function prepareJob(ctx, b) {
     master = db.prepare("SELECT * FROM users WHERE id=? AND role='master' AND active=1").get(num(b.master_id, 'master_id', { int: true, min: 1 }));
     if (!master) throw new HttpError(400, 'invalid_field', { field: 'master_id' });
   }
+  const film = db.prepare('SELECT * FROM films WHERE id=?').get(num(b.film_id, 'film_id', { int: true, min: 1 }));
+  if (!film) throw bad('film_id');
+  if (!film.active) throw new HttpError(400, 'inactive_item', { field: 'film_id' });
+  // Narxi kiritilmagan plyonka bilan ish yozilsa, tannarx 0 bo'lib qolib ketadi (ish o'zgarmas) — shuning uchun rad etamiz
+  if (film.cost_per_m === 0) throw new HttpError(409, 'film_no_price');
   const tint = db.prepare('SELECT * FROM tint_types WHERE id=?').get(num(b.tint_type_id, 'tint_type_id', { int: true, min: 1 }));
   if (!tint) throw bad('tint_type_id');
   if (!tint.active) throw new HttpError(400, 'inactive_item', { field: 'tint_type_id' });
-  const svc = !!tint.no_film; // plyonkasiz xizmat: tizim plyonkasi, 1 mm, tannarx 0
-  let film;
-  if (svc) film = db.prepare('SELECT * FROM films WHERE system=1 ORDER BY id LIMIT 1').get();
-  else {
-    film = db.prepare('SELECT * FROM films WHERE id=? AND system=0').get(num(b.film_id, 'film_id', { int: true, min: 1 }));
-    if (!film) throw bad('film_id');
-    if (!film.active) throw new HttpError(400, 'inactive_item', { field: 'film_id' });
-    // Narxi kiritilmagan plyonka bilan ish yozilsa, tannarx 0 bo'lib qolib ketadi (ish o'zgarmas) — shuning uchun rad etamiz
-    if (film.cost_per_m === 0) throw new HttpError(409, 'film_no_price');
-  }
-  const filmMm = svc ? 1 : F.metersToMm(b.film_m);
+  const filmMm = F.metersToMm(b.film_m);
   if (!filmMm || filmMm > F.MAX_MM) throw bad('film_m');
   // Qo'shimcha plyonkalar: [{film_id, film_m}] (eng ko'pi 5). Bir xil plyonka bo'lsa — birlashtiriladi.
-  const rawExtra = svc || b.extra_films === undefined || b.extra_films === null ? [] : b.extra_films;
+  const rawExtra = b.extra_films === undefined || b.extra_films === null ? [] : b.extra_films;
   if (!Array.isArray(rawExtra) || rawExtra.length > 5) throw bad('extra_films');
   const lines = [{ film, mm: filmMm }];
   for (const x of rawExtra) {
@@ -259,11 +253,11 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { debt, master, film, tint, svc, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
+  return { debt, master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
 }
 
 function previewDto(ctx, p) {
-  const base = { no_film: p.svc || undefined, film_m: p.svc ? 0 : m(p.filmMm), revenue: p.revenue, other_expenses: p.other, master_share: p.calc.masterShare,
+  const base = { film_m: m(p.filmMm), revenue: p.revenue, other_expenses: p.other, master_share: p.calc.masterShare,
     enough_stock: !p.lines.some((l) => l.film.stock_mm < l.mm), stock_m: m((p.lines.find((l) => l.film.stock_mm < l.mm) || p.lines[0]).film.stock_mm),
     short_film: p.lines.length > 1 ? p.lines.find((l) => l.film.stock_mm < l.mm)?.film.name : undefined };
   if (!isStaff(ctx.user)) return base;
@@ -276,7 +270,7 @@ const sumCols = (bp) => `COALESCE(SUM(CASE j.kind WHEN 'work' THEN 1 ELSE -1 END
   COALESCE(SUM(j.revenue),0) AS revenue, COALESCE(SUM(j.film_cost),0) AS film_cost, COALESCE(SUM(j.other_expenses),0) AS other_expenses,
   COALESCE(SUM(j.net_profit),0) AS net_profit, COALESCE(SUM(j.owner_share),0) AS owner_share, COALESCE(SUM(j.master_share),0) AS master_share,
   COALESCE(SUM(CAST(ROUND(j.owner_share * ${bp} / 10000.0) AS INTEGER)),0) AS partner_share,
-  COALESCE(SUM(CASE WHEN j.film_id IN (SELECT id FROM films WHERE system=1) THEN 0 ELSE j.film_mm END),0) AS film_mm`;
+  COALESCE(SUM(j.film_mm),0) AS film_mm`;
 
 function totals(db, from, to, masterId, bp = 0) {
   const r = db.prepare(`SELECT ${sumCols(bp)} FROM jobs j WHERE j.work_date BETWEEN ? AND ? ${masterId ? 'AND j.master_id = ?' : ''}`)
@@ -370,8 +364,8 @@ function reportFile(db, user, from, to, group = 'day') {
     : [L.date, L.car, L.plate, L.type, L.filmName, L.m, L.revenue, L.other, L.myShare, L.kind, L.done, L.windows])];
   for (const j of jobs) {
     jobRows.push(owner
-      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: noFilm(j) ? 0 : m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share - splitOf(j.owner_share, pbp), s: 2 }, ...(pOn ? [{ v: splitOf(j.owner_share, pbp), s: 2 }] : []), kindL(j), j.note, winL(j)]
-      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: noFilm(j) ? 0 : m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j), j.kind === 'work' ? j.note : '', winL(j)]);
+      ? [j.work_date, j.master_name, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.film_cost, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.net_profit, s: 2 }, { v: j.master_share, s: 2 }, { v: j.owner_share - splitOf(j.owner_share, pbp), s: 2 }, ...(pOn ? [{ v: splitOf(j.owner_share, pbp), s: 2 }] : []), kindL(j), j.note, winL(j)]
+      : [j.work_date, j.car, j.plate, j.tint_name, j.film_name, { v: m(j.film_mm), s: 3 }, { v: j.revenue, s: 2 }, { v: j.other_expenses, s: 2 }, { v: j.master_share, s: 2 }, kindL(j), j.kind === 'work' ? j.note : '', winL(j)]);
   }
 
   const sheets = [
@@ -379,7 +373,7 @@ function reportFile(db, user, from, to, group = 'day') {
     { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, ...(pOn ? [14] : []), 10, 28, 46] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40, 46] },
   ];
   if (owner) {
-    const films = db.prepare('SELECT * FROM films WHERE system=0 ORDER BY active DESC, name').all().map(filmOwner);
+    const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);
     sheets.push({
       name: L.stock, widths: [26, 14, 12, 12, 10, 18, 18],
       rows: [H([L.filmName, L.fkind, L.width, L.stockM, L.rolls, L.cpm, L.value]),
@@ -493,7 +487,7 @@ route('GET', '/api/meta', (ctx) => {
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
     ticker: tickerFor(db, user), owner_name: ownerFirstName(db), thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
-    tint_types: db.prepare('SELECT id,name,no_film FROM tint_types WHERE active=1 ORDER BY sort,name').all().map((x) => ({ ...x, no_film: !!x.no_film })),
+    tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
   if (owner) {
@@ -1017,7 +1011,7 @@ route('GET', '/api/summary', (ctx) => {
   const EX = '(SELECT COALESCE(SUM(e.%c),0) FROM job_extra_films e WHERE e.job_id=j.id)';
   const byFilm = db.prepare(`SELECT id, name, COALESCE(SUM(mm),0) film_mm, COALESCE(SUM(cost),0) film_cost FROM (
       SELECT f.id, f.name, j.film_mm - ${EX.replace('%c', 'film_mm')} AS mm, j.film_cost - ${EX.replace('%c', 'cost')} AS cost
-        FROM jobs j JOIN films f ON f.id=j.film_id WHERE f.system=0 AND j.work_date BETWEEN ? AND ? ${mWhere}
+        FROM jobs j JOIN films f ON f.id=j.film_id WHERE j.work_date BETWEEN ? AND ? ${mWhere}
       UNION ALL
       SELECT f.id, f.name, e.film_mm, e.cost FROM job_extra_films e JOIN jobs j ON j.id=e.job_id JOIN films f ON f.id=e.film_id
         WHERE j.work_date BETWEEN ? AND ? ${mWhere}
@@ -1045,7 +1039,7 @@ route('GET', '/api/series', (ctx) => {
 route('GET', '/api/export', exportXlsx);
 
 /* ----- Faqat egasi: plyonka ----- */
-const FILM_SELECT = 'SELECT * FROM films WHERE system=0 ORDER BY active DESC, name';
+const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
 route('GET', '/api/films', { staff: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
 
 /* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */
@@ -1359,7 +1353,7 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
   return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', ticker_partner: getSetting(db, 'ticker_partner') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
-    tint_types: db.prepare('SELECT id,name,active,no_film FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active, no_film: !!t.no_film })) };
+    tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
 
@@ -1472,9 +1466,8 @@ route('POST', '/api/tint-types', { owner: true }, (ctx) => {
   const name = text(ctx.body.name, 'name', { min: 1, max: 60 });
   if (ctx.db.prepare('SELECT 1 FROM tint_types WHERE name=?').get(name)) throw new HttpError(409, 'exists');
   const sort = (ctx.db.prepare('SELECT COALESCE(MAX(sort),0)+1 s FROM tint_types').get().s);
-  const noF = ctx.body.no_film ? 1 : 0;
-  const id = Number(ctx.db.prepare('INSERT INTO tint_types(name,sort,no_film) VALUES(?,?,?)').run(name, sort, noF).lastInsertRowid);
-  audit(ctx, 'tint_type_create', 'tint_type', id, { name, no_film: !!noF });
+  const id = Number(ctx.db.prepare('INSERT INTO tint_types(name,sort) VALUES(?,?)').run(name, sort).lastInsertRowid);
+  audit(ctx, 'tint_type_create', 'tint_type', id, { name });
   return settingsDto(ctx.db);
 });
 
@@ -1485,9 +1478,8 @@ route('PATCH', '/api/tint-types/:id', { owner: true }, (ctx) => {
   const active = ctx.body.active === undefined ? t.active : (ctx.body.active ? 1 : 0);
   const dup = ctx.db.prepare('SELECT 1 FROM tint_types WHERE name=? AND id<>?').get(name, t.id);
   if (dup) throw new HttpError(409, 'exists');
-  const noF = ctx.body.no_film === undefined ? t.no_film : (ctx.body.no_film ? 1 : 0);
-  ctx.db.prepare('UPDATE tint_types SET name=?, active=?, no_film=? WHERE id=?').run(name, active, noF, t.id);
-  audit(ctx, 'tint_type_update', 'tint_type', t.id, { name, active: !!active, no_film: !!noF });
+  ctx.db.prepare('UPDATE tint_types SET name=?, active=? WHERE id=?').run(name, active, t.id);
+  audit(ctx, 'tint_type_update', 'tint_type', t.id, { name, active: !!active });
   return settingsDto(ctx.db);
 });
 

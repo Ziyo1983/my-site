@@ -426,25 +426,9 @@ function migrateV20(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-// v21: plyonkasiz xizmatlar (Polirovka, Keramika, Ximchistka). Ish jadvali o'zgarmas va film_mm>0 talab qiladi,
-// shuning uchun "tizim plyonkasi" (system=1, faol emas, 1 mm sarf) ishlatiladi — u hech qayerda ko'rinmaydi va hisobotlarga kirmaydi.
-function migrateV21(db) {
-  db.exec('BEGIN');
-  try {
-    db.exec('ALTER TABLE tint_types ADD COLUMN no_film INTEGER NOT NULL DEFAULT 0');
-    db.exec('ALTER TABLE films ADD COLUMN system INTEGER NOT NULL DEFAULT 0');
-    db.prepare("INSERT INTO films(name,kind,width_mm,roll_length_mm,roll_price,cost_per_m,stock_mm,low_stock_mm,active,system,created_at) VALUES('(xizmat)','service',1000,1000,0,0,1000000000,0,0,1,?)").run(new Date().toISOString());
-    let sort = db.prepare('SELECT COALESCE(MAX(sort),0) s FROM tint_types').get().s;
-    for (const name of ['Полировка', 'Керамика', 'Химчистка']) {
-      if (!db.prepare('SELECT 1 FROM tint_types WHERE name=?').get(name)) db.prepare('INSERT INTO tint_types(name,sort,no_film) VALUES(?,?,1)').run(name, ++sort);
-    }
-    db.exec('PRAGMA user_version = 21'); db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
-}
-
-// v22: mijoz qarzlari. Ish o'zgarmas va to'liq daromadi bilan hisoblanadi; qarz alohida yoziladi: ish yozilganda qancha olingan bo'lsa,
+// v21: mijoz qarzlari. Ish o'zgarmas va to'liq daromadi bilan hisoblanadi; qarz alohida yoziladi: ish yozilganda qancha olingan bo'lsa,
 // qolgani qarz. Keyingi to'lovlar (yoki "kechirildi") debt_payments'ga yoziladi.
-function migrateV22(db) {
+function migrateV21(db) {
   db.exec('BEGIN');
   try {
     db.exec(`CREATE TABLE debts (
@@ -464,7 +448,7 @@ function migrateV22(db) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX debt_payments_debt ON debt_payments(debt_id);`);
-    db.exec('PRAGMA user_version = 22'); db.exec('COMMIT');
+    db.exec('PRAGMA user_version = 21'); db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
@@ -520,7 +504,6 @@ function migrate(db, maxVersion = 99) {
   if (v < 19 && maxVersion >= 19) { migrateV19(db); v = 19; }
   if (v < 20 && maxVersion >= 20) { migrateV20(db); v = 20; }
   if (v < 21 && maxVersion >= 21) { migrateV21(db); v = 21; }
-  if (v < 22 && maxVersion >= 22) { migrateV22(db); v = 22; }
 }
 
 function migrateV1(db) {

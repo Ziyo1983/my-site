@@ -81,7 +81,7 @@ const SQM = { ru: 'кв.м', uz: 'kv.m', en: 'sq m' };
 const filmUnitLabel = (db, lang, L) => (getSetting(db, 'film_unit') === 'm2' ? SQM[lang] || SQM.ru : L.m);
 
 function jobText(db, jobId, event) {
-  const j = db.prepare(`SELECT j.*, u.full_name AS master_name, f.name AS film_name, f.system AS film_system FROM jobs j JOIN users u ON u.id=j.master_id JOIN films f ON f.id=j.film_id WHERE j.id=?`).get(jobId);
+  const j = db.prepare(`SELECT j.*, u.full_name AS master_name, f.name AS film_name FROM jobs j JOIN users u ON u.id=j.master_id JOIN films f ON f.id=j.film_id WHERE j.id=?`).get(jobId);
   if (!j) return null;
   const lang = ownerLang(db); const L = MSG[lang] || MSG.ru; const W = WIN[lang] || WIN.ru;
   const rev = event === 'reverse';
@@ -91,7 +91,7 @@ function jobText(db, jobId, event) {
   if (wins.length) lines.push(`${L.windows}: ` + wins.map((w) => `${W[w.key] || w.key}${w.w_cm ? ` ${w.w_cm}×${w.h_cm} ${L.cm}` : ''}${w.vlt ? ` ${w.vlt}%` : ''}`).join('; '));
   const ex = db.prepare('SELECT ef.name, e.film_mm FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = ? ORDER BY e.id').all(j.id);
   const unit = filmUnitLabel(db, lang, L); const exMm = ex.reduce((s, e) => s + e.film_mm, 0);
-  if (!j.film_system) lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm - exMm) / 1000} ${unit}`);
+  lines.push(`${L.film}: ${j.film_name} — ${Math.abs(j.film_mm - exMm) / 1000} ${unit}`);
   for (const e of ex) lines.push(`${L.film}: ${e.name} — ${Math.abs(e.film_mm) / 1000} ${unit}`);
   lines.push('',
     `${L.revenue}: ${money(j.revenue, L)}`, `${L.filmCost}: ${money(j.film_cost, L)}`);

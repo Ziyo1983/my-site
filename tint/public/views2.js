@@ -365,9 +365,8 @@
         <div class="btn-row"><button class="btn tint" type="button" data-act="tg-test">${esc(t('tg.test'))}</button><button class="btn tint" type="button" data-act="tg-report">${esc(t('tg.report'))}</button>${tg.has_token ? `<button class="btn danger" type="button" data-act="tg-clear">${esc(t('tg.clear'))}</button>` : ''}</div>
         <p class="hint">${esc(t('tg.privacy'))}</p></form>
       <section class="card stack"><h2>${esc(t('bk.title'))}</h2><p class="hint in0">${esc(t('bk.intro'))}</p><div class="btn-row"><button class="btn tint" type="button" data-act="backup-download">${icon('download')} ${esc(t('bk.download'))}</button></div></section>
-      <section class="card"><h2>${esc(t('set.tint'))}</h2><div class="list inner">${s.tint_types.map((x) => `<div class="row static${x.active ? '' : ' off'}"><div class="row-main"><b>${esc(x.name)}</b>${x.no_film ? `<div class="row-sub">${esc(t('set.no_film'))}</div>` : ''}</div><button class="btn plain sm" data-act="tint-edit" data-id="${x.id}">${esc(t('edit'))}</button></div>`).join('')}</div>
-        <form data-form="tint-new" class="inline-add"><input name="name" maxlength="60" required placeholder="${esc(t('set.tint_ph'))}"><button class="btn tint" type="submit">${icon('plus')}</button></form>
-        <p class="hint">${esc(t('set.no_film_hint'))}</p></section>`);
+      <section class="card"><h2>${esc(t('set.tint'))}</h2><div class="list inner">${s.tint_types.map((x) => `<div class="row static${x.active ? '' : ' off'}"><div class="row-main"><b>${esc(x.name)}</b></div><button class="btn plain sm" data-act="tint-edit" data-id="${x.id}">${esc(t('edit'))}</button></div>`).join('')}</div>
+        <form data-form="tint-new" class="inline-add"><input name="name" maxlength="60" required placeholder="${esc(t('set.tint_ph'))}"><button class="btn tint" type="submit">${icon('plus')}</button></form></section>`);
   }
   document.addEventListener('input', (e) => {
     const f = e.target.closest('form[data-form="split"]'); if (!f) return;
@@ -400,9 +399,9 @@
   forms['tint-new'] = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/tint-types', { name: f.name.value }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   actions['tint-edit'] = (el) => {
     const x = settings.tint_types.find((y) => y.id === +el.dataset.id);
-    T.sheet(sheetHead(t('set.tint')) + `<form data-form="tint-edit" class="stack"><input type="hidden" name="id" value="${x.id}"><div class="group">${frow(t('f.name'), `<input name="name" required maxlength="60" value="${esc(x.name)}" data-autofocus>`)}${frow(t('f.active'), sw('active', x.active))}${frow(t('set.no_film'), sw('no_film', x.no_film))}</div><p class="hint">${esc(t('set.tint_hint'))}</p><button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
+    T.sheet(sheetHead(t('set.tint')) + `<form data-form="tint-edit" class="stack"><input type="hidden" name="id" value="${x.id}"><div class="group">${frow(t('f.name'), `<input name="name" required maxlength="60" value="${esc(x.name)}" data-autofocus>`)}${frow(t('f.active'), sw('active', x.active))}</div><p class="hint">${esc(t('set.tint_hint'))}</p><button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
   };
-  forms['tint-edit'] = (f) => busy($('button[type=submit]', f), async () => { try { await api('PATCH', `/tint-types/${f.id.value}`, { name: f.name.value, active: !!f.active.checked, no_film: !!f.no_film.checked }); await C.loadMeta(); T.closeSheet(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
+  forms['tint-edit'] = (f) => busy($('button[type=submit]', f), async () => { try { await api('PATCH', `/tint-types/${f.id.value}`, { name: f.name.value, active: !!f.active.checked }); await C.loadMeta(); T.closeSheet(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
 
   /* =================== JURNAL =================== */
   let auditOff = 0;
