@@ -373,7 +373,7 @@ function reportFile(db, user, from, to, group = 'day') {
     { name: L.jobs, rows: jobRows, widths: owner ? [12, 18, 22, 12, 20, 22, 9, 14, 14, 14, 14, 14, 14, ...(pOn ? [14] : []), 10, 28, 46] : [12, 22, 12, 20, 22, 9, 14, 14, 14, 10, 40, 46] },
   ];
   if (owner) {
-    const films = db.prepare('SELECT * FROM films ORDER BY active DESC, name').all().map(filmOwner);
+    const films = db.prepare("SELECT * FROM films WHERE kind <> 'service' ORDER BY active DESC, name").all().map(filmOwner);
     sheets.push({
       name: L.stock, widths: [26, 14, 12, 12, 10, 18, 18],
       rows: [H([L.filmName, L.fkind, L.width, L.stockM, L.rolls, L.cpm, L.value]),
@@ -1046,7 +1046,7 @@ route('GET', '/api/series', (ctx) => {
 route('GET', '/api/export', exportXlsx);
 
 /* ----- Faqat egasi: plyonka ----- */
-const FILM_SELECT = 'SELECT * FROM films ORDER BY active DESC, name';
+const FILM_SELECT = "SELECT * FROM films WHERE kind <> 'service' ORDER BY active DESC, name";
 route('GET', '/api/films', { staff: true }, (ctx) => ({ films: ctx.db.prepare(FILM_SELECT).all().map(filmOwner) }));
 
 /* ----- Dollar kursi (1 $ = N so'm). Hisob so'mda; dollar faqat kiritish va ko'rsatish uchun ----- */

@@ -426,18 +426,21 @@ function migrateV20(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-// v21: mijoz qarzlari. Ish o'zgarmas va to'liq daromadi bilan hisoblanadi; qarz alohida yoziladi: ish yozilganda qancha olingan bo'lsa,
+// v21: bo'sh (ilgari bu yerda plyonkasiz xizmatlar bor edi; ular olib tashlandi, lekin raqam serverlardagi bazalarda band bo'lishi mumkin)
+function migrateV21(db) { db.exec('PRAGMA user_version = 21'); }
+
+// v22: mijoz qarzlari. Ish o'zgarmas va to'liq daromadi bilan hisoblanadi; qarz alohida yoziladi: ish yozilganda qancha olingan bo'lsa,
 // qolgani qarz. Keyingi to'lovlar (yoki "kechirildi") debt_payments'ga yoziladi.
-function migrateV21(db) {
+function migrateV22(db) {
   db.exec('BEGIN');
   try {
-    db.exec(`CREATE TABLE debts (
+    db.exec(`CREATE TABLE IF NOT EXISTS debts (
       id INTEGER PRIMARY KEY,
       job_id INTEGER NOT NULL UNIQUE REFERENCES jobs(id),
       amount INTEGER NOT NULL CHECK (amount > 0),
       created_at TEXT NOT NULL
     );
-    CREATE TABLE debt_payments (
+    CREATE TABLE IF NOT EXISTS debt_payments (
       id INTEGER PRIMARY KEY,
       debt_id INTEGER NOT NULL REFERENCES debts(id),
       kind TEXT NOT NULL DEFAULT 'pay' CHECK (kind IN ('pay','writeoff')),
@@ -447,8 +450,30 @@ function migrateV21(db) {
       user_id INTEGER REFERENCES users(id),
       created_at TEXT NOT NULL
     );
-    CREATE INDEX debt_payments_debt ON debt_payments(debt_id);`);
-    db.exec('PRAGMA user_version = 21'); db.exec('COMMIT');
+    CREATE INDEX IF NOT EXISTS debt_payments_debt ON debt_payments(debt_id);`);
+    db.exec('PRAGMA user_version = 22'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// v23: olib tashlangan "plyonkasiz xizmatlar" (Polirovka/Keramika/Ximchistka) qoldiqlarini tozalash. Faqat v21 ilgari qo'llangan bazalarda ish qiladi.
+// Ishlarda ishlatilgan bo'lsa tur o'chirilmaydi, faqat nofaol qilinadi (tarix saqlanadi).
+function migrateV23(db) {
+  db.exec('BEGIN');
+  try {
+    const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+    if (cols('tint_types').includes('no_film')) {
+      for (const t of db.prepare('SELECT id FROM tint_types WHERE no_film=1').all()) {
+        if (db.prepare('SELECT 1 FROM jobs WHERE tint_type_id=? LIMIT 1').get(t.id)) db.prepare('UPDATE tint_types SET active=0 WHERE id=?').run(t.id);
+        else db.prepare('DELETE FROM tint_types WHERE id=?').run(t.id);
+      }
+    }
+    if (cols('films').includes('system')) {
+      for (const f of db.prepare('SELECT id FROM films WHERE system=1').all()) {
+        const used = db.prepare('SELECT (SELECT COUNT(*) FROM jobs WHERE film_id=?) + (SELECT COUNT(*) FROM job_extra_films WHERE film_id=?) + (SELECT COUNT(*) FROM film_movements WHERE film_id=?) + (SELECT COUNT(*) FROM defects WHERE film_id=?) AS c').get(f.id, f.id, f.id, f.id).c;
+        if (!used) db.prepare('DELETE FROM films WHERE id=?').run(f.id);
+      }
+    }
+    db.exec('PRAGMA user_version = 23'); db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
@@ -504,6 +529,8 @@ function migrate(db, maxVersion = 99) {
   if (v < 19 && maxVersion >= 19) { migrateV19(db); v = 19; }
   if (v < 20 && maxVersion >= 20) { migrateV20(db); v = 20; }
   if (v < 21 && maxVersion >= 21) { migrateV21(db); v = 21; }
+  if (v < 22 && maxVersion >= 22) { migrateV22(db); v = 22; }
+  if (v < 23 && maxVersion >= 23) { migrateV23(db); v = 23; }
 }
 
 function migrateV1(db) {
