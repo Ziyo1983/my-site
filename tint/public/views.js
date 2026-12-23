@@ -293,7 +293,8 @@
         ${ap ? T.apBanner(ap) : ''}
         <div class="group">${frow(t('f.revenue'), T.curField('revenue', revF))}
           ${frow(t('f.paid_amount'), T.curField('paid_amount'), t('debt.paid_hint'))}
-          ${frow(t('f.pay_method'), `<select name="pay_method">${['cash', 'card', 'transfer'].map((k) => `<option value="${k}"${k === (C.store.get('lastPay') || 'cash') ? ' selected' : ''}>${esc(t('pay.' + k))}</option>`).join('')}</select>`)}</div>
+          ${frow(t('f.pay_method'), `<select name="pay_method">${['cash', 'card', 'transfer'].map((k) => `<option value="${k}"${k === (C.store.get('lastPay') || 'cash') ? ' selected' : ''}>${esc(t('pay.' + k))}</option>`).join('')}</select>`)}
+          ${(S.meta.pay_has_qr || S.meta.pay_text) ? `<div class="frow" id="pay-qr-row"${(C.store.get('lastPay') || 'cash') === 'cash' ? ' hidden' : ''}><button type="button" class="btn tint" data-act="pay-qr">${icon('coins')} ${esc(t('payqr.show'))}</button></div>` : ''}</div>
         <div class="group">
           ${own ? frow(t('f.master_id'), `<select name="master_id" required>${opts(m.masters.map((x) => ({ id: x.id, name: x.full_name })), ap ? ap.master_id : '')}</select>`) : ''}
           <input type="hidden" name="car" value="${esc(ap ? ap.car : '')}"><input type="hidden" name="plate" value="${esc(ap ? ap.plate : '')}"><input type="hidden" name="photo_id" value="">
@@ -328,6 +329,17 @@
       </form>`);
   }
 
+  // To'lov QR: karta/o'tkazma tanlanganda mijozga ko'rsatiladi (summa bilan)
+  actions['pay-qr'] = async (el) => {
+    const f = el.closest('form'); const d = fd(f); const paid = T.readMoney(d, 'paid_amount').som; const rev = T.readMoney(d, 'revenue').som;
+    const due = paid > 0 ? paid : rev; let info;
+    try { info = await api('GET', '/pay-info'); } catch (e) { return fail(e); }
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('payqr.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
+      <div class="stack payqr">${due > 0 ? `<p class="payqr-sum">${esc(T.money(due))}</p>` : ''}
+        ${info.qr ? `<img class="payqr-img" alt="QR" src="${info.qr}">` : ''}
+        ${info.text ? `<p class="payqr-text">${esc(info.text)}</p>` : ''}
+        ${!info.qr && !info.text ? `<p class="muted">${esc(t('payqr.none'))}</p>` : ''}</div>`);
+  };
   const jobPayload = (d) => ({
     master_id: d.master_id ? Number(d.master_id) : undefined, work_date: d.work_date, car: d.car || '', plate: d.plate || '', photo_id: d.photo_id ? Number(d.photo_id) : undefined, client_phone: d.client_phone || '', client_name: d.client_name || '', client_tg: d.client_tg || '',
     tint_type_id: Number(d.tint_type_id), film_id: Number(d.film_id), film_m: T.parseDec(d.film_m), revenue: T.readMoney(d, 'revenue').som,
@@ -435,6 +447,7 @@
   document.addEventListener('change', (e) => {
     const f = e.target.closest('form[data-form="job"]'); if (!f) return;
     const c = e.target;
+    if (c.name === 'pay_method') { const r = $('#pay-qr-row', f); if (r) r.hidden = c.value === 'cash'; }
     if (c.name === 'film_id' || /^xfilm_\d+$/.test(c.name)) autoFilm(f);
   });
   forms.job = async (f) => {

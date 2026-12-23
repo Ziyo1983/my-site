@@ -291,6 +291,28 @@
   forms.unit = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  // QR rasmi telefonda kichraytiriladi (<= ~80 KB) va sozlamaga yoziladi
+  async function qrData(file) {
+    let src; try { src = await createImageBitmap(file); } catch { src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = URL.createObjectURL(file); }); }
+    const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+    for (const [max, type, q] of [[520, 'image/png'], [420, 'image/png'], [520, 'image/jpeg', 0.85], [360, 'image/jpeg', 0.8], [280, 'image/jpeg', 0.75]]) {
+      const k = Math.min(1, max / Math.max(w, h)); const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(src, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL(type, q); if (url.length <= 80000) return url;
+    }
+    throw new Error('qr_big');
+  }
+  actions['payqr-pick'] = (el) => el.closest('form').elements.qr_file.click();
+  document.addEventListener('change', async (e) => {
+    const inp = e.target; if (inp.name !== 'qr_file' || !inp.files?.[0]) return;
+    const f = inp.closest('form');
+    try { f.dataset.qr = await qrData(inp.files[0]); $('#payqr-prev', f).innerHTML = `<img class="payqr-img" alt="QR" src="${f.dataset.qr}">`; } catch { T.toast(t('payqr.big'), 'err'); }
+  });
+  forms.payqr = (f) => busy($('button[type=submit]', f), async () => {
+    const body = { pay_text: f.elements.pay_text.value.trim() }; if (f.dataset.qr) body.pay_qr = f.dataset.qr;
+    try { await api('PUT', '/settings', body); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
+  actions['payqr-clear'] = (el) => busy(el, async () => { try { await api('PUT', '/settings', { pay_qr: '' }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   forms.thanks = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { thanks_text: f.elements.thanks_text.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
@@ -326,6 +348,12 @@
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="rate-fetch">${esc(t('cur.fetch'))}</button></div></form>
       <form data-form="unit" class="card stack"><h2>${esc(t('set.unit'))}</h2><p class="hint">${esc(t('set.unit_hint'))}</p>
         <div class="group">${frow(t('f.film_unit'), `<select name="film_unit"><option value="m"${s.film_unit === 'm' ? ' selected' : ''}>${esc(t('unit.m'))}</option><option value="m2"${s.film_unit === 'm2' ? ' selected' : ''}>${esc(t('unit.m2'))}</option></select>`)}</div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="payqr" class="card stack"><h2>${esc(t('payqr.set'))}</h2><p class="hint">${esc(t('payqr.hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.pay_text'))}</span><textarea name="pay_text" rows="3" maxlength="300" placeholder="${esc(t('payqr.text_ph'))}">${esc(s.pay_text || '')}</textarea></label></div>
+        <div id="payqr-prev">${S.meta.pay_has_qr ? `<p class="hint in0">${esc(t('payqr.has'))}</p>` : ''}</div>
+        <input type="file" name="qr_file" accept="image/*" hidden>
+        <div class="btn-row"><button class="btn tint" type="button" data-act="payqr-pick">${icon('camera')} ${esc(t('payqr.pick'))}</button>${S.meta.pay_has_qr ? `<button class="btn danger" type="button" data-act="payqr-clear">${esc(t('payqr.clear'))}</button>` : ''}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label></div>

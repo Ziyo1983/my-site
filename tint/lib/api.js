@@ -493,6 +493,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
+    pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
     ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
@@ -1363,6 +1364,8 @@ const settingsDto = (db) => {
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
+// To'lov QR rasmi: kirgan har kim (usta ham) ko'ra oladi — mijozga ko'rsatish uchun
+route('GET', '/api/pay-info', (ctx) => ({ qr: getSetting(ctx.db, 'pay_qr') || '', text: getSetting(ctx.db, 'pay_text') || '' }));
 
 route('PUT', '/api/settings', { owner: true }, (ctx) => {
   const before = settingsDto(ctx.db); const ch = {};
@@ -1394,6 +1397,19 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     if (!CITIES[ctx.body.weather_city]) throw bad('weather_city');
     if (ctx.body.weather_city !== cityOf(ctx.db)) ch.weather_city = { from: cityOf(ctx.db), to: ctx.body.weather_city };
     setSetting(ctx.db, 'weather_city', ctx.body.weather_city);
+  }
+  // To'lov uchun QR (Click/Payme va h.k.) va rekvizit matni: usta karta/o'tkazma tanlanganda mijozga ko'rsatadi
+  if (ctx.body.pay_qr !== undefined) {
+    const q = String(ctx.body.pay_qr);
+    if (q !== '' && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(q)) throw bad('pay_qr');
+    if (q.length > 85000) throw bad('pay_qr');
+    if (q !== (getSetting(ctx.db, 'pay_qr') || '')) ch.pay_qr = true;
+    setSetting(ctx.db, 'pay_qr', q);
+  }
+  if (ctx.body.pay_text !== undefined) {
+    const pt = text(ctx.body.pay_text, 'pay_text', { max: 300, multiline: true });
+    if (pt !== (getSetting(ctx.db, 'pay_text') || '')) ch.pay_text = true;
+    setSetting(ctx.db, 'pay_text', pt);
   }
   if (ctx.body.thanks_text !== undefined) {
     const th = text(ctx.body.thanks_text, 'thanks_text', { max: 600, multiline: true });
