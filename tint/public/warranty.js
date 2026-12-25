@@ -22,36 +22,41 @@
     return out;
   }
   const loadImg = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
-  const winLine = (w) => `${t('win.' + w.key)}${w.vlt ? ` · ${w.vlt}%` : ''}`;
+  // Talon har doim ikki tilda (ru + uz), ilova tilidan qat'i nazar
+  const L = (k, lang) => (window.I18N?.[lang] || {})[k] || '';
+  const bi = (k) => { const a = L(k, 'ru'), b = L(k, 'uz'); return a && b && a.toLowerCase() !== b.toLowerCase() ? `${a} / ${b}` : (a || b); };
+  const winLine = (w) => `${bi('win.' + w.key)}${w.vlt ? ` · ${w.vlt}%` : ''}`;
+  const dmy = (d) => String(d).slice(0, 10).split('-').reverse().join('.');
 
   async function draw(j) {
     const W = 1080; const P = 72; const cv = document.createElement('canvas'); cv.width = W;
     const films = j.films ? j.films.map((x) => x.name) : [j.film_name].filter(Boolean);
     const rows = [
-      [t('war.car'), [j.car, j.plate].filter(Boolean).join(' · ')],
-      [t('war.work'), j.tint_name],
-      [t('war.film'), films.join(', ')],
+      [bi('war.car'), [j.car, j.plate].filter(Boolean).join(' · ')],
+      [bi('war.work'), j.tint_name],
+      [bi('war.film'), films.join(', ')],
     ].filter((r) => r[1]);
-    if (j.windows?.length) rows.push([t('win.title'), j.windows.map(winLine).join('; ')]);
-    const terms = (S.meta.warranty_text || '').trim() || t('war.default');
+    if (j.windows?.length) rows.push([bi('win.title'), j.windows.map(winLine).join('; ')]);
+    const terms = (S.meta.warranty_text || '').trim() || `${L('war.default', 'ru')}\n\n${L('war.default', 'uz')}`;
     // balandlikni oldindan hisoblash uchun vaqtinchalik kontekst
     cv.height = 10; let cx = cv.getContext('2d');
     cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     const rowLines = rows.map(([, v]) => wrap(cx, v, W - 2 * P));
     cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     const termLines = wrap(cx, terms, W - 2 * P);
-    const H = 360 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 150;
+    const H = 380 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 170;
     cv.height = H; cx = cv.getContext('2d');
     cx.fillStyle = COL.bg; cx.fillRect(0, 0, W, H);
     cx.fillStyle = COL.accent; cx.fillRect(0, 0, W, 14);
     const logo = await loadImg('logo-192.png');
     if (logo) cx.drawImage(logo, P, 60, 120, 120);
     cx.fillStyle = COL.text; cx.font = '700 46px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(BRAND, P + 150, 112);
-    cx.fillStyle = COL.accent; cx.font = '700 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(t('war.title').toUpperCase(), P + 150, 164);
+    cx.fillStyle = COL.accent; cx.font = '700 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(L('war.title', 'ru').toUpperCase(), P + 150, 160);
+    cx.fillStyle = COL.text; cx.font = '600 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(L('war.title', 'uz').toUpperCase(), P + 150, 198);
     cx.fillStyle = COL.mute; cx.font = '400 30px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    cx.fillText(`№ ${String(j.id).padStart(5, '0')}  ·  ${T.dateFull(j.work_date)}`, P, 250);
-    cx.fillStyle = COL.line; cx.fillRect(P, 280, W - 2 * P, 2);
-    let y = 340;
+    cx.fillText(`№ ${String(j.id).padStart(5, '0')}  ·  ${dmy(j.work_date)}`, P, 262);
+    cx.fillStyle = COL.line; cx.fillRect(P, 292, W - 2 * P, 2);
+    let y = 350;
     rows.forEach(([k], i) => {
       cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(k.toUpperCase(), P, y);
       cx.fillStyle = COL.text; cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -63,7 +68,7 @@
     cx.fillStyle = COL.text; cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     termLines.forEach((l, n) => cx.fillText(l, P, y + 52 + n * 46));
     cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.textAlign = 'center';
-    cx.fillText(t('war.thanks'), W / 2, H - 70); cx.textAlign = 'left';
+    cx.fillText(L('war.thanks', 'ru'), W / 2, H - 100); cx.fillText(L('war.thanks', 'uz'), W / 2, H - 60); cx.textAlign = 'left';
     const blob = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/png'));
     return blob;
   }
