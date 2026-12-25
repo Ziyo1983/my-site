@@ -1,30 +1,41 @@
 'use strict';
-// Faqat O'QISH: kv.m rejimida plyonka eni 1 m (1000 mm) bo'lmagan plyonkalar va ular bo'yicha ishlar.
-// Ishga tushirish: DATA_DIR=/var/lib/tint node scripts/film-audit.js
+// Faqat O'QISH. Plyonka sarfi noto'g'ri yozilgan (kamaytirilgan) ishlarni qidiradi.
+// Ish yozuvida faqat mashina bazasidan tanlangan oynalar o'lchami saqlanadi (windows). Shu o'lchamlardan kutilgan sarf hisoblanadi:
+//   kutilgan = Σ(eni × bo'yi) × (1 + zahira%) [kv.m rejimida]   yoki   / plyonka eni [metr rejimida]
+// Yozilgan sarf kutilganning 90% idan kam bo'lsa — shubhali (ustama o'lchamlar sarfni faqat oshiradi, shuning uchun bu ishonchli belgi).
+// Ishga tushirish: DATA_DIR=/var/lib/tint node --disable-warning=ExperimentalWarning scripts/film-audit.js
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
 const dir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const db = new DatabaseSync(path.join(dir, 'app.db'), { readOnly: true });
 const get = (k) => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value;
-const unit = get('film_unit') === 'm2' ? 'kv.m' : 'metr';
-console.log(`Rejim: ${unit}; zahira: ${get('film_waste_pct') ?? '10'}%\n`);
+const m2 = get('film_unit') === 'm2'; const waste = Number(get('film_waste_pct') ?? 10) || 0;
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
-let totalCost = 0, totalGap = 0; const perMaster = new Map();
+console.log(`Rejim: ${m2 ? 'kv.m' : 'metr'}; zahira: ${waste}%\n`);
+
+console.log('Plyonkalar (eni mm):');
 for (const f of db.prepare('SELECT id,name,width_mm,stock_mm,cost_per_m FROM films ORDER BY name').all()) {
-  const jobs = db.prepare("SELECT j.id, j.master_id, u.full_name AS mname, j.film_mm, j.film_cost, j.master_bp FROM jobs j JOIN users u ON u.id=j.master_id WHERE j.film_id=? AND j.kind='work' AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.kind='reversal' AND r.reversal_of=j.id)").all(f.id)
-    .map((j) => ({ ...j, extra: 0 }));
-  const extras = db.prepare("SELECT e.film_mm, e.cost, j.master_id, u.full_name AS mname, j.master_bp FROM job_extra_films e JOIN jobs j ON j.id=e.job_id JOIN users u ON u.id=j.master_id WHERE e.film_id=? AND j.kind='work'").all(f.id);
-  const n = jobs.length + extras.length; const mm = jobs.reduce((s, j) => s + j.film_mm, 0) + extras.reduce((s, j) => s + j.film_mm, 0);
-  const cost = jobs.reduce((s, j) => s + j.film_cost, 0) + extras.reduce((s, j) => s + j.cost, 0);
-  const odd = f.width_mm !== 1000;
-  console.log(`${odd && unit === 'kv.m' ? '!! ' : '   '}${f.name}: eni ${f.width_mm} mm, qoldiq ${(f.stock_mm / 1000).toFixed(2)}, narx/birlik ${fmt(f.cost_per_m)}, ishlar ${n}, sarf ${(mm / 1000).toFixed(2)}, tannarx ${fmt(cost)}`);
-  if (odd && unit === 'kv.m' && n) {
-    // Agar har bir sarf avtomatik (yuza / eni) hisoblangan bo'lsa — haqiqiy sarf = yozilgan × eni(m). Bu YUQORI CHEGARA.
-    const k = f.width_mm / 1000; const gap = cost * (k - 1); totalCost += cost; totalGap += gap;
-    for (const j of [...jobs, ...extras]) { const g = (j.film_cost ?? j.cost) * (k - 1); const m = perMaster.get(j.mname) || { gap: 0, share: 0, n: 0 }; m.gap += g; m.share += g * (j.master_bp / 10000); m.n += 1; perMaster.set(j.mname, m); }
-  }
+  console.log(`  ${m2 && f.width_mm !== 1000 ? '!! ' : '   '}${f.name}: eni ${f.width_mm} mm, qoldiq ${(f.stock_mm / 1000).toFixed(2)}, narx ${fmt(f.cost_per_m)}`);
 }
-if (totalGap) {
-  console.log(`\nTannarx kam yozilgan bo'lishi mumkin (yuqori chegara): ${fmt(totalGap)} so'm`);
-  for (const [name, m] of perMaster) console.log(`  ${name}: ishlar ${m.n}, ortiqcha foyda ~${fmt(m.gap)}, ustaga ortiqcha ulush ~${fmt(m.share)}`);
-} else console.log('\nMuammoli plyonka topilmadi.');
+
+const jobs = db.prepare(`SELECT j.id, j.work_date, j.car, j.windows, j.film_mm, j.film_cost, j.film_cost_per_m, j.master_bp, j.master_share, j.net_profit, u.full_name AS mname, f.width_mm, f.name AS fname
+  FROM jobs j JOIN users u ON u.id=j.master_id JOIN films f ON f.id=j.film_id
+  WHERE j.kind='work' AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.kind='reversal' AND r.reversal_of=j.id) ORDER BY j.id`).all();
+let checked = 0; const bad = []; const per = new Map();
+for (const j of jobs) {
+  let w = []; try { w = JSON.parse(j.windows || '[]'); } catch { /* bo'sh */ }
+  const area = w.reduce((s, x) => s + (x.w_cm && x.h_cm ? (x.w_cm * x.h_cm) / 10000 : 0), 0);
+  if (area <= 0) continue; checked += 1;
+  const expected = (area * (1 + waste / 100)) / (m2 ? 1 : j.width_mm / 1000); const actual = j.film_mm / 1000;
+  if (actual >= expected * 0.9) continue;
+  const lackCost = (expected - actual) * j.film_cost_per_m; const lackShare = lackCost * (j.master_bp / 10000);
+  bad.push({ ...j, expected, actual, lackCost, lackShare });
+  const m = per.get(j.mname) || { n: 0, cost: 0, share: 0 }; m.n += 1; m.cost += lackCost; m.share += lackShare; per.set(j.mname, m);
+}
+console.log(`\nJami ishlar: ${jobs.length}; o'lchami saqlanganlari (tekshirildi): ${checked}; shubhali: ${bad.length}`);
+for (const j of bad) console.log(`  #${j.id} ${j.work_date} ${j.mname} ${j.car || ''} [${j.fname}]: yozilgan ${j.actual.toFixed(2)}, kutilgan >= ${j.expected.toFixed(2)}, tannarx kam ~${fmt(j.lackCost)}, ustaga ortiqcha ~${fmt(j.lackShare)}`);
+if (bad.length) {
+  console.log('\nUstalar bo\'yicha (taxminiy, faqat tekshirilgan ishlar):');
+  for (const [name, m] of per) console.log(`  ${name}: ishlar ${m.n}, tannarx kam ~${fmt(m.cost)}, ustaga ortiqcha ulush ~${fmt(m.share)}`);
+}
+console.log(`\nEslatma: o'lchami saqlanmagan ishlar (${jobs.length - checked}) tekshirilmadi.`);

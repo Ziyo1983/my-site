@@ -81,16 +81,19 @@
         else if (el.tagName === 'SELECT') { if ([...el.options].some((o) => o.value === v && !o.disabled)) el.value = v; }
         else el.value = String(v);
       }
-      if (d.manual && els.film_m) els.film_m.dataset.manual = '1';
+      if (els.film_m) delete els.film_m.dataset.manual; // tiklashda 'qo'lda yozilgan' belgisi o'zi qo'yilmasin (pastda hal qilinadi)
       const det = f.querySelector('details.more'); // "Дополнительно" ichida to'ldirilgan bo'lsa — ochiq turadi
       if (det && [...det.querySelectorAll('[name]')].some((el) => d.vals[el.name] !== undefined)) det.open = true;
     } finally { delete f.dataset.restoring; }
     // sahifaning o'z hisob-kitoblari (plyonka sarfi, natija) qayta ishlasin
     for (const k of Object.keys(d.vals)) {
+      if (k === 'film_m') continue; // plyonka sarfi o'lchamlardan qayta hisoblanadi; "input" yuborilsa u "qo'lda yozilgan" bo'lib qotib qolardi
       const el = els[k]; if (!el || el.type === 'hidden' || el.length !== undefined && el.tagName !== 'SELECT') continue;
       fire(el, el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date' ? 'change' : 'input');
     }
     for (const box of f.querySelectorAll('.xfilm')) { const ta = box.querySelector('textarea'); if (ta?.value) fire(ta, 'input'); }
+    // Sarf o'lchamdan hisoblangan bo'lsa — hisoblangan qiymat qoladi (eski saqlangan qiymat emas). Faqat o'lcham yo'q va usta qo'lda yozgan bo'lsa — qo'lda deb belgilanadi.
+    if (els.film_m && d.manual && els.film_m.value.trim() !== '' && !els.film_m.dataset.auto) els.film_m.dataset.manual = '1';
     if (d.vals.photo_id) restorePhoto(f, d.vals.photo_id);
     T.draftApplied?.(f, d); // boshqa modullar (masalan mashina katalogi) o'z blokini qayta chizadi
     if (document.activeElement && f.contains(document.activeElement)) document.activeElement.blur(); // klaviatura o'zi chiqib ketmasin
