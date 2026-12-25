@@ -391,7 +391,12 @@
   const sizeArea = (f) => areaOf(f.elements.size_expr?.value);
   // Yuza (kv.m) + zahira % → plyonka sarfi (kv.m rejimida eni 1 m, ya'ni sarf = yuza)
   const wasteOf = () => (T.waste > 0 ? T.waste : 0);
-  const meters = (area, film) => (area > 0 && film?.width_mm > 0 ? Math.max(0.01, Math.round(((area * (1 + wasteOf() / 100)) / (film.width_mm / 1000)) * 100) / 100) : 0);
+  // kv.m rejimida sarf = yuzaning o'zi (zahira bilan): rulon eni hisobga olinmaydi, narx ham 1 kv.m uchun. Metr rejimida: yuza / rulon eni.
+  const meters = (area, film) => {
+    if (!(area > 0) || !(film?.width_mm > 0)) return 0;
+    const widthM = T.unit === 'm2' ? 1 : film.width_mm / 1000;
+    return Math.max(0.01, Math.round(((area * (1 + wasteOf() / 100)) / widthM) * 100) / 100);
+  };
   const infoText = (area, bad) => (bad ? t('win.size_bad') : area <= 0 ? '' : wasteOf() > 0
     ? t('size.info_waste', { a: T.num(area, 2), p: T.num(wasteOf(), 1), b: T.num(area * (1 + wasteOf() / 100), 2), u: t('win.sqm') }) : t('size.info', { a: T.num(area, 2), u: t('win.sqm') }));
   // Qo'shimcha plyonkalar (xfilm_N + xsize_N) → serverga [{film_id, film_m}]; o'lchami bo'sh qatorlar tashlab yuboriladi
