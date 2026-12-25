@@ -502,7 +502,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
+    review_url: getSetting(db, 'review_url') || '', warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
     ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
@@ -1459,6 +1459,12 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const on = ctx.body.warranty_price === true ? '1' : '0';
     if (on !== (getSetting(ctx.db, 'warranty_price') || '0')) ch.warranty_price = ctx.body.warranty_price === true;
     setSetting(ctx.db, 'warranty_price', on);
+  }
+  if (ctx.body.review_url !== undefined) { // mijozga xabarga qo'shiladigan sharh (otzyv) havolasi: bo'sh yoki http(s)
+    const u = text(ctx.body.review_url, 'review_url', { max: 300 });
+    if (u && !/^https?:\/\/[^\s<>"']{4,280}$/i.test(u)) throw bad('review_url');
+    if (u !== (getSetting(ctx.db, 'review_url') || '')) ch.review_url = true;
+    setSetting(ctx.db, 'review_url', u);
   }
   if (ctx.body.warranty_text !== undefined) {
     const w = text(ctx.body.warranty_text, 'warranty_text', { max: 600, multiline: true });

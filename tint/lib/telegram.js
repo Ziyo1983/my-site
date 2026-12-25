@@ -211,16 +211,55 @@ function localNow(db, now = new Date()) {
   return { date, hour };
 }
 
+/* ---------- Kun yakuni (matn) va plyonka tugayapti ogohlantirishi ---------- */
+const DIG = {
+  ru: { title: 'Итоги дня', jobs: 'Работ', revenue: 'Выручка', net: 'Чистая прибыль', masters: 'Мастерам', nocard: 'Без гарантийного талона', low: 'Плёнка на исходе', left: 'осталось' },
+  uz: { title: 'Kun yakuni', jobs: 'Ishlar', revenue: 'Tushum', net: 'Sof foyda', masters: 'Ustalarga', nocard: 'Kafolat talonisiz', low: 'Plyonka tugayapti', left: 'qoldi' },
+  en: { title: 'Day summary', jobs: 'Jobs', revenue: 'Revenue', net: 'Net profit', masters: 'Masters', nocard: 'No warranty card', low: 'Film running low', left: 'left' },
+};
+const stockText = (db, mm, lang, L) => `${Math.round(mm / 10) / 100} ${filmUnitLabel(db, lang, L)}`;
+// Kun yakuni: ishlar soni, tushum, foyda, talonsiz ishlar (ustalar bo'yicha), tugayotgan plyonkalar. Ish bo'lmagan kunda — bo'sh matn.
+function digestText(db, date) {
+  const lang = ownerLang(db); const L = MSG[lang] || MSG.ru; const D = DIG[lang] || DIG.ru;
+  const cnt = db.prepare("SELECT COUNT(*) c FROM jobs j WHERE j.kind='work' AND j.work_date=? AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of=j.id)").get(date).c;
+  if (!cnt) return '';
+  const r = db.prepare('SELECT COALESCE(SUM(revenue),0) rev, COALESCE(SUM(net_profit),0) net, COALESCE(SUM(master_share),0) ms FROM jobs WHERE work_date=?').get(date);
+  const lines = [`📅 ${D.title} ${date}`, `${D.jobs}: ${cnt}`, `${D.revenue}: ${money(r.rev, L)}`, `${D.net}: ${money(r.net, L)}`, `${D.masters}: ${money(r.ms, L)}`];
+  const since = getSetting(db, 'sends_since') || '';
+  const nocard = since ? db.prepare(`SELECT u.full_name n, COUNT(*) c FROM jobs j JOIN users u ON u.id=j.master_id
+    WHERE j.kind='work' AND j.work_date=? AND j.created_at >= ? AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.reversal_of=j.id)
+      AND NOT EXISTS (SELECT 1 FROM job_sends s WHERE s.job_id=j.id AND s.kind='warranty') GROUP BY u.id ORDER BY u.full_name`).all(date, since) : [];
+  if (nocard.length) lines.push('', `📄 ${D.nocard}: ${nocard.reduce((a, x) => a + x.c, 0)}`, ...nocard.map((x) => `• ${x.n}: ${x.c}`));
+  const low = db.prepare('SELECT name, stock_mm FROM films WHERE active=1 AND stock_mm <= low_stock_mm ORDER BY name').all();
+  if (low.length) lines.push('', `⚠️ ${D.low}:`, ...low.map((f) => `• ${f.name} — ${D.left} ${stockText(db, f.stock_mm, lang, L)}`));
+  return lines.join('\n').slice(0, 4000);
+}
+// Plyonka chegaradan pastga tushganda BIR marta xabar beradi (qayta to'ldirilsa — yana kuzatiladi). Ro'yxat sozlamada saqlanadi.
+function lowAlert(db) {
+  const c = config(db); if (!ready(c)) return false;
+  const low = db.prepare('SELECT id, name, stock_mm FROM films WHERE active=1 AND stock_mm <= low_stock_mm ORDER BY name').all();
+  let prev = []; try { prev = JSON.parse(getSetting(db, 'tg_low_notified') || '[]'); } catch { prev = []; }
+  const fresh = low.filter((f) => !prev.includes(f.id));
+  const ids = JSON.stringify(low.map((f) => f.id));
+  if (ids !== JSON.stringify(prev)) setSetting(db, 'tg_low_notified', ids);
+  if (!fresh.length) return false;
+  const lang = ownerLang(db); const L = MSG[lang] || MSG.ru; const D = DIG[lang] || DIG.ru;
+  enqueue(db, 'text', { text: [`⚠️ ${D.low}:`, ...fresh.map((f) => `• ${f.name} — ${D.left} ${stockText(db, f.stock_mm, lang, L)}`)].join('\n').slice(0, 1000) });
+  return true;
+}
+
 // Har daqiqada: kunlik hisobot (mahalliy 21:00 dan keyin, kuniga bir marta), eski yozuvlarni tozalash, navbatni yuborish
 async function tick(db, { now = new Date(), buildReport } = {}) {
   const c = config(db);
   if (ready(c) && c.daily) {
     const { date, hour } = localNow(db, now);
     if (hour >= 21 && getSetting(db, 'tg_daily_last') !== date) {
+      const dg = digestText(db, date); if (dg) enqueue(db, 'text', { text: dg });
       enqueue(db, 'report', { from: date.slice(0, 8) + '01', to: date });
       setSetting(db, 'tg_daily_last', date);
     }
   }
+  lowAlert(db);
   if (ready(c) && c.backup) {
     const { date, hour } = localNow(db, now);
     if (hour >= 3 && getSetting(db, 'tg_backup_last') !== date) { // kuniga bir marta, tunda
@@ -248,4 +287,4 @@ async function detectChat(token) {
   throw new TgError('telegram_no_updates');
 }
 
-module.exports = { ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueueDefect, enqueue, sendText, sendDocument, sendReport, sendBackup, flush, tick, startWorker, detectChat, localNow, MSG, jobText };
+module.exports = { digestText, lowAlert, ERROR_CODES, TgError, parseToken, parseChat, tgCall, config, ready, publicConfig, enqueueJob, enqueueDeleted, enqueueDeviceRequest, enqueueDefect, enqueue, sendText, sendDocument, sendReport, sendBackup, flush, tick, startWorker, detectChat, localNow, MSG, jobText };

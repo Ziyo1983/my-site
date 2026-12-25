@@ -11,7 +11,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const WIPE_TABLES = ['sessions', 'devices', 'invites', 'push_subs', 'telegram_outbox'];
-const WIPE_SETTINGS = ['tg_token', 'vapid_private', 'vapid_public', 'tg_daily_last', 'tg_backup_last'];
+const WIPE_SETTINGS = ['tg_token', 'vapid_private', 'vapid_public', 'tg_daily_last', 'tg_backup_last', 'tg_low_notified'];
 const limits = { max: 45 * 1024 * 1024 }; // Telegram bot hujjat chegarasi 50 MB (testda o'zgartiriladi)
 
 // photos=false: mashina suratlarisiz (Telegram uchun, to'liq nusxa juda katta bo'lsa). Qo'lda yuklab olish — doim to'liq.

@@ -60,3 +60,12 @@ test('eski ishlar bezovta qilinmaydi (sends_since dan oldingi); o\'chirilsa belg
   assert.equal((await call(owner, 'POST', `/api/jobs/${j.id}/delete`, { reason: 'test o\'chirish' })).status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM job_sends WHERE job_id=?').get(j.id).c, 0);
 });
+
+test('sharh havolasi: faqat http(s), faqat egasi; meta orqali ustaga ko\'rinadi', async () => {
+  assert.equal((await call(m1, 'PUT', '/api/settings', { review_url: 'https://g.page/r/abc' })).status, 403);
+  for (const bad of ['javascript:alert(1)', 'g.page/abc', 'https://', 'ftp://x.example/a']) assert.equal((await call(owner, 'PUT', '/api/settings', { review_url: bad })).status, 400, bad);
+  assert.equal((await call(owner, 'PUT', '/api/settings', { review_url: 'https://g.page/r/abc' })).status, 200);
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.review_url, 'https://g.page/r/abc');
+  assert.equal((await call(owner, 'PUT', '/api/settings', { review_url: '' })).status, 200);
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.review_url, '');
+});

@@ -326,7 +326,7 @@
   });
   actions['payqr-clear'] = (el) => busy(el, async () => { try { await api('PUT', '/settings', { pay_qr: '' }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   forms.thanks = (f) => busy($('button[type=submit]', f), async () => {
-    try { await api('PUT', '/settings', { thanks_text: f.elements.thanks_text.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+    try { await api('PUT', '/settings', { thanks_text: f.elements.thanks_text.value.trim(), review_url: f.elements.review_url.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
   forms.weather = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { weather_city: f.elements.weather_city.value }); T.toast(t('saved')); C.loadWeather(); } catch (e) { fail(e); }
@@ -372,7 +372,8 @@
         <div class="group"><label class="frow area"><span>${esc(t('f.studio_address'))}</span><textarea name="studio_address" rows="2" maxlength="200" placeholder="${esc(t('war.addr_ph'))}">${esc(S.meta.studio_address || '')}</textarea></label>${frow(t('f.warranty_price'), sw('warranty_price', S.meta.warranty_price))}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
-        <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label></div>
+        <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label>${frow(t('f.review_url'), `<input name="review_url" type="url" inputmode="url" maxlength="300" placeholder="https://g.page/..." value="${esc(S.meta.review_url || '')}">`)}</div>
+<p class="hint">${esc(t('set.review_hint'))}</p>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="weather" class="card stack"><h2>${esc(t('set.weather'))}</h2><p class="hint">${esc(t('set.weather_hint'))}</p>
         <div class="group">${frow(t('f.weather_city'), `<select name="weather_city">${(s.weather_cities || []).map((c) => `<option value="${c}"${c === s.weather_city ? ' selected' : ''}>${esc(t('city.' + c))}</option>`).join('')}</select>`)}</div>

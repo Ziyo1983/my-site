@@ -99,7 +99,7 @@
   // Ishdan keyin mijozga tayyor xabar: SMS (matn bilan) yoki Telegram (matn nusxalanadi, chat ochiladi)
   actions['client-msg'] = (el) => {
     const j = S.jobs.get(Number(el.dataset.id)); if (!j || !j.client_phone) return;
-    const txt = S.meta.thanks || t('msg.default');
+    const txt = (S.meta.thanks || t('msg.default')) + (S.meta.review_url ? `\n\n${t('msg.review')} ${S.meta.review_url}` : '');
     T.closeSheet();
     T.sheet(`<div class="sheet-head"><h2>${esc(t('msg.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
       <div class="stack"><p class="hint in0">${esc(j.client_name || j.client_phone)}</p><div class="group"><p class="note-text msg-text">${esc(txt)}</p></div>
