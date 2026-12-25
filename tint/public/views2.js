@@ -363,6 +363,7 @@
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="warranty" class="card stack"><h2>${esc(t('war.set'))}</h2><p class="hint">${esc(t('war.set_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.warranty_text'))}</span><textarea name="warranty_text" rows="6" maxlength="600" placeholder="${esc(t('war.default'))}">${esc(S.meta.warranty_text || '')}</textarea></label></div>
+        <div class="group"><label class="frow area"><span>${esc(t('f.studio_address'))}</span><textarea name="studio_address" rows="2" maxlength="200" placeholder="${esc(t('war.addr_ph'))}">${esc(S.meta.studio_address || '')}</textarea></label>${frow(t('f.warranty_price'), sw('warranty_price', S.meta.warranty_price))}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label></div>

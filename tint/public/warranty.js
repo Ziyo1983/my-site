@@ -35,7 +35,9 @@
       [bi('war.car'), [j.car, j.plate].filter(Boolean).join(' · ')],
       [bi('war.work'), j.tint_name],
       [bi('war.film'), films.join(', ')],
+      [bi('war.master'), j.master_name],
     ].filter((r) => r[1]);
+    if (S.meta.warranty_price && j.revenue > 0) rows.push([bi('war.price'), `${new Intl.NumberFormat('ru-RU').format(j.revenue)} сум / so'm`]);
     if (j.windows?.length) rows.push([bi('win.title'), j.windows.map(winLine).join('; ')]);
     const terms = (S.meta.warranty_text || '').trim() || `${L('war.default', 'ru')}\n\n${L('war.default', 'uz')}`;
     // balandlikni oldindan hisoblash uchun vaqtinchalik kontekst
@@ -44,7 +46,8 @@
     const rowLines = rows.map(([, v]) => wrap(cx, v, W - 2 * P));
     cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     const termLines = wrap(cx, terms, W - 2 * P);
-    const H = 380 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 170;
+    const addr = (S.meta.studio_address || '').trim(); const addrLines = addr ? wrap(cx, addr, W - 2 * P) : [];
+    const H = 380 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 170 + (addrLines.length ? 70 + addrLines.length * 44 : 0);
     cv.height = H; cx = cv.getContext('2d');
     cx.fillStyle = COL.bg; cx.fillRect(0, 0, W, H);
     cx.fillStyle = COL.accent; cx.fillRect(0, 0, W, 14);
@@ -67,6 +70,10 @@
     cx.beginPath(); cx.roundRect ? cx.roundRect(P - 20, y, W - 2 * P + 40, bh, 24) : cx.rect(P - 20, y, W - 2 * P + 40, bh); cx.fill();
     cx.fillStyle = COL.text; cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     termLines.forEach((l, n) => cx.fillText(l, P, y + 52 + n * 46));
+    if (addrLines.length) {
+      let ay = y + bh + 56; cx.fillStyle = COL.mute; cx.font = '400 26px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(bi('war.addr').toUpperCase(), P, ay);
+      cx.fillStyle = COL.text; cx.font = '600 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; addrLines.forEach((l, n) => cx.fillText(l, P, ay + 44 + n * 44));
+    }
     cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.textAlign = 'center';
     cx.fillText(L('war.thanks', 'ru'), W / 2, H - 100); cx.fillText(L('war.thanks', 'uz'), W / 2, H - 60); cx.textAlign = 'left';
     const blob = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/png'));
@@ -97,6 +104,6 @@
 
   // Sozlamalar: shartlar matni (faqat egasi)
   forms.warranty = (f) => busy($('button[type=submit]', f), async () => {
-    try { await api('PUT', '/settings', { warranty_text: f.elements.warranty_text.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+    try { await api('PUT', '/settings', { warranty_text: f.elements.warranty_text.value.trim(), studio_address: f.elements.studio_address.value.trim(), warranty_price: !!f.elements.warranty_price.checked }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
 })(window.TINT);

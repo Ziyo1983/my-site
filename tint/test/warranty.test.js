@@ -29,6 +29,15 @@ test('warranty_text: egasi saqlaydi, usta meta orqali ko\'radi, o\'zgartira olma
   assert.equal((await call(owner, 'PUT', '/api/settings', { warranty_text: 'a'.repeat(601) })).status, 400);
 });
 
+test('manzil va summa ko\'rsatish: faqat egasi, meta orqali hamma ko\'radi', async () => {
+  assert.deepEqual([(await call(m1, 'GET', '/api/meta')).json.studio_address, (await call(m1, 'GET', '/api/meta')).json.warranty_price], ['', false]);
+  assert.equal((await call(m1, 'PUT', '/api/settings', { studio_address: 'x' })).status, 403);
+  assert.equal((await call(owner, 'PUT', '/api/settings', { studio_address: 'Toshkent, Namuna 1', warranty_price: true })).status, 200);
+  const m = (await call(m1, 'GET', '/api/meta')).json; assert.equal(m.studio_address, 'Toshkent, Namuna 1'); assert.equal(m.warranty_price, true);
+  await call(owner, 'PUT', '/api/settings', { warranty_price: false });
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.warranty_price, false);
+});
+
 test('sozlamalarda backup holati bor (papka yo\'q bo\'lsa — bo\'sh)', async () => {
   const s = (await call(owner, 'GET', '/api/settings')).json;
   assert.equal(typeof s.backup.count, 'number');
