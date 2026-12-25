@@ -378,3 +378,6 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .payqr-sum { font-size: 28px; font-weight: 800; margin: 0; }
 .payqr-text { white-space: pre-line; font-size: 18px; font-weight: 600; margin: 0; }
 #pay-qr-row[hidden] { display: none; }
+
+/* Garantiya taloni ko'rinishi */
+.war-img { width: 100%; max-width: 420px; height: auto; border-radius: 16px; align-self: center; border: 1px solid var(--line, rgba(128,128,128,.25)); }

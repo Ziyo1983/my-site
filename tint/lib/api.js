@@ -3,6 +3,8 @@
 // MUHIM: huquq serverda tekshiriladi. Usta uchun alohida DTO — egasining ulushi, sof foyda,
 // foiz va umumiy ko'rsatkichlar javobga umuman kirmaydi.
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const PUSH = require('./push');
 const F = require('./finance');
 const A = require('./auth');
@@ -493,7 +495,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
+    warranty_text: getSetting(db, 'warranty_text') || '', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
     ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
@@ -1358,9 +1360,17 @@ route('PATCH', '/api/users/:id', { owner: true }, (ctx) => {
 });
 
 /* ----- Faqat egasi: sozlamalar, tonirovka turlari, jurnal ----- */
+// Avtomatik nusxalar holati (DATA_DIR/backups, backup.js ni tizim taymeri har tun yaratadi)
+const backupInfo = () => {
+  try {
+    const dir = path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'backups');
+    const list = fs.readdirSync(dir).filter((f) => /^app-.*\.db$/.test(f)).map((f) => ({ f, st: fs.statSync(path.join(dir, f)) })).sort((a, b) => b.st.mtimeMs - a.st.mtimeMs);
+    return { count: list.length, last_at: list[0] ? new Date(list[0].st.mtimeMs).toISOString() : null, last_bytes: list[0] ? list[0].st.size : 0 };
+  } catch { return { count: 0, last_at: null, last_bytes: 0 }; }
+};
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', ticker_partner: getSetting(db, 'ticker_partner') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
+  return { backup: backupInfo(), master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', ticker_partner: getSetting(db, 'ticker_partner') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -1410,6 +1420,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const pt = text(ctx.body.pay_text, 'pay_text', { max: 300, multiline: true });
     if (pt !== (getSetting(ctx.db, 'pay_text') || '')) ch.pay_text = true;
     setSetting(ctx.db, 'pay_text', pt);
+  }
+  if (ctx.body.warranty_text !== undefined) {
+    const w = text(ctx.body.warranty_text, 'warranty_text', { max: 600, multiline: true });
+    if (w !== (getSetting(ctx.db, 'warranty_text') || '')) ch.warranty_text = true;
+    setSetting(ctx.db, 'warranty_text', w);
   }
   if (ctx.body.thanks_text !== undefined) {
     const th = text(ctx.body.thanks_text, 'thanks_text', { max: 600, multiline: true });

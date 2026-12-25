@@ -287,6 +287,12 @@
 
   /* =================== SOZLAMALAR =================== */
   let settings = null;
+  // Avtomatik nusxa holati: oxirgi nusxa 36 soatdan eski bo'lsa ogohlantiramiz
+  const bkStatus = (b) => {
+    if (!b || !b.last_at) return `<p class="hint warn">${esc(t('bk.none'))}</p>`;
+    const stale = Date.now() - new Date(b.last_at).getTime() > 36 * 3600e3;
+    return `<p class="hint${stale ? ' warn' : ''}">${esc(t(stale ? 'bk.stale' : 'bk.last', { d: new Date(b.last_at).toLocaleString(T.lang === 'uz' ? 'uz-UZ' : T.lang === 'en' ? 'en-GB' : 'ru-RU', { dateStyle: 'medium', timeStyle: 'short' }), n: b.count }))}</p>`;
+  };
   const rateNote = (s) => (s.usd_rate_src === 'default' ? t('cur.src_default') : t(s.usd_rate_src === 'cbu' ? 'cur.src_cbu' : 'cur.src_manual', { d: T.date(String(s.usd_rate_at).slice(0, 10)) }));
   forms.unit = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { film_unit: fd(f).film_unit }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
@@ -355,6 +361,9 @@
         <input type="file" name="qr_file" accept="image/*" hidden>
         <div class="btn-row"><button class="btn tint" type="button" data-act="payqr-pick">${icon('camera')} ${esc(t('payqr.pick'))}</button>${S.meta.pay_has_qr ? `<button class="btn danger" type="button" data-act="payqr-clear">${esc(t('payqr.clear'))}</button>` : ''}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="warranty" class="card stack"><h2>${esc(t('war.set'))}</h2><p class="hint">${esc(t('war.set_hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.warranty_text'))}</span><textarea name="warranty_text" rows="6" maxlength="600" placeholder="${esc(t('war.default'))}">${esc(S.meta.warranty_text || '')}</textarea></label></div>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label></div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
@@ -392,7 +401,7 @@
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button><button class="btn tint" type="button" data-act="tg-detect">${esc(t('tg.detect'))}</button></div>
         <div class="btn-row"><button class="btn tint" type="button" data-act="tg-test">${esc(t('tg.test'))}</button><button class="btn tint" type="button" data-act="tg-report">${esc(t('tg.report'))}</button>${tg.has_token ? `<button class="btn danger" type="button" data-act="tg-clear">${esc(t('tg.clear'))}</button>` : ''}</div>
         <p class="hint">${esc(t('tg.privacy'))}</p></form>
-      <section class="card stack"><h2>${esc(t('bk.title'))}</h2><p class="hint in0">${esc(t('bk.intro'))}</p><div class="btn-row"><button class="btn tint" type="button" data-act="backup-download">${icon('download')} ${esc(t('bk.download'))}</button></div></section>
+      <section class="card stack"><h2>${esc(t('bk.title'))}</h2><p class="hint in0">${esc(t('bk.intro'))}</p>${bkStatus(s.backup)}<div class="btn-row"><button class="btn tint" type="button" data-act="backup-download">${icon('download')} ${esc(t('bk.download'))}</button></div></section>
       <section class="card"><h2>${esc(t('set.tint'))}</h2><div class="list inner">${s.tint_types.map((x) => `<div class="row static${x.active ? '' : ' off'}"><div class="row-main"><b>${esc(x.name)}</b></div><button class="btn plain sm" data-act="tint-edit" data-id="${x.id}">${esc(t('edit'))}</button></div>`).join('')}</div>
         <form data-form="tint-new" class="inline-add"><input name="name" maxlength="60" required placeholder="${esc(t('set.tint_ph'))}"><button class="btn tint" type="submit">${icon('plus')}</button></form></section>`);
   }

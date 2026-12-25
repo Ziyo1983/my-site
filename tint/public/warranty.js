@@ -1,0 +1,97 @@
+'use strict';
+// Garantiya taloni: bajarilgan ish bo'yicha mijozga yuboriladigan rasm (canvas, kutubxonasiz).
+// Narx va ichki hisob-kitoblar talonga KIRMAYDI. Shartlar matni sozlamalarda (warranty_text).
+(function (T) {
+  const { t, esc, icon } = T;
+  const C = T.core; const { S, api, fail, $, fd, busy } = C;
+  const { actions, forms } = T;
+  const BRAND = 'Reboot Autotuning';
+  const COL = { bg: '#111317', card: '#1b1e24', line: '#2c3038', text: '#f4f5f7', mute: '#9aa1ad', accent: '#ff5a1f' };
+
+  // Matnni kenglikka qarab qatorlarga bo'lish
+  function wrap(cx, text, maxW) {
+    const out = [];
+    for (const para of String(text).split('\n')) {
+      let line = '';
+      for (const w of para.split(/\s+/).filter(Boolean)) {
+        const test = line ? line + ' ' + w : w;
+        if (cx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+  const loadImg = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+  const winLine = (w) => `${t('win.' + w.key)}${w.vlt ? ` · ${w.vlt}%` : ''}`;
+
+  async function draw(j) {
+    const W = 1080; const P = 72; const cv = document.createElement('canvas'); cv.width = W;
+    const films = j.films ? j.films.map((x) => x.name) : [j.film_name].filter(Boolean);
+    const rows = [
+      [t('war.car'), [j.car, j.plate].filter(Boolean).join(' · ')],
+      [t('war.work'), j.tint_name],
+      [t('war.film'), films.join(', ')],
+    ].filter((r) => r[1]);
+    if (j.windows?.length) rows.push([t('win.title'), j.windows.map(winLine).join('; ')]);
+    const terms = (S.meta.warranty_text || '').trim() || t('war.default');
+    // balandlikni oldindan hisoblash uchun vaqtinchalik kontekst
+    cv.height = 10; let cx = cv.getContext('2d');
+    cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    const rowLines = rows.map(([, v]) => wrap(cx, v, W - 2 * P));
+    cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    const termLines = wrap(cx, terms, W - 2 * P);
+    const H = 360 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 150;
+    cv.height = H; cx = cv.getContext('2d');
+    cx.fillStyle = COL.bg; cx.fillRect(0, 0, W, H);
+    cx.fillStyle = COL.accent; cx.fillRect(0, 0, W, 14);
+    const logo = await loadImg('logo-192.png');
+    if (logo) cx.drawImage(logo, P, 60, 120, 120);
+    cx.fillStyle = COL.text; cx.font = '700 46px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(BRAND, P + 150, 112);
+    cx.fillStyle = COL.accent; cx.font = '700 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(t('war.title').toUpperCase(), P + 150, 164);
+    cx.fillStyle = COL.mute; cx.font = '400 30px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    cx.fillText(`№ ${String(j.id).padStart(5, '0')}  ·  ${T.dateFull(j.work_date)}`, P, 250);
+    cx.fillStyle = COL.line; cx.fillRect(P, 280, W - 2 * P, 2);
+    let y = 340;
+    rows.forEach(([k], i) => {
+      cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(k.toUpperCase(), P, y);
+      cx.fillStyle = COL.text; cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+      rowLines[i].forEach((l, n) => cx.fillText(l, P, y + 52 + n * 50));
+      y += 56 + rowLines[i].length * 50 + 28;
+    });
+    y += 10; cx.fillStyle = COL.card; const bh = 60 + termLines.length * 46;
+    cx.beginPath(); cx.roundRect ? cx.roundRect(P - 20, y, W - 2 * P + 40, bh, 24) : cx.rect(P - 20, y, W - 2 * P + 40, bh); cx.fill();
+    cx.fillStyle = COL.text; cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    termLines.forEach((l, n) => cx.fillText(l, P, y + 52 + n * 46));
+    cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.textAlign = 'center';
+    cx.fillText(t('war.thanks'), W / 2, H - 70); cx.textAlign = 'left';
+    const blob = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/png'));
+    return blob;
+  }
+
+  let cur = null; // { blob, url, name }
+  actions.warranty = async (el) => {
+    const j = S.jobs.get(Number(el.dataset.id)); if (!j) return;
+    let blob; try { blob = await draw(j); } catch (e) { return fail(e); }
+    if (cur) URL.revokeObjectURL(cur.url);
+    cur = { blob, url: URL.createObjectURL(blob), name: `kafolat-${String(j.id).padStart(5, '0')}.png` };
+    T.closeSheet();
+    T.sheet(`<div class="sheet-head"><h2>${esc(t('war.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
+      <div class="stack"><img class="war-img" alt="" src="${cur.url}">
+      <div class="btn-row"><button class="btn primary" type="button" data-act="war-share">${icon('send')} ${esc(t('war.share'))}</button><a class="btn tint" href="${cur.url}" download="${esc(cur.name)}">${icon('download')} ${esc(t('war.save'))}</a></div>
+      <p class="hint">${esc(t('war.hint'))}</p></div>`);
+  };
+  // Telefonda umumiy "Ulashish" oynasi (Telegram va boshqalar) — rasm bilan; bo'lmasa saqlash tugmasi bor
+  actions['war-share'] = async () => {
+    if (!cur) return;
+    const file = new File([cur.blob], cur.name, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: BRAND });
+      else T.toast(t('war.noshare'));
+    } catch (e) { if (e?.name !== 'AbortError') T.toast(t('war.noshare')); }
+  };
+
+  // Sozlamalar: shartlar matni (faqat egasi)
+  forms.warranty = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { warranty_text: f.elements.warranty_text.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
+})(window.TINT);
