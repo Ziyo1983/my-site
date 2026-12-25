@@ -24,7 +24,7 @@ test('serverdagi baza (v24, oklejka bor): oklejka o\'chadi, ishda ishlatilgani n
   const used = db.prepare("SELECT id, name FROM tint_types WHERE name LIKE 'To''liq oklejka (с%'").get();
   db.prepare("INSERT INTO jobs(master_id,film_id,tint_type_id,tint_name,car,film_mm,revenue,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,work_date,created_by,created_at) VALUES(?,?,?,?,'X',1,100,0,0,100,4000,40,60,'2026-01-02',?, '2026-01-02')").run(uid, film, used.id, used.name, uid);
   migrate(db); migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 25);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 26);
   assert.equal(db.prepare("SELECT COUNT(*) c FROM tint_types WHERE name LIKE 'To''liq oklejka (без%'").get().c, 0);
   assert.equal(db.prepare('SELECT active FROM tint_types WHERE id=?').get(used.id).active, 0);
   assert.equal(db.prepare("SELECT active FROM tint_types WHERE name='Atermal'").get().active, 0);

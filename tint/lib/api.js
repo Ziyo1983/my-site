@@ -170,13 +170,20 @@ function jobMaster(j) {
 }
 const jobDto = (ctx, j) => {
   const d = isStaff(ctx.user) ? jobOwner(j, shareView(ctx, j.owner_share, splitOf(j.owner_share, partnerBp(ctx)))) : jobMaster(j);
-  if (ctx.user.role === 'partner') { d.photo_id = null; d.client_phone = ''; d.client_name = ''; d.client_tg = ''; } // sherik mijoz suratlari va telefonlarini ko'rmaydi
+  if (ctx.user.role === 'partner') { d.photo_id = null; d.client_phone = ''; d.client_name = ''; d.client_tg = ''; return d; } // sherik mijoz suratlari va telefonlarini ko'rmaydi
+  // Yuborilgan talon/xabar belgisi; "yuborilmagan" belgisi faqat ishlash boshlangandan (v26) keyingi ishlar uchun
+  d.warranty_at = j.warranty_at || null; d.warranty_by = j.warranty_by || ''; d.message_at = j.message_at || null;
+  ctx.sendsSince ??= getSetting(ctx.db, 'sends_since') || '';
+  d.warranty_due = j.kind === 'work' && !j.reversed_by && !j.warranty_at && !!ctx.sendsSince && j.created_at >= ctx.sendsSince;
   return d;
 };
 
 // Ish raqami hech qachon qayta ishlatilmaydi (o'chirilgandan keyin ham): jurnal va Telegram'dagi "#12" yagona ishni bildirsin
 const nextJobId = (db) => Math.max(db.prepare('SELECT COALESCE(MAX(id),0) m FROM jobs').get().m, Number(getSetting(db, 'job_id_floor') || 0)) + 1;
 const JOB_SELECT = `SELECT j.*, u.full_name AS master_name, f.name AS film_name, r.id AS reversed_by, cl.phone AS client_phone, cl.name AS client_name, cl.tg AS client_tg, (SELECT p.id FROM job_photos p WHERE p.job_id = j.id) AS photo_id,
+  (SELECT s.created_at FROM job_sends s WHERE s.job_id = j.id AND s.kind = 'warranty' ORDER BY s.id DESC LIMIT 1) AS warranty_at,
+  (SELECT su.full_name FROM job_sends s JOIN users su ON su.id = s.user_id WHERE s.job_id = j.id AND s.kind = 'warranty' ORDER BY s.id DESC LIMIT 1) AS warranty_by,
+  (SELECT s.created_at FROM job_sends s WHERE s.job_id = j.id AND s.kind = 'message' ORDER BY s.id DESC LIMIT 1) AS message_at,
   (SELECT json_group_array(json_object('film_id', x.film_id, 'name', x.name, 'film_mm', x.film_mm, 'cost', x.cost))
      FROM (SELECT e.film_id, ef.name, e.film_mm, e.cost FROM job_extra_films e JOIN films ef ON ef.id = e.film_id WHERE e.job_id = j.id ORDER BY e.id) x) AS extras_json
   FROM jobs j JOIN users u ON u.id = j.master_id JOIN films f ON f.id = j.film_id LEFT JOIN jobs r ON r.reversal_of = j.id LEFT JOIN clients cl ON cl.id = j.client_id`;
@@ -567,7 +574,7 @@ route('POST', '/api/jobs/:id/delete', { owner: true }, (ctx) => {
     setSetting(db, 'job_id_floor', nextJobId(db) - 1); // eng katta ishlatilgan raqamni saqlab qo'yamiz
     db.exec('DROP TRIGGER jobs_no_delete'); db.exec('DROP TRIGGER jobextras_no_delete');
     try {
-      for (const id of ids) { db.prepare('DELETE FROM debt_payments WHERE debt_id IN (SELECT id FROM debts WHERE job_id=?)').run(id); db.prepare('DELETE FROM debts WHERE job_id=?').run(id); db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM job_photos WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
+      for (const id of ids) { db.prepare('DELETE FROM job_sends WHERE job_id=?').run(id); db.prepare('DELETE FROM debt_payments WHERE debt_id IN (SELECT id FROM debts WHERE job_id=?)').run(id); db.prepare('DELETE FROM debts WHERE job_id=?').run(id); db.prepare('DELETE FROM job_extra_films WHERE job_id=?').run(id); db.prepare('DELETE FROM job_photos WHERE job_id=?').run(id); db.prepare('DELETE FROM jobs WHERE id=?').run(id); }
     } finally { db.exec(JOBS_NO_DELETE); db.exec(EXTRA_NO_DELETE); }
     audit(ctx, 'job_delete', 'job', work.id, { car: work.car, plate: work.plate, master: work.master_name, work_date: work.work_date, film_m: m(work.film_mm), revenue: work.revenue, net_profit: work.net_profit, was_reversed: !!rev, reason });
     TG.enqueueDeleted(db, { id: work.id, car: work.car, plate: work.plate, master_name: work.master_name, work_date: work.work_date, revenue: work.revenue, reason });
@@ -575,6 +582,19 @@ route('POST', '/api/jobs/:id/delete', { owner: true }, (ctx) => {
   });
   ctx.kick?.();
   return { deleted: info.ids };
+});
+
+// Usta/egasi mijozga talon yoki xabar yuborganini belgilaydi (usta — faqat o'z ishlari uchun). Takroran yuborish ham yoziladi.
+route('POST', '/api/jobs/:id/sent', (ctx) => {
+  const { db, user } = ctx;
+  if (user.role === 'partner') throw new HttpError(403, 'forbidden');
+  const kind = ctx.body.kind;
+  if (kind !== 'warranty' && kind !== 'message') throw bad('kind');
+  const j = db.prepare('SELECT id, kind, master_id FROM jobs WHERE id=?').get(Number(ctx.params.id));
+  if (!j || j.kind !== 'work') throw new HttpError(404, 'not_found');
+  if (user.role === 'master' && j.master_id !== user.id) throw new HttpError(403, 'forbidden');
+  db.prepare('INSERT INTO job_sends(job_id, kind, user_id, created_at) VALUES(?,?,?,?)').run(j.id, kind, user.id, now());
+  return { job: jobDto(ctx, db.prepare(`${JOB_SELECT} WHERE j.id=?`).get(j.id)) };
 });
 
 route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {

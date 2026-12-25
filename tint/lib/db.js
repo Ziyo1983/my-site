@@ -502,6 +502,24 @@ function migrateV25(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v26: mijozga yuborilgan garantiya taloni / xabar belgisi. Ish yozuvi o'zgarmas, shuning uchun alohida jadval (har yuborish — bitta qator).
+function migrateV26(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS job_sends (
+      id         INTEGER PRIMARY KEY,
+      job_id     INTEGER NOT NULL REFERENCES jobs(id),
+      kind       TEXT NOT NULL CHECK (kind IN ('warranty','message')),
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS job_sends_job ON job_sends(job_id, kind);`);
+    // "Talon yuborilmagan" belgisi faqat shundan keyingi ishlar uchun (eski ishlarni bezovta qilmaymiz)
+    db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES('sends_since', ?)").run(new Date().toISOString());
+    db.exec('PRAGMA user_version = 26'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -558,6 +576,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 23 && maxVersion >= 23) { migrateV23(db); v = 23; }
   if (v < 24 && maxVersion >= 24) { migrateV24(db); v = 24; }
   if (v < 25 && maxVersion >= 25) { migrateV25(db); v = 25; }
+  if (v < 26 && maxVersion >= 26) { migrateV26(db); v = 26; }
 }
 
 function migrateV1(db) {

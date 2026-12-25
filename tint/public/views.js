@@ -103,11 +103,12 @@
     T.closeSheet();
     T.sheet(`<div class="sheet-head"><h2>${esc(t('msg.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
       <div class="stack"><p class="hint in0">${esc(j.client_name || j.client_phone)}</p><div class="group"><p class="note-text msg-text">${esc(txt)}</p></div>
-      <div class="btn-row"><a class="btn primary" href="sms:${esc(j.client_phone)}?&body=${encodeURIComponent(txt)}">${esc(t('msg.sms'))}</a>
-      <a class="btn tint" data-act="msg-copy" data-txt="${esc(txt)}" href="https://t.me/${esc(j.client_tg || j.client_phone)}" target="_blank" rel="noopener">${esc(t('msg.tg'))}</a></div>
+      <div class="btn-row"><a class="btn primary" data-act="msg-sent" data-id="${j.id}" href="sms:${esc(j.client_phone)}?&body=${encodeURIComponent(txt)}">${esc(t('msg.sms'))}</a>
+      <a class="btn tint" data-act="msg-copy" data-id="${j.id}" data-txt="${esc(txt)}" href="https://t.me/${esc(j.client_tg || j.client_phone)}" target="_blank" rel="noopener">${esc(t('msg.tg'))}</a></div>
       <p class="hint">${esc(t('msg.hint'))}</p></div>`);
   };
-  actions['msg-copy'] = (el) => { try { navigator.clipboard?.writeText(el.dataset.txt); T.toast(t('msg.copied')); } catch { /* nusxalab bo'lmasa — matn ekranda turibdi */ } return 'native'; };
+  actions['msg-sent'] = (el) => { T.markSent?.(Number(el.dataset.id), 'message'); return 'native'; };
+  actions['msg-copy'] = (el) => { if (el.dataset.id) T.markSent?.(Number(el.dataset.id), 'message'); try { navigator.clipboard?.writeText(el.dataset.txt); T.toast(t('msg.copied')); } catch { /* nusxalab bo'lmasa — matn ekranda turibdi */ } return 'native'; };
   actions['detail-jobs'] = () => { T.closeSheet(); location.hash = '#/jobs'; };
   actions['home-master'] = (el) => { S.jobMaster = String(el.dataset.id); location.hash = '#/jobs'; };
   // Klaviatura bilan ham ochiladi (role=button bo'lgan kartalar)
@@ -145,7 +146,8 @@
     const rev = j.kind === 'reversal';
     const amount = isStaff() ? j.net_profit : j.master_share;
     const sum = rev ? '' : winSum(j);
-    const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}
+    const due = j.warranty_due ? `<span class="badge red send-due">${esc(t('send.badge'))}</span>` : '';
+    const row = `<button class="row job${rev ? ' rev' : ''}${j.reversed ? ' voided' : ''}" data-act="job" data-id="${j.id}">${j.photo_id ? `<img class="thumb" loading="lazy" alt="" src="/api/job-photos/${j.photo_id}">` : ''}<div class="row-main"><b>${esc(j.car || `${t('job.title')} #${j.id}`)}</b>${j.plate ? `<span class="plate">${esc(j.plate)}</span>` : ''}${rev ? `<span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? `<span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}${due}
       <div class="row-sub">${esc(j.tint_name)} · ${esc(j.film_name)} · ${esc(T.meters(j.film_m))}${isStaff() ? ` · ${esc(j.master_name)}` : ''}</div>${sum ? `<div class="row-wins">${esc(sum)}</div>` : ''}${j.note && !rev ? `<div class="row-note">${esc(j.note)}</div>` : ''}</div>
       <div class="row-r"><b class="${T.cls(amount)}">${esc(T.money(amount))}</b><small>${esc(T.money(j.revenue))}</small></div></button>`;
     // Egasi: yozuvni chapga surib "O'chirish" tugmasini ochadi (iPhone'dagidek)
@@ -241,9 +243,13 @@
     if (j.note) rows += `<div class="kv col"><span>${esc(rev ? t('f.reason') : t('f.note'))}</span><p class="note-text">${esc(j.note)}</p></div>`;
     const canReverse = adm && j.kind === 'work' && !j.reversed;
     const canAttach = j.kind === 'work' && !j.reversed && !j.client_phone && (adm || S.user.role === 'master'); // telefon keyin qo'shiladi
+    // Mijozga talon/xabar yuborilganmi — mastering nazorati uchun
+    const sentAt = (iso) => T.dateFull(String(iso).slice(0, 10));
+    const sendRows = j.kind === 'work' && !j.reversed && S.user.role !== 'partner'
+      ? `<div class="group kvs">${kv(t('send.warranty'), j.warranty_at ? `<span class="pos">✓ ${esc(sentAt(j.warranty_at))}</span>${j.warranty_by ? ` <small>· ${esc(j.warranty_by)}</small>` : ''}` : `<span class="neg">${esc(t('send.no'))}</span>`)}${j.client_phone ? kv(t('send.message'), j.message_at ? `<span class="pos">✓ ${esc(sentAt(j.message_at))}</span>` : esc(t('send.no'))) : ''}</div>` : '';
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       ${j.photo_id ? `<img class="job-photo" alt="" src="/api/job-photos/${j.photo_id}">` : ''}
-      <div class="group kvs">${rows}</div>${j.kind === 'work' && !j.reversed && S.user.role !== 'partner' ? `<button class="btn tint" data-act="warranty" data-id="${j.id}">${icon('shield')} ${esc(t('war.make'))}</button>` : ''}${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}${j.kind === 'work' && !j.reversed && j.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="client-msg" data-id="${j.id}">${icon('send')} ${esc(t('msg.send'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
+      <div class="group kvs">${rows}</div>${sendRows}${j.kind === 'work' && !j.reversed && S.user.role !== 'partner' ? `<button class="btn tint" data-act="warranty" data-id="${j.id}">${icon('shield')} ${esc(t('war.make'))}</button>` : ''}${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}${j.kind === 'work' && !j.reversed && j.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="client-msg" data-id="${j.id}">${icon('send')} ${esc(t('msg.send'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
       ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
   };

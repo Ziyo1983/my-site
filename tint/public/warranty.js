@@ -80,16 +80,21 @@
     return blob;
   }
 
-  let cur = null; // { blob, url, name }
+  // Mijozga talon/xabar yuborilganini serverga yozadi (ish kartochkasida "yuborildi" belgisi chiqadi). Xato bo'lsa — jim, asosiy ish buzilmasin.
+  T.markSent = async (id, kind) => {
+    try { const r = await api('POST', `/jobs/${id}/sent`, { kind }); if (r?.job) { S.jobs.set(r.job.id, r.job); if (!r.job.warranty_due) document.querySelectorAll(`.row.job[data-id="${r.job.id}"] .send-due`).forEach((n) => n.remove()); } T.toast(t('send.noted')); } catch { /* belgi qo'yilmadi — muhim emas */ }
+  };
+
+  let cur = null; // { blob, url, name, id }
   actions.warranty = async (el) => {
     const j = S.jobs.get(Number(el.dataset.id)); if (!j) return;
     let blob; try { blob = await draw(j); } catch (e) { return fail(e); }
     if (cur) URL.revokeObjectURL(cur.url);
-    cur = { blob, url: URL.createObjectURL(blob), name: `kafolat-${String(j.id).padStart(5, '0')}.png` };
+    cur = { id: j.id, blob, url: URL.createObjectURL(blob), name: `kafolat-${String(j.id).padStart(5, '0')}.png` };
     T.closeSheet();
     T.sheet(`<div class="sheet-head"><h2>${esc(t('war.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
       <div class="stack"><img class="war-img" alt="" src="${cur.url}">
-      <div class="btn-row"><button class="btn primary" type="button" data-act="war-share">${icon('send')} ${esc(t('war.share'))}</button><a class="btn tint" href="${cur.url}" download="${esc(cur.name)}">${icon('download')} ${esc(t('war.save'))}</a></div>
+      <div class="btn-row"><button class="btn primary" type="button" data-act="war-share">${icon('send')} ${esc(t('war.share'))}</button><a class="btn tint" data-act="war-saved" href="${cur.url}" download="${esc(cur.name)}">${icon('download')} ${esc(t('war.save'))}</a></div>
       <p class="hint">${esc(t('war.hint'))}</p></div>`);
   };
   // Telefonda umumiy "Ulashish" oynasi (Telegram va boshqalar) — rasm bilan; bo'lmasa saqlash tugmasi bor
@@ -97,10 +102,13 @@
     if (!cur) return;
     const file = new File([cur.blob], cur.name, { type: 'image/png' });
     try {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: BRAND });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: BRAND }); T.markSent(cur.id, 'warranty'); }
       else T.toast(t('war.noshare'));
     } catch (e) { if (e?.name !== 'AbortError') T.toast(t('war.noshare')); }
   };
+
+  // Rasm saqlab olinsa ham (keyin qo'lda yuboriladi) — yuborilgan deb belgilanadi
+  actions['war-saved'] = () => { if (cur) T.markSent(cur.id, 'warranty'); return 'native'; };
 
   // Sozlamalar: shartlar matni (faqat egasi)
   forms.warranty = (f) => busy($('button[type=submit]', f), async () => {
