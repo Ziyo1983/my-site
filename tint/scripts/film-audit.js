@@ -38,4 +38,17 @@ if (bad.length) {
   console.log('\nUstalar bo\'yicha (taxminiy, faqat tekshirilgan ishlar):');
   for (const [name, m] of per) console.log(`  ${name}: ishlar ${m.n}, tannarx kam ~${fmt(m.cost)}, ustaga ortiqcha ulush ~${fmt(m.share)}`);
 }
+// Eni 1000 mm bo'lmagan plyonkalar (kv.m rejimida eski kod sarfni eniga bo'lib kamaytirgan): yuqori chegara baho
+if (m2) {
+  const odd = jobs.filter((j) => j.width_mm !== 1000);
+  if (odd.length) {
+    console.log(`\nEni 1000 mm bo'lmagan plyonkalar bilan ishlar: ${odd.length}`);
+    let lack = 0, share = 0;
+    for (const j of odd) { const l = j.film_cost * (j.width_mm / 1000 - 1); const sh = l * (j.master_bp / 10000); lack += l; share += sh; console.log(`  #${j.id} ${j.work_date} ${j.mname} ${j.car || ''} [${j.fname}, eni ${j.width_mm}]: sarf ${(j.film_mm / 1000).toFixed(2)}, tannarx ${fmt(j.film_cost)}, kam bo'lishi mumkin ~${fmt(l)}, ustaga ortiqcha ~${fmt(sh)}`); }
+    console.log(`  Jami (yuqori chegara): tannarx kam ~${fmt(lack)}, ustalarga ortiqcha ~${fmt(share)}`);
+  }
+}
+// Hamma ishlar ro'yxati — ustalar bilan solishtirish uchun
+console.log('\nBarcha ishlar (id sana usta mashina [plyonka] sarf tannarx daromad):');
+for (const j of jobs) console.log(`  #${j.id} ${j.work_date} ${j.mname} ${j.car || ''} [${j.fname}] ${(j.film_mm / 1000).toFixed(2)} ${fmt(j.film_cost)} ${fmt(j.net_profit + j.film_cost)}`);
 console.log(`\nEslatma: o'lchami saqlanmagan ishlar (${jobs.length - checked}) tekshirilmadi.`);
