@@ -28,54 +28,87 @@
   const winLine = (w) => `${bi('win.' + w.key)}${w.vlt ? ` · ${w.vlt}%` : ''}`;
   const dmy = (d) => String(d).slice(0, 10).split('-').reverse().join('.');
 
+  const FONT = '-apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  // Matn aylana yoyi bo'ylab (muhr uchun). top=true — tepada soat strelkasi bo'ylab, false — pastda chapdan o'ngga o'qiladi
+  function arcText(cx, text, r, top) {
+    const ws = [...text].map((ch) => cx.measureText(ch).width); const total = ws.reduce((a, b) => a + b, 0) / r; let cum = 0;
+    [...text].forEach((ch, i) => {
+      const a = top ? -Math.PI / 2 - total / 2 + (cum + ws[i] / 2) / r : Math.PI / 2 + total / 2 - (cum + ws[i] / 2) / r;
+      cx.save(); cx.translate(r * Math.cos(a), r * Math.sin(a)); cx.rotate(top ? a + Math.PI / 2 : a - Math.PI / 2); cx.fillText(ch, -ws[i] / 2, 0); cx.restore(); cum += ws[i];
+    });
+  }
+  // Dumaloq muhr: "Xizmatlar kafolatlangan" (biroz qiyshaygan, haqiqiy muhrdek)
+  function stamp(cx, x, y, year) {
+    const ink = COL.accent;
+    cx.save(); cx.translate(x, y); cx.rotate(-0.22); cx.globalAlpha = 0.92; cx.strokeStyle = ink; cx.fillStyle = ink;
+    cx.lineWidth = 7; cx.beginPath(); cx.arc(0, 0, 140, 0, Math.PI * 2); cx.stroke();
+    cx.lineWidth = 2.5; cx.beginPath(); cx.arc(0, 0, 105, 0, Math.PI * 2); cx.stroke();
+    cx.font = `700 25px ${FONT}`; arcText(cx, 'REBOOT AUTOTUNING', 111, true);
+    cx.font = `700 22px ${FONT}`; arcText(cx, `TOSHKENT  ★  ${year}`, 123, false);
+    cx.textAlign = 'center'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(-78, -34); cx.lineTo(78, -34); cx.moveTo(-78, 40); cx.lineTo(78, 40); cx.stroke();
+    for (const [txt, base, size] of [['XIZMATLAR', -4, 30], ['KAFOLATLANGAN', 28, 24]]) {
+      let s = size; cx.font = `800 ${s}px ${FONT}`; while (cx.measureText(txt).width > 170 && s > 12) { s -= 1; cx.font = `800 ${s}px ${FONT}`; }
+      cx.fillText(txt, 0, base);
+    }
+    cx.font = `700 20px ${FONT}`; cx.fillText('★', 0, -45 + 3);
+    cx.restore();
+  }
+
   async function draw(j) {
-    const W = 1080; const P = 72; const cv = document.createElement('canvas'); cv.width = W;
+    const W = 1080; const P = 64; const cv = document.createElement('canvas'); cv.width = W; const IW = W - 2 * P; const GAP = 36; const HW = (IW - GAP) / 2;
     const films = j.films ? j.films.map((x) => x.name) : [j.film_name].filter(Boolean);
-    const rows = [
-      [bi('war.car'), [j.car, j.plate].filter(Boolean).join(' · ')],
-      [bi('war.work'), j.tint_name],
-      [bi('war.film'), films.join(', ')],
-      [bi('war.master'), j.master_name],
-    ].filter((r) => r[1]);
-    if (S.meta.warranty_price && j.revenue > 0) rows.push([bi('war.price'), `${new Intl.NumberFormat('ru-RU').format(j.revenue)} сум / so'm`]);
-    if (j.windows?.length) rows.push([bi('win.title'), j.windows.map(winLine).join('; ')]);
+    const cell = (k, v) => (v ? [bi(k), v] : null);
+    // Qisqa maydonlar juft-juft (ikki ustun), uzunlari butun kenglikda
+    const pairs = [[cell('war.car', [j.car, j.plate].filter(Boolean).join(' · ')), cell('war.work', j.tint_name)], [cell('war.film', films.join(', ')), cell('war.master', j.master_name)]]
+      .map((p) => p.filter(Boolean)).filter((p) => p.length);
+    const full = [];
+    if (S.meta.warranty_price && j.revenue > 0) full.push([bi('war.price'), `${new Intl.NumberFormat('ru-RU').format(j.revenue)} сум / so'm`]);
+    if (j.windows?.length) full.push([bi('win.title'), j.windows.map(winLine).join('; ')]);
     const terms = (S.meta.warranty_text || '').trim() || `${L('war.default', 'ru')}\n\n${L('war.default', 'uz')}`;
-    // balandlikni oldindan hisoblash uchun vaqtinchalik kontekst
     cv.height = 10; let cx = cv.getContext('2d');
-    cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    const rowLines = rows.map(([, v]) => wrap(cx, v, W - 2 * P));
-    cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    const termLines = wrap(cx, terms, W - 2 * P);
-    const addr = (S.meta.studio_address || '').trim(); const addrLines = addr ? wrap(cx, addr, W - 2 * P) : [];
-    const H = 380 + rowLines.reduce((a, l) => a + 56 + l.length * 50 + 28, 0) + 90 + termLines.length * 46 + 170 + (addrLines.length ? 70 + addrLines.length * 44 : 0);
+    cx.font = `600 36px ${FONT}`;
+    const rowsDef = [...pairs.map((p) => ({ cells: p, w: p.length === 2 ? HW : IW })), ...full.map((f) => ({ cells: [f], w: IW }))]
+      .map((r) => ({ ...r, lines: r.cells.map(([, v]) => wrap(cx, v, r.w)) }));
+    const rowH = (r) => 36 + Math.max(...r.lines.map((l) => l.length)) * 44 + 24;
+    cx.font = `400 29px ${FONT}`;
+    const termLines = wrap(cx, terms, IW);
+    const addr = (S.meta.studio_address || '').trim(); const addrW = IW - 300; const addrLines = addr ? wrap(cx, addr, addrW) : [];
+    const bh = 56 + termLines.length * 40;
+    const bottomH = Math.max(310, addrLines.length ? 64 + addrLines.length * 42 : 0);
+    const H = 300 + rowsDef.reduce((a, r) => a + rowH(r), 0) + 20 + bh + 30 + bottomH + 110;
     cv.height = H; cx = cv.getContext('2d');
     cx.fillStyle = COL.bg; cx.fillRect(0, 0, W, H);
     cx.fillStyle = COL.accent; cx.fillRect(0, 0, W, 14);
     const logo = await loadImg('logo-192.png');
-    if (logo) cx.drawImage(logo, P, 60, 120, 120);
-    cx.fillStyle = COL.text; cx.font = '700 46px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(BRAND, P + 150, 112);
-    cx.fillStyle = COL.accent; cx.font = '700 34px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(L('war.title', 'ru').toUpperCase(), P + 150, 160);
-    cx.fillStyle = COL.text; cx.font = '600 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(L('war.title', 'uz').toUpperCase(), P + 150, 198);
-    cx.fillStyle = COL.mute; cx.font = '400 30px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    cx.fillText(`№ ${String(j.id).padStart(5, '0')}  ·  ${dmy(j.work_date)}`, P, 262);
-    cx.fillStyle = COL.line; cx.fillRect(P, 292, W - 2 * P, 2);
-    let y = 350;
-    rows.forEach(([k], i) => {
-      cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(k.toUpperCase(), P, y);
-      cx.fillStyle = COL.text; cx.font = '600 38px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-      rowLines[i].forEach((l, n) => cx.fillText(l, P, y + 52 + n * 50));
-      y += 56 + rowLines[i].length * 50 + 28;
+    if (logo) cx.drawImage(logo, P, 48, 110, 110);
+    cx.fillStyle = COL.text; cx.font = `700 44px ${FONT}`; cx.fillText(BRAND, P + 136, 96);
+    cx.fillStyle = COL.accent; cx.font = `700 32px ${FONT}`; cx.fillText(L('war.title', 'ru').toUpperCase(), P + 136, 138);
+    cx.fillStyle = COL.text; cx.font = `600 26px ${FONT}`; cx.fillText(L('war.title', 'uz').toUpperCase(), P + 136, 174);
+    cx.fillStyle = COL.mute; cx.font = `400 28px ${FONT}`;
+    cx.fillText(`№ ${String(j.id).padStart(5, '0')}  ·  ${dmy(j.work_date)}`, P, 226);
+    cx.fillStyle = COL.line; cx.fillRect(P, 250, IW, 2);
+    let y = 300;
+    rowsDef.forEach((r) => {
+      r.cells.forEach(([k], c) => {
+        const x = P + c * (HW + GAP);
+        cx.fillStyle = COL.mute; cx.font = `400 25px ${FONT}`; cx.fillText(k.toUpperCase(), x, y);
+        cx.fillStyle = COL.text; cx.font = `600 36px ${FONT}`;
+        r.lines[c].forEach((l, n) => cx.fillText(l, x, y + 44 + n * 44));
+      });
+      y += rowH(r);
     });
-    y += 10; cx.fillStyle = COL.card; const bh = 60 + termLines.length * 46;
-    cx.beginPath(); cx.roundRect ? cx.roundRect(P - 20, y, W - 2 * P + 40, bh, 24) : cx.rect(P - 20, y, W - 2 * P + 40, bh); cx.fill();
-    cx.fillStyle = COL.text; cx.font = '400 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    termLines.forEach((l, n) => cx.fillText(l, P, y + 52 + n * 46));
+    y += 20; cx.fillStyle = COL.card;
+    cx.beginPath(); cx.roundRect ? cx.roundRect(P - 20, y, IW + 40, bh, 24) : cx.rect(P - 20, y, IW + 40, bh); cx.fill();
+    cx.fillStyle = COL.text; cx.font = `400 29px ${FONT}`;
+    termLines.forEach((l, n) => cx.fillText(l, P, y + 46 + n * 40));
+    const by = y + bh + 30;
     if (addrLines.length) {
-      let ay = y + bh + 56; cx.fillStyle = COL.mute; cx.font = '400 26px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.fillText(bi('war.addr').toUpperCase(), P, ay);
-      cx.fillStyle = COL.text; cx.font = '600 32px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; addrLines.forEach((l, n) => cx.fillText(l, P, ay + 44 + n * 44));
+      const ay = by + 34; cx.fillStyle = COL.mute; cx.font = `400 25px ${FONT}`; cx.fillText(bi('war.addr').toUpperCase(), P, ay);
+      cx.fillStyle = COL.text; cx.font = `600 31px ${FONT}`; addrLines.forEach((l, n) => cx.fillText(l, P, ay + 42 + n * 42));
     }
-    cx.fillStyle = COL.mute; cx.font = '400 28px -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; cx.textAlign = 'center';
-    cx.fillText(L('war.thanks', 'ru'), W / 2, H - 100); cx.fillText(L('war.thanks', 'uz'), W / 2, H - 60); cx.textAlign = 'left';
+    stamp(cx, W - P - 150, by + bottomH / 2 + 4, String(j.work_date).slice(0, 4));
+    cx.fillStyle = COL.mute; cx.font = `400 27px ${FONT}`; cx.textAlign = 'center';
+    cx.fillText(L('war.thanks', 'ru'), W / 2, H - 70); cx.fillText(L('war.thanks', 'uz'), W / 2, H - 34); cx.textAlign = 'left';
     const blob = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/png'));
     return blob;
   }
