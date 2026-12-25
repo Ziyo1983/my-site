@@ -712,6 +712,28 @@ route('GET', '/api/cars', (ctx) => {
   needCarUser(ctx);
   return { cars: ctx.db.prepare('SELECT * FROM car_models ORDER BY name COLLATE NOCASE').all().map(carDto), parts: CAR_PARTS };
 });
+/* ---------- Narxlar ro'yxati: mashina modeli × ish turi -> narx (so'm). car 0 = "barcha mashinalar" (asosiy narx) ---------- */
+// Sozlamada JSON: {"<carId|0>:<tintTypeId>": narx}. Mashina/tur o'chirilsa ham qoldiq zarar qilmaydi (formada topilmaydi).
+const readPrices = (db) => { try { const o = JSON.parse(getSetting(db, 'price_list') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+route('GET', '/api/prices', (ctx) => { needCarUser(ctx); return { prices: readPrices(ctx.db) }; });
+route('PUT', '/api/prices', { owner: true }, (ctx) => {
+  const { db } = ctx; const b = ctx.body;
+  const carId = num(b.car_id, 'car_id', { int: true, min: 0, max: 1e9 });
+  if (carId && !db.prepare('SELECT 1 FROM car_models WHERE id=?').get(carId)) throw new HttpError(404, 'not_found');
+  if (!b.prices || typeof b.prices !== 'object' || Array.isArray(b.prices)) throw bad('prices');
+  const all = readPrices(db); const changed = [];
+  for (const [tid, v] of Object.entries(b.prices)) {
+    const tint = Number(tid);
+    if (!Number.isInteger(tint) || !db.prepare('SELECT 1 FROM tint_types WHERE id=?').get(tint)) throw bad('prices');
+    const k = `${carId}:${tint}`;
+    if (v === null || v === '') { if (k in all) { delete all[k]; changed.push(tint); } continue; }
+    const p = num(v, 'prices', { int: true, min: 1, max: F.MAX_MONEY });
+    if (all[k] !== p) { all[k] = p; changed.push(tint); }
+  }
+  setSetting(db, 'price_list', JSON.stringify(all));
+  audit(ctx, 'prices_update', 'prices', carId || null, { car_id: carId, tint_types: changed });
+  return { prices: all };
+});
 route('POST', '/api/cars', (ctx) => {
   needCarUser(ctx); const { db, user } = ctx;
   const name = text(ctx.body.name, 'name', { min: 2, max: 60 });
