@@ -3,7 +3,7 @@
 // kiritilgan ma'lumot yo'qolmaydi — forma qayta ochilganda o'sha holatda turadi. Saqlangach qoralama o'chadi.
 // Faqat shu qurilmaning localStorage'ida turadi, serverga ketmaydi. Parol/token maydonlari HECH QACHON saqlanmaydi.
 (function (T) {
-  const KEY = 'tint_drafts_v1'; const TTL = 48 * 3600 * 1000;
+  const KEY = 'tint_drafts_v1'; const TTL = 6 * 3600 * 1000; // qoralama 6 soat saqlanadi (kechagi ma'lumotlar ertasiga chiqib qolmasin)
   const OK = new Set(['job', 'ap', 'film', 'client']); // faqat shu formalar (sozlamalar formalarini eski qiymat bilan bosib ketmaslik uchun)
   const SECRET = /pass|token|secret|code|key/i;
   const uid = () => T.core?.S?.user?.id ?? null;
