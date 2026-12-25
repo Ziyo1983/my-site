@@ -477,8 +477,9 @@ function migrateV23(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-// v24: yangi ish turlari (yarim sfera, to'liq oklejka). Nomi bor bo'lsa tegilmaydi; egasi ularni sozlamalarda yashirishi/o'zgartirishi mumkin.
-const V24_TINT_TYPES = ['Old yarim sfera (лобовое + 2 боковых)', 'Orqa yarim sfera (заднее + 2 боковых)', "To'liq oklejka (без лобового)", "To'liq oklejka (с лобовым)"];
+// v24: yangi ish turlari (old/orqa yarim sfera). Nomi bor bo'lsa tegilmaydi; egasi ularni sozlamalarda yashirishi/o'zgartirishi mumkin.
+// (Dastlab bu yerda "To'liq oklejka" turlari ham bor edi — v25 ularni olib tashlaydi.)
+const V24_TINT_TYPES = ['Old yarim sfera (лобовое + 2 боковых)', 'Orqa yarim sfera (заднее + 2 боковых)'];
 function migrateV24(db) {
   db.exec('BEGIN');
   try {
@@ -486,6 +487,18 @@ function migrateV24(db) {
     const ins = db.prepare('INSERT OR IGNORE INTO tint_types(name, sort) VALUES(?,?)');
     V24_TINT_TYPES.forEach((n, i) => ins.run(n, top + 1 + i));
     db.exec('PRAGMA user_version = 24'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// v25: "To'liq oklejka" turlari olib tashlandi (serverlarda v24 ularni qo'shgan bo'lishi mumkin). Ishda ishlatilgan bo'lsa — faqat nofaol (tarix saqlanadi).
+function migrateV25(db) {
+  db.exec('BEGIN');
+  try {
+    for (const t of db.prepare("SELECT id FROM tint_types WHERE name LIKE 'To''liq oklejka%'").all()) {
+      if (db.prepare('SELECT 1 FROM jobs WHERE tint_type_id=? LIMIT 1').get(t.id)) db.prepare('UPDATE tint_types SET active=0 WHERE id=?').run(t.id);
+      else db.prepare('DELETE FROM tint_types WHERE id=?').run(t.id);
+    }
+    db.exec('PRAGMA user_version = 25'); db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
@@ -544,6 +557,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 22 && maxVersion >= 22) { migrateV22(db); v = 22; }
   if (v < 23 && maxVersion >= 23) { migrateV23(db); v = 23; }
   if (v < 24 && maxVersion >= 24) { migrateV24(db); v = 24; }
+  if (v < 25 && maxVersion >= 25) { migrateV25(db); v = 25; }
 }
 
 function migrateV1(db) {

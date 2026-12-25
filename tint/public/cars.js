@@ -162,7 +162,6 @@
     f.elements.car.value = c.name;
     renderBlock(f); T.closeSheet(); T.draft?.save(f);
     f.elements.size_expr?.dispatchEvent(new Event('input', { bubbles: true }));
-    T.priceAuto?.(f);
   }
   actions['car-choose'] = (el) => { const c = find(el.dataset.id); if (c) choose(c); };
   actions['car-new-pick'] = async (el) => {
@@ -179,7 +178,6 @@
     ta.value = rest.filter((x) => x.trim()).join('\n'); f._gen = [];
     hid(f, 'car_model').value = ''; hid(f, 'car_parts').value = ''; hid(f, 'car_sizes').value = ''; f.elements.car.value = '';
     renderBlock(f); ta.dispatchEvent(new Event('input', { bubbles: true })); T.draft?.save(f);
-    T.priceAuto?.(f);
   };
   async function saveDiff(c, d) {
     const r = await api('PATCH', `/cars/${c.id}`, { sizes: d }); cache = null; await load(true); T.toast(t('car.saved')); return r;

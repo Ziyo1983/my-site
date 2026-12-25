@@ -327,7 +327,6 @@
         <section class="card preview" id="preview" aria-live="polite"><p class="muted">${esc(t('add.preview_empty'))}</p></section>
         <button class="btn primary big" type="submit">${esc(t('add.save'))}</button>
       </form>`);
-    T.priceInit?.();
   }
 
   // To'lov QR: karta/o'tkazma tanlanganda mijozga ko'rsatiladi (summa bilan)
