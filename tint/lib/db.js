@@ -477,6 +477,18 @@ function migrateV23(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v24: yangi ish turlari (yarim sfera, to'liq oklejka). Nomi bor bo'lsa tegilmaydi; egasi ularni sozlamalarda yashirishi/o'zgartirishi mumkin.
+const V24_TINT_TYPES = ['Old yarim sfera (лобовое + 2 боковых)', 'Orqa yarim sfera (заднее + 2 боковых)', "To'liq oklejka (без лобового)", "To'liq oklejka (с лобовым)"];
+function migrateV24(db) {
+  db.exec('BEGIN');
+  try {
+    const top = db.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM tint_types').get().m;
+    const ins = db.prepare('INSERT OR IGNORE INTO tint_types(name, sort) VALUES(?,?)');
+    V24_TINT_TYPES.forEach((n, i) => ins.run(n, top + 1 + i));
+    db.exec('PRAGMA user_version = 24'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -531,6 +543,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 21 && maxVersion >= 21) { migrateV21(db); v = 21; }
   if (v < 22 && maxVersion >= 22) { migrateV22(db); v = 22; }
   if (v < 23 && maxVersion >= 23) { migrateV23(db); v = 23; }
+  if (v < 24 && maxVersion >= 24) { migrateV24(db); v = 24; }
 }
 
 function migrateV1(db) {
