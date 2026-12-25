@@ -1192,18 +1192,27 @@ route('POST', '/api/films/:id/purchase', { owner: true }, (ctx) => {
 route('POST', '/api/films/:id/adjust', { owner: true }, (ctx) => {
   const film = ctx.db.prepare('SELECT * FROM films WHERE id=?').get(Number(ctx.params.id));
   if (!film) throw new HttpError(404, 'not_found');
-  const deltaMm = Math.round(num(ctx.body.delta_m, 'delta_m', { min: -100000, max: 100000 }) * 1000);
-  const note = text(ctx.body.note, 'note', { min: 3, max: 200 });
-  if (deltaMm === 0) throw bad('delta_m');
+  // Ikki rejim: delta_m (± o'zgarish) yoki actual_m (inventarizatsiya: haqiqiy qoldiq — farq o'zi hisoblanadi)
+  const counting = ctx.body.actual_m !== undefined && ctx.body.actual_m !== null && ctx.body.actual_m !== '';
+  const actualMm = counting ? Math.round(num(ctx.body.actual_m, 'actual_m', { min: 0, max: 100000 }) * 1000) : null;
+  let deltaMm = counting ? 0 : Math.round(num(ctx.body.delta_m, 'delta_m', { min: -100000, max: 100000 }) * 1000);
+  let note = counting ? String(ctx.body.note || '').trim().slice(0, 120) || 'Инвентаризация' : text(ctx.body.note, 'note', { min: 3, max: 200 });
+  if (!counting && deltaMm === 0) throw bad('delta_m');
+  let unchanged = false;
   tx(ctx.db, () => {
     const cur = ctx.db.prepare('SELECT stock_mm FROM films WHERE id=?').get(film.id);
+    if (counting) {
+      deltaMm = actualMm - cur.stock_mm;
+      if (deltaMm === 0) { unchanged = true; return; } // sanoq mos keldi — yozuv kerak emas
+      note = `${note}: ${m(cur.stock_mm)} → ${m(actualMm)}`;
+    }
     if (cur.stock_mm + deltaMm < 0) throw new HttpError(409, 'insufficient_stock', { available_m: m(cur.stock_mm) });
     ctx.db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(deltaMm, film.id);
     ctx.db.prepare("INSERT INTO film_movements(film_id,kind,delta_mm,rolls,total_cost,note,user_id,created_at) VALUES(?, 'adjust', ?, NULL, 0, ?, ?, ?)")
       .run(film.id, deltaMm, note, ctx.user.id, now());
     audit(ctx, 'film_adjust', 'film', film.id, { delta_m: deltaMm / 1000, note });
   });
-  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)) };
+  return { film: filmOwner(ctx.db.prepare('SELECT * FROM films WHERE id=?').get(film.id)), delta_m: deltaMm / 1000, unchanged };
 });
 
 route('GET', '/api/films/:id/history', { staff: true }, (ctx) => {

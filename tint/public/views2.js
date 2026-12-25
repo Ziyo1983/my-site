@@ -97,7 +97,9 @@
   actions['film-adjust'] = (el) => {
     const f = films.find((x) => x.id === +el.dataset.id); T.closeSheet();
     T.sheet(sheetHead(t('film.adjust')) + `<form data-form="adjust" class="stack"><input type="hidden" name="id" value="${f.id}"><div class="group">
-      ${frow(t('f.delta_m'), `<input name="delta_m" inputmode="decimal" required placeholder="-2.5" data-autofocus>`)}${frow(t('f.reason'), `<input name="note" required minlength="3" maxlength="200" placeholder="${esc(t('film.adjust_ph'))}">`)}</div>
+      ${frow(t('f.actual_m'), `<input name="actual_m" inputmode="decimal" placeholder="${esc(String(f.stock_m))}" data-autofocus>`)}</div>
+      <p class="hint">${esc(t('film.count_hint', { m: T.meters(f.stock_m) }))}</p>
+      <div class="group">${frow(t('f.delta_m'), `<input name="delta_m" inputmode="decimal" placeholder="-2.5">`)}${frow(t('f.reason'), `<input name="note" maxlength="200" placeholder="${esc(t('film.adjust_ph'))}">`)}</div>
       <p class="hint">${esc(t('film.adjust_hint', { m: T.meters(f.stock_m) }))}</p><button class="btn primary big" type="submit">${esc(t('save'))}</button></form>`);
   };
 
@@ -116,7 +118,11 @@
   });
   forms.adjust = (f) => busy($('button[type=submit]', f), async () => {
     const d = fd(f);
-    try { await api('POST', `/films/${d.id}/adjust`, { delta_m: T.parseDec(d.delta_m), note: d.note }); await filmDone(t('saved')); } catch (e) { fail(e); }
+    const counting = String(d.actual_m || '').trim() !== '';
+    try {
+      const r = await api('POST', `/films/${d.id}/adjust`, counting ? { actual_m: T.parseDec(d.actual_m), note: d.note } : { delta_m: T.parseDec(d.delta_m), note: d.note });
+      await filmDone(r.unchanged ? t('film.count_same') : counting ? t('film.counted', { d: `${r.delta_m > 0 ? '+' : ''}${T.num(r.delta_m, 2)}` }) : t('saved'));
+    } catch (e) { fail(e); }
   });
 
   /* =================== HISOBOTLAR =================== */
