@@ -20,6 +20,9 @@
   const find = (id) => (cache || []).find((c) => c.id === Number(id));
   const num = (v) => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
   const fmtN = (n) => String(n).replace('.', ',');
+  // Forma qatori metrda: 150x90 sm -> 1.50x0.90 (maydon sarlavhasi "Размер, м"). Eski yozuv (sm) qoralamalarda uchrashi mumkin — u ham tanib olinadi.
+  const lineM = (s) => `${(s.w_cm / 100).toFixed(2)}x${(s.h_cm / 100).toFixed(2)}`;
+  const lineCm = (s) => `${s.w_cm}x${s.h_cm}`;
   // Eni × bo'yi: metr, santimetr yoki millimetr, birlik bilan yoki birliksiz — T.parseSize (views.js) hammasini tushunadi
   function pair(wv, hv) {
     const a = String(wv ?? '').trim(), b = String(hv ?? '').trim();
@@ -104,7 +107,7 @@
     const ta = f.elements.size_expr; if (!ta) return;
     const box = $('#car-block', f); const sizes = readRows(box);
     const checked = $$('.cpart:checked', box).map((x) => x.dataset.k).filter((k) => sizes[k]);
-    const mine = checked.map((k) => `${sizes[k].w_cm}x${sizes[k].h_cm}`);
+    const mine = checked.map((k) => lineM(sizes[k]));
     const rest = ta.value.split('\n'); // oldin biz qo'ygan qatorlarni olib tashlaymiz (har birini bir martadan)
     for (const g of f._gen || []) { const i = rest.indexOf(g); if (i >= 0) rest.splice(i, 1); }
     const keep = rest.filter((x) => x.trim() !== '');
@@ -137,7 +140,7 @@
   // Qoralama tiklanganda yashirin maydonlar o'zgaradi (hodisa chiqmaydi) — blok qayta chiziladi, qatorlar (_gen) tiklanadi
   T.draftApplied = (f) => {
     if (!hid(f, 'car_model')?.value) return;
-    load().then(() => { const sz = stateSizes(f); f._gen = stateParts(f).filter((k) => sz[k]).map((k) => `${sz[k].w_cm}x${sz[k].h_cm}`); renderBlock(f); }).catch(() => {});
+    load().then(() => { const sz = stateSizes(f); const ks = stateParts(f).filter((k) => sz[k]); f._gen = [...ks.map((k) => lineM(sz[k])), ...ks.map((k) => lineCm(sz[k]))]; renderBlock(f); }).catch(() => {});
   };
 
   actions['car-pick'] = async (el) => {
