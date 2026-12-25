@@ -95,7 +95,17 @@
     T.sheet(`<div class="sheet-head"><h2>${esc(t('war.title'))}</h2><button class="btn plain" data-act="sheet-close" type="button">${esc(t('close'))}</button></div>
       <div class="stack"><img class="war-img" alt="" src="${cur.url}">
       <div class="btn-row"><button class="btn primary" type="button" data-act="war-share">${icon('send')} ${esc(t('war.share'))}</button><a class="btn tint" data-act="war-saved" href="${cur.url}" download="${esc(cur.name)}">${icon('download')} ${esc(t('war.save'))}</a></div>
+      ${tgUrl(j) ? `<a class="btn tint" data-act="war-tg" data-id="${j.id}" href="${esc(tgUrl(j))}" target="_blank" rel="noopener">${icon('send')} ${esc(t('war.tg'))}</a><p class="hint">${esc(t('war.tg_hint'))}</p>` : ''}
       <p class="hint">${esc(t('war.hint'))}</p></div>`);
+  };
+  // Mijozning Telegram chati: nik bo'lsa t.me/nik, bo'lmasa t.me/+telefon (bazadagi raqam bo'yicha chat to'g'ridan-to'g'ri ochiladi)
+  const tgUrl = (j) => (j.client_tg ? `https://t.me/${j.client_tg}` : j.client_phone ? `https://t.me/${j.client_phone.startsWith('+') ? j.client_phone : '+' + j.client_phone}` : '');
+  // Havola chatni ochadi; ochishdan oldin talon rasmi almashish buferiga nusxalanadi — chatda "Вставить" bosiladi (veb-sahifa Telegram'ga rasmni o'zi qo'sha olmaydi)
+  actions['war-tg'] = () => {
+    if (!cur) return 'native';
+    try { navigator.clipboard.write([new ClipboardItem({ 'image/png': cur.blob })]).then(() => T.toast(t('war.tg_copied')), () => T.toast(t('war.tg_nocopy'))); } catch { T.toast(t('war.tg_nocopy')); }
+    T.markSent(cur.id, 'warranty');
+    return 'native';
   };
   // Telefonda umumiy "Ulashish" oynasi (Telegram va boshqalar) — rasm bilan; bo'lmasa saqlash tugmasi bor
   actions['war-share'] = async () => {
