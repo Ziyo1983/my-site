@@ -31,17 +31,17 @@ test('sherik % o\'sha paytda qotiriladi: keyin % o\'zgarsa — eski ish o\'zgarm
   assert.equal((await call(owner, 'PUT', '/api/settings', { partner_pct: 50 })).status, 200);
   const j1 = await mkJob(1000000);
   const before = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.equal(before.partner_name, 'Kozim'); const earned1 = before.earned;
+  assert.equal(before.partner_name, 'Kozim'); const debt1 = before.debt;
   assert.equal((await call(owner, 'PUT', '/api/settings', { partner_pct: 20 })).status, 200);
   const after = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.equal(after.earned, earned1); // j1 o'zgarmadi
+  assert.equal(after.debt, debt1); // j1 o'zgarmadi
   const j2 = await mkJob(1000000);
   const after2 = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.ok(after2.earned > earned1); // j2 kichikroq %, lekin baribir qo'shildi
+  assert.ok(after2.debt > debt1); // j2 kichikroq %, lekin baribir qo'shildi
   // j1 ni bekor qilsak — uning qo'shgani to'liq qaytarilishi kerak (o'sha paytdagi % bilan, yangisi bilan emas)
   await call(owner, 'POST', `/api/jobs/${j1.id}/reverse`, { reason: 'test bekor' });
   const after3 = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.equal(after3.earned, after2.earned - earned1);
+  assert.equal(after3.debt, after2.debt - debt1);
 });
 
 test('faqat egasi ko\'radi va yozadi; sherik va usta kira olmaydi', async () => {
@@ -50,18 +50,28 @@ test('faqat egasi ko\'radi va yozadi; sherik va usta kira olmaydi', async () => 
   assert.equal((await call(partner, 'POST', '/api/partner-payouts', { amount: 1000 })).status, 403);
 });
 
-test('sdachani yozish/o\'chirish: qoldiq to\'g\'ri hisoblanadi', async () => {
+test('sdachani yozish/o\'chirish: qarz kun bo\'yicha to\'g\'ri kamayadi/qaytadi', async () => {
   const d0 = (await call(owner, 'GET', '/api/partner-payouts')).json;
   const r = await call(owner, 'POST', '/api/partner-payouts', { amount: 100000, note: 'namuna' });
-  assert.equal(r.status, 200); assert.equal(r.json.balance, d0.balance - 100000);
+  assert.equal(r.status, 200); assert.equal(r.json.debt, d0.debt - 100000);
   const d1 = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.equal(d1.paid, d0.paid + 100000); assert.equal(d1.items[0].amount, 100000); assert.equal(d1.items[0].note, 'namuna');
+  assert.equal(d1.debt, d0.debt - 100000); assert.equal(d1.items[0].amount, 100000); assert.equal(d1.items[0].note, 'namuna');
+  const today = d1.days.find((x) => x.received === 100000);
+  assert.ok(today); assert.equal(today.debt, today.owed - 100000);
   await call(owner, 'POST', `/api/partner-payouts/${d1.items[0].id}/delete`);
   const d2 = (await call(owner, 'GET', '/api/partner-payouts')).json;
-  assert.equal(d2.balance, d0.balance);
+  assert.equal(d2.debt, d0.debt);
 });
 
 test('notoʻgʻri summa yoki sana rad etiladi', async () => {
   assert.equal((await call(owner, 'POST', '/api/partner-payouts', { amount: 0 })).status, 400);
   assert.equal((await call(owner, 'POST', '/api/partner-payouts', { amount: 1000, paid_on: '2999-01-01' })).status, 400);
+});
+
+test('egasining /api/meta sida sherik qarzi ko\'rinadi (lentada ogohlantirish uchun)', async () => {
+  const m = (await call(owner, 'GET', '/api/meta')).json;
+  const pp = (await call(owner, 'GET', '/api/partner-payouts')).json;
+  assert.equal(m.partner_name, 'Kozim'); assert.equal(m.partner_debt, pp.debt);
+  const mm = (await call(m1, 'GET', '/api/meta')).json;
+  assert.equal(mm.partner_debt, undefined); // usta/sherikda bu maydon chiqmaydi
 });

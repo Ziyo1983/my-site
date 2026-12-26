@@ -89,6 +89,18 @@ const isStaff = (u) => u.role === 'owner' || u.role === 'partner';
 const partnerUser = (db) => db.prepare("SELECT id, full_name FROM users WHERE role='partner' AND active=1 AND deleted_at IS NULL ORDER BY id LIMIT 1").get();
 const partnerBpSetting = (db) => { const v = getSetting(db, 'partner_bp'); return v === undefined || v === null || v === '' ? 5000 : Number(v); };
 const partnerBp = (ctx) => (ctx.pbp ??= (partnerUser(ctx.db) ? partnerBpSetting(ctx.db) : 0));
+// Sherik qarzi kun bo'yicha: har kuni qancha o'tkazishi kerak (o'sha kundagi ishlarning qotirilgan %) va qancha bergani — mustaqil kunlar,
+// biror kunda to'liq bermasa farq qarzga yoziladi va boshqa kunning ortig'i bilan yopilmaydi (egasi aynan shunday ko'rishni so'radi).
+function partnerDays(db) {
+  const bp = partnerBpSetting(db);
+  const owedRows = db.prepare('SELECT work_date AS d, COALESCE(SUM(CAST(ROUND(owner_share * COALESCE(partner_bp, ?) / 10000.0) AS INTEGER)),0) AS owed FROM jobs GROUP BY work_date').all(bp);
+  const recvRows = db.prepare('SELECT paid_on AS d, SUM(amount) AS s FROM partner_payouts GROUP BY paid_on').all();
+  const days = new Map();
+  for (const r of owedRows) days.set(r.d, { date: r.d, owed: Math.max(0, r.owed), received: 0 });
+  for (const r of recvRows) { if (!days.has(r.d)) days.set(r.d, { date: r.d, owed: 0, received: 0 }); days.get(r.d).received = r.s; }
+  return [...days.values()].map((x) => ({ ...x, debt: Math.max(0, x.owed - x.received) })).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+const partnerDebt = (db) => partnerDays(db).reduce((s, d) => s + d.debt, 0);
 const splitOf = (ownerShare, bp) => { const r = Math.round((Math.abs(ownerShare) * bp) / 10000); return ownerShare < 0 ? -r : r; };
 // Ko'ruvchi nuqtai nazari: owner_share = "mening ulushim", other_share = ikkinchi tomon (egasi uchun — sherik, sherik uchun — egasi)
 function shareView(ctx, ownerShare, partnerShare) {
@@ -503,7 +515,7 @@ route('GET', '/api/meta', (ctx) => {
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
     studio_qr_url: getSetting(db, 'studio_qr_url') || '', review_url: getSetting(db, 'review_url') || '', warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
-    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
+    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, partner_debt: user.role === 'owner' ? partnerDebt(db) : undefined, partner_name: user.role === 'owner' ? (partnerUser(db)?.full_name || '') : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
@@ -774,14 +786,11 @@ const balanceOf = (db, id) => earnedOf(db, id) - paidOf(db, id) - deductedOf(db,
 const payoutDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, amount: r.amount, paid_on: r.paid_on, note: r.note });
 const PAYOUT_SELECT = 'SELECT p.*, u.full_name AS master_name FROM payouts p JOIN users u ON u.id = p.master_id';
 
-/* ----- Sherikka hisob: topilgani (har bir ish o'sha paytdagi % bilan qotirilgan) − naqd topshirgani = qoldiq (sherik egasiga qancha qarz). ----- */
-const partnerEarned = (db) => db.prepare('SELECT COALESCE(SUM(CAST(ROUND(owner_share * COALESCE(partner_bp, ?) / 10000.0) AS INTEGER)),0) s FROM jobs').get(partnerBpSetting(db)).s;
-const partnerPaid = (db) => db.prepare('SELECT COALESCE(SUM(amount),0) s FROM partner_payouts').get().s;
 const partnerPayoutDto = (r) => ({ id: r.id, amount: r.amount, paid_on: r.paid_on, note: r.note });
 route('GET', '/api/partner-payouts', { owner: true }, (ctx) => {
   const { db } = ctx; const pu = partnerUser(db);
-  const earned = partnerEarned(db); const paid = partnerPaid(db);
-  return { partner_name: pu ? pu.full_name : '', earned, paid, balance: earned - paid, items: db.prepare('SELECT * FROM partner_payouts ORDER BY paid_on DESC, id DESC LIMIT 100').all().map(partnerPayoutDto) };
+  const days = partnerDays(db).filter((d) => d.owed > 0 || d.received > 0);
+  return { partner_name: pu ? pu.full_name : '', debt: days.reduce((s, d) => s + d.debt, 0), days, items: db.prepare('SELECT * FROM partner_payouts ORDER BY paid_on DESC, id DESC LIMIT 100').all().map(partnerPayoutDto) };
 });
 route('POST', '/api/partner-payouts', { owner: true }, (ctx) => {
   const { db } = ctx; const b = ctx.body;
@@ -791,7 +800,7 @@ route('POST', '/api/partner-payouts', { owner: true }, (ctx) => {
   const note = text(b.note, 'note', { max: 200 });
   const id = Number(db.prepare('INSERT INTO partner_payouts(amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?)').run(amount, paidOn, note, ctx.user.id, now()).lastInsertRowid);
   audit(ctx, 'partner_payout_create', 'partner_payout', id, { amount, paid_on: paidOn });
-  return { payout: partnerPayoutDto(db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(id)), balance: partnerEarned(db) - partnerPaid(db) };
+  return { payout: partnerPayoutDto(db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(id)), debt: partnerDebt(db) };
 });
 route('POST', '/api/partner-payouts/:id/delete', { owner: true }, (ctx) => {
   const { db } = ctx; const p = db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(Number(ctx.params.id));
