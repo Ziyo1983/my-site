@@ -796,6 +796,25 @@ route('POST', '/api/partner-payouts', { owner: true }, (ctx) => {
   audit(ctx, 'partner_payout_create', 'partner_payout', id, { amount, paid_on: paidOn });
   return { payout: partnerPayoutDto(db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(id)), debt: partnerDebt(db) };
 });
+// Oddiy usul: egasi faqat "qancha oldim" deb yozadi — server o'zi eng eski ochiq kundan boshlab yopib chiqadi (kunlar mustaqil, lekin
+// egasiga alohida kun tanlashni so'ramaymiz). Tugma "Получил деньги" shu yo'lni to'liq qarz summasi bilan chaqiradi.
+route('POST', '/api/partner-payouts/receive', { owner: true }, (ctx) => {
+  const { db } = ctx; const b = ctx.body;
+  const reqAmount = num(b.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const note = text(b.note, 'note', { max: 200 });
+  const days = partnerDays(db).filter((d) => d.debt > 0).sort((a, c) => (a.date < c.date ? -1 : 1));
+  if (!days.length) throw new HttpError(409, 'no_debt');
+  let amount = Math.min(reqAmount, days.reduce((s, d) => s + d.debt, 0));
+  const t = now();
+  for (const d of days) {
+    if (amount <= 0) break;
+    const take = Math.min(amount, d.debt);
+    const id = Number(db.prepare('INSERT INTO partner_payouts(amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?)').run(take, d.date, note, ctx.user.id, t).lastInsertRowid);
+    audit(ctx, 'partner_payout_create', 'partner_payout', id, { amount: take, paid_on: d.date });
+    amount -= take;
+  }
+  return { debt: partnerDebt(db) };
+});
 route('POST', '/api/partner-payouts/:id/delete', { owner: true }, (ctx) => {
   const { db } = ctx; const p = db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(Number(ctx.params.id));
   if (!p) throw new HttpError(404, 'not_found');

@@ -68,6 +68,23 @@ test('notoʻgʻri summa yoki sana rad etiladi', async () => {
   assert.equal((await call(owner, 'POST', '/api/partner-payouts', { amount: 1000, paid_on: '2999-01-01' })).status, 400);
 });
 
+test('"qancha oldim" (receive): eng eski ochiq kundan boshlab yopadi, ortig\'i yo\'qoladi, qarz yo\'q bo\'lsa xato', async () => {
+  const d0 = (await call(owner, 'GET', '/api/partner-payouts')).json;
+  const j = await mkJob(1000000);
+  const d1 = (await call(owner, 'GET', '/api/partner-payouts')).json;
+  assert.ok(d1.debt > d0.debt);
+  // 1) qisman: faqat yangi ish qo'shgan summaning bir qismi
+  const r1 = await call(owner, 'POST', '/api/partner-payouts/receive', { amount: 1000, note: 'qism' });
+  assert.equal(r1.status, 200); assert.equal(r1.json.debt, d1.debt - 1000);
+  // 2) qolganini + ortig'ini birga: faqat qarz miqdoricha hisobga olinadi, ortig'i yo'qoladi
+  const r2 = await call(owner, 'POST', '/api/partner-payouts/receive', { amount: r1.json.debt + 999999 });
+  assert.equal(r2.status, 200); assert.equal(r2.json.debt, 0);
+  // 3) qarz yo'q bo'lsa — xato
+  const r3 = await call(owner, 'POST', '/api/partner-payouts/receive', { amount: 100 });
+  assert.equal(r3.status, 409);
+  await call(owner, 'POST', `/api/jobs/${j.id}/reverse`, { reason: 'tozalash' });
+});
+
 test('egasining /api/meta sida sherik qarzi ko\'rinadi (lentada ogohlantirish uchun)', async () => {
   const m = (await call(owner, 'GET', '/api/meta')).json;
   const pp = (await call(owner, 'GET', '/api/partner-payouts')).json;
