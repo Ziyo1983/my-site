@@ -160,7 +160,7 @@
   /* =================== YANA (egasi) =================== */
   async function vMore(seq) {
     const item = (href, ic, label, sub) => `<a class="row" href="${href}"><span class="row-ic">${icon(ic)}</span><div class="row-main"><b>${esc(label)}</b>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>${icon('chevron', 'chev')}</a>`;
-    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/expenses', 'minus', t('nav.expenses'), t('more.expenses')) + item('#/defects', 'alert', t('nav.defects'), t('more.defects')) + item('#/debts', 'coins', t('nav.debts'), t('more.debts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '') + item('#/debts', 'coins', t('nav.debts'), t('more.debts'))}${item('#/profile', 'user', t('nav.profile'), S.user.full_name)}</div>`);
+    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/expenses', 'minus', t('nav.expenses'), t('more.expenses')) + item('#/defects', 'alert', t('nav.defects'), t('more.defects')) + item('#/debts', 'coins', t('nav.debts'), t('more.debts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '') + item('#/debts', 'coins', t('nav.debts'), t('more.debts'))}${item('#/profile', 'user', t('nav.profile'), S.user.full_name) + (S.meta.studio_qr_url ? `<button type="button" class="row" data-act="studio-qr"><span class="row-ic">${icon('qr')}</span><div class="row-main"><b>${esc(t('qr.title'))}</b><div class="row-sub">${esc(t('qr.sub'))}</div></div>${icon('chevron', 'chev')}</button>` : '')}</div>`);
   }
 
   /* =================== USTALAR =================== */
@@ -328,6 +328,9 @@
   forms.thanks = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { thanks_text: f.elements.thanks_text.value.trim(), review_url: f.elements.review_url.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
+  forms.qr = (f) => busy($('button[type=submit]', f), async () => {
+    try { await api('PUT', '/settings', { studio_qr_url: f.elements.studio_qr_url.value.trim() }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+  });
   forms.weather = (f) => busy($('button[type=submit]', f), async () => {
     try { await api('PUT', '/settings', { weather_city: f.elements.weather_city.value }); T.toast(t('saved')); C.loadWeather(); } catch (e) { fail(e); }
   });
@@ -374,6 +377,9 @@
       <form data-form="thanks" class="card stack"><h2>${esc(t('set.thanks'))}</h2><p class="hint">${esc(t('set.thanks_hint'))}</p>
         <div class="group"><label class="frow area"><span>${esc(t('f.thanks_text'))}</span><textarea name="thanks_text" rows="5" maxlength="600" placeholder="${esc(t('msg.default'))}">${esc(s.thanks_text || '')}</textarea></label>${frow(t('f.review_url'), `<input name="review_url" type="url" inputmode="url" maxlength="300" placeholder="https://g.page/..." value="${esc(S.meta.review_url || '')}">`)}</div>
 <p class="hint">${esc(t('set.review_hint'))}</p>
+        <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
+      <form data-form="qr" class="card stack"><h2>${esc(t('set.qr'))}</h2><p class="hint">${esc(t('set.qr_hint'))}</p>
+        <div class="group">${frow(t('f.studio_qr_url'), `<input name="studio_qr_url" type="url" inputmode="url" maxlength="300" placeholder="https://t.me/Rebootauto" value="${esc(S.meta.studio_qr_url || '')}">`)}</div>
         <button class="btn primary" type="submit">${esc(t('save'))}</button></form>
       <form data-form="weather" class="card stack"><h2>${esc(t('set.weather'))}</h2><p class="hint">${esc(t('set.weather_hint'))}</p>
         <div class="group">${frow(t('f.weather_city'), `<select name="weather_city">${(s.weather_cities || []).map((c) => `<option value="${c}"${c === s.weather_city ? ' selected' : ''}>${esc(t('city.' + c))}</option>`).join('')}</select>`)}</div>

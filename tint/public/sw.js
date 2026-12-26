@@ -1,8 +1,8 @@
 'use strict';
 // Service worker: faqat ilova qobig'ini keshlaydi (tez ochilish). API HECH QACHON keshlanmaydi —
 // moliyaviy ma'lumot doim serverdan keladi, offlayn yozish yo'q (ma'lumot to'qnashuvi bo'lmasligi uchun).
-const CACHE = 'tint-shell-v61';
-const SHELL = ['./', 'index.html', 'app.css', 'i18n.js', 'ui.js', 'drafts.js', 'app.js', 'views.js', 'views2.js', 'views3.js', 'cars.js', 'books.js', 'warranty.js', 'icon.svg', 'logo.jpg', 'manifest.webmanifest'];
+const CACHE = 'tint-shell-v62';
+const SHELL = ['./', 'index.html', 'app.css', 'i18n.js', 'ui.js', 'drafts.js', 'app.js', 'views.js', 'views2.js', 'views3.js', 'cars.js', 'books.js', 'warranty.js', 'qr.js', 'qrcard.js', 'icon.svg', 'logo.jpg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

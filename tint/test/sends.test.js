@@ -69,3 +69,12 @@ test('sharh havolasi: faqat http(s), faqat egasi; meta orqali ustaga ko\'rinadi'
   assert.equal((await call(owner, 'PUT', '/api/settings', { review_url: '' })).status, 200);
   assert.equal((await call(m1, 'GET', '/api/meta')).json.review_url, '');
 });
+
+test('studiya QR havolasi: faqat http(s), faqat egasi', async () => {
+  assert.equal((await call(m1, 'PUT', '/api/settings', { studio_qr_url: 'https://t.me/Rebootauto' })).status, 403);
+  for (const bad of ['javascript:alert(1)', 't.me/Rebootauto', 'ftp://x.example/a']) assert.equal((await call(owner, 'PUT', '/api/settings', { studio_qr_url: bad })).status, 400, bad);
+  assert.equal((await call(owner, 'PUT', '/api/settings', { studio_qr_url: 'https://t.me/Rebootauto' })).status, 200);
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.studio_qr_url, 'https://t.me/Rebootauto');
+  assert.equal((await call(owner, 'PUT', '/api/settings', { studio_qr_url: '' })).status, 200);
+  assert.equal((await call(m1, 'GET', '/api/meta')).json.studio_qr_url, '');
+});
