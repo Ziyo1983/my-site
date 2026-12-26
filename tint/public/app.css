@@ -328,6 +328,7 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .tk-track { display: inline-flex; white-space: nowrap; padding: 9px 0; line-height: 20px; will-change: transform; animation: tk-run var(--tk, 60s) linear infinite; }
 .tk-track span { padding: 0 28px; font-size: 14px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text); } .tk-track span::before { content: '❖'; margin-right: 12px; color: var(--accent); }
 .ticker:active .tk-track { animation-play-state: paused; }
+.tk-clip[role=button] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* O'ngdan chapga yuradi. Egasi aynan harakatlanishini so'ragan: "harakatni kamaytirish" yoqilgan telefonda ham yuradi (bosib tursa to'xtaydi) */
 @keyframes tk-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .ticker .tk-track { animation-duration: var(--tk, 60s) !important; animation-iteration-count: infinite !important; } } /* umumiy "harakatni kamaytirish" qoidasidan istisno */

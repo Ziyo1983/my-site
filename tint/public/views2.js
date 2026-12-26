@@ -160,7 +160,7 @@
   /* =================== YANA (egasi) =================== */
   async function vMore(seq) {
     const item = (href, ic, label, sub) => `<a class="row" href="${href}"><span class="row-ic">${icon(ic)}</span><div class="row-main"><b>${esc(label)}</b>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>${icon('chevron', 'chev')}</a>`;
-    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/payouts', 'coins', t('nav.payouts'), t('more.payouts')) + item('#/expenses', 'minus', t('nav.expenses'), t('more.expenses')) + item('#/defects', 'alert', t('nav.defects'), t('more.defects')) + item('#/debts', 'coins', t('nav.debts'), t('more.debts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '') + item('#/debts', 'coins', t('nav.debts'), t('more.debts'))}${item('#/profile', 'user', t('nav.profile'), S.user.full_name) + (S.meta.studio_qr_url ? `<button type="button" class="row" data-act="studio-qr"><span class="row-ic">${icon('qr')}</span><div class="row-main"><b>${esc(t('qr.title'))}</b><div class="row-sub">${esc(t('qr.sub'))}</div></div>${icon('chevron', 'chev')}</button>` : '')}</div>`);
+    setView(seq, `${pageHead(t('nav.more'))}<div class="list">${isOwner() ? item('#/clients', 'car', t('nav.clients'), t('more.clients')) + item('#/cars', 'car', t('nav.cars'), t('more.cars')) + item('#/expenses', 'minus', t('nav.expenses'), t('more.expenses')) + item('#/defects', 'alert', t('nav.defects'), t('more.defects')) + item('#/debts', 'coins', t('nav.debts'), t('more.debts')) + item('#/masters', 'users', t('nav.masters'), t('more.masters')) + `<button type="button" class="row" data-act="view-open"><span class="row-ic">${icon('user')}</span><div class="row-main"><b>${esc(t('vw.title'))}</b><div class="row-sub">${esc(t('vw.sub'))}</div></div>${icon('chevron', 'chev')}</button>` + item('#/settings', 'gear', t('nav.settings'), t('more.settings')) + item('#/audit', 'clock', t('nav.audit'), t('more.audit')) : item('#/stock', 'stock', t('nav.stock'), '') + item('#/debts', 'coins', t('nav.debts'), t('more.debts'))}${item('#/profile', 'user', t('nav.profile'), S.user.full_name) + (S.meta.studio_qr_url ? `<button type="button" class="row" data-act="studio-qr"><span class="row-ic">${icon('qr')}</span><div class="row-main"><b>${esc(t('qr.title'))}</b><div class="row-sub">${esc(t('qr.sub'))}</div></div>${icon('chevron', 'chev')}</button>` : '')}</div>`);
   }
 
   /* =================== USTALAR =================== */
@@ -490,53 +490,13 @@
   forms.password = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/me/password', { current: f.current.value, next: f.next.value }); f.reset(); T.toast(t('p.password_ok')); } catch (e) { fail(e); } });
 
   /* =================== USTALARGA TO'LOVLAR =================== */
-  let poData = null; let ppData = null;
+  // Faqat ustaning o'ziga: o'z balansi (egasi uchun bu sahifa olib tashlandi, so'ralgan)
   async function vPayouts(seq) {
-    const r = await api('GET', '/payouts'); poData = r;
+    const r = await api('GET', '/payouts');
     const sums = (x) => `<div class="group kvs">${kv(t('po.earned'), esc(T.money(x.earned)))}${kv(t('po.paid'), esc(T.money(x.paid)))}${x.deducted ? kv(t('po.deducted'), esc(T.money(-x.deducted)), 'neg') : ''}${kv(t('po.balance'), esc(T.money(x.balance)), 'strong ' + (x.balance < 0 ? 'neg' : ''))}</div>`;
-    const hist = (items, del, act = 'po-del') => (items.length ? `<div class="list">${items.map((p) => `<${del ? 'button' : 'div'} class="row"${del ? ` data-act="${act}" data-id="${p.id}"` : ''}><div class="row-main"><b>${esc(T.money(p.amount))}</b><div class="row-sub">${esc(T.date(p.paid_on))}${del && p.master_name ? ` · ${esc(p.master_name)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></${del ? 'button' : 'div'}>`).join('')}</div>` : `<div class="empty small">${esc(t('po.empty'))}</div>`);
-    if (S.user.role === 'master') {
-      return setView(seq, `${pageHead(t('po.mine'))}<p class="hint">${esc(t('po.master_hint'))}</p>${sums(r)}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, false)}`);
-    }
-    const rows = r.masters.map((m) => `<section class="card"><div class="card-head"><h2>${esc(m.name)}</h2><button class="btn tint sm" data-act="po-give" data-id="${m.id}">${icon('plus')} ${esc(t('po.give'))}</button></div>${sums(m)}${m.balance < 0 ? `<p class="hint warn">${esc(t('po.over'))}</p>` : ''}</section>`).join('');
-    ppData = S.user.role === 'owner' ? await api('GET', '/partner-payouts').catch(() => null) : null;
-    const partnerCard = ppData?.partner_name ? `<section class="card partner"><div class="card-head"><h2>${esc(t('po.partner_title', { name: ppData.partner_name }))}</h2></div><div class="group kvs">${kv(t('po.pp_debt'), esc(T.money(ppData.debt)), 'strong ' + (ppData.debt > 0 ? 'neg' : ''))}</div>${ppData.debt > 0 ? `<button class="btn primary big in0" data-act="pp-receive">${icon('check')} ${esc(t('po.accept'))}</button>` : `<p class="hint in0">${esc(t('po.pp_clear'))}</p>`}</section>` : '';
-    setView(seq, `${pageHead(t('po.title'))}${partnerCard}<p class="hint">${esc(t('po.hint'))}</p>${rows || `<div class="empty small">${esc(t('empty.data'))}</div>`}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, true)}`);
+    const hist = (items) => (items.length ? `<div class="list">${items.map((p) => `<div class="row"><div class="row-main"><b>${esc(T.money(p.amount))}</b><div class="row-sub">${esc(T.date(p.paid_on))}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></div>`).join('')}</div>` : `<div class="empty small">${esc(t('po.empty'))}</div>`);
+    setView(seq, `${pageHead(t('po.mine'))}<p class="hint">${esc(t('po.master_hint'))}</p>${sums(r)}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items)}`);
   }
-  actions['po-give'] = (el) => {
-    const m = poData.masters.find((x) => x.id === +el.dataset.id); if (!m) return;
-    const s = T.sheet(`${sheetHead(`${t('po.give')}: ${m.name}`)}<form data-form="payout" class="stack" autocomplete="off"><input type="hidden" name="master_id" value="${m.id}">
-      <p class="hint in0">${esc(t('po.balance'))}: ${esc(T.money(m.balance))}</p>
-      <div class="group">${frow(t('f.amount'), T.curField('amount', { required: true, som: m.balance > 0 ? m.balance : '' }))}
-      ${frow(t('f.paid_on'), `<input type="date" name="paid_on" value="${S.meta.today}" max="${S.meta.today}">`)}
-      ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
-      <button class="btn primary big" type="submit">${esc(t('po.give'))}</button></form>`);
-    $$('.cur-wrap', s).forEach(T.curFieldEq);
-  };
-  forms.payout = (f) => busy($('button[type=submit]', f), async () => {
-    const d = fd(f); const a = T.readMoney(d, 'amount').som;
-    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
-    try { await api('POST', '/payouts', { master_id: Number(d.master_id), amount: a, paid_on: d.paid_on, note: d.note || '' }); T.closeSheet(); T.toast(t('po.saved')); C.route(); } catch (e) { fail(e); }
-  });
-  actions['po-del'] = (el) => {
-    const p = poData.items.find((x) => x.id === +el.dataset.id); if (!p) return;
-    T.sheet(`${sheetHead(t('po.delete'))}<div class="stack"><p>${esc(t('po.del_q', { a: T.money(p.amount), n: p.master_name }))}</p><button class="btn danger big" data-act="po-del-do" data-id="${p.id}">${esc(t('po.delete'))}</button></div>`);
-  };
-  actions['po-del-do'] = (el) => busy(el, async () => { try { await api('POST', `/payouts/${el.dataset.id}/delete`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
-  // Qancha oldim: egasi faqat summani yozadi, serverning o'zi eng eski ochiq kundan boshlab yopib chiqadi (kun tanlash kerak emas)
-  actions['pp-receive'] = () => {
-    const s = T.sheet(`${sheetHead(t('po.accept'))}<form data-form="partner-receive" class="stack" autocomplete="off">
-      <p class="hint in0">${esc(t('po.pp_debt'))}: ${esc(T.money(ppData.debt))}</p>
-      <div class="group">${frow(t('po.pp_add'), T.curField('amount', { required: true, som: ppData.debt }))}
-      ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
-      <button class="btn primary big" type="submit">${esc(t('po.accept'))}</button></form>`);
-    $$('.cur-wrap', s).forEach(T.curFieldEq);
-  };
-  forms['partner-receive'] = (f) => busy($('button[type=submit]', f), async () => {
-    const d = fd(f); const a = T.readMoney(d, 'amount').som;
-    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
-    try { await api('POST', '/partner-payouts/receive', { amount: a, note: d.note || '' }); T.closeSheet(); T.toast(t('po.pp_saved')); C.route(); } catch (e) { fail(e); }
-  });
 
   /* ----- Nimani buyurtma qilish: tugayotgan plyonkalar ro'yxati (nusxalash / yuborish) ----- */
   actions['order-list'] = () => {
@@ -575,6 +535,49 @@
     theme: (el) => { S.theme = el.dataset.v; C.store.set('theme', S.theme); C.applyTheme(); C.route(); },
     install: async () => { const e = S.installEvt; if (!e) return; e.prompt(); await e.userChoice; S.installEvt = null; C.route(); },
     logout: async () => { try { await api('POST', '/logout'); } catch { /* chiqish baribir */ } T.draft?.clearAll(); S.user = null; S.meta = null; location.hash = ''; C.showLogin(); },
+    // Lentada sherik qarzi ko'rsatilsa — bosib: to'liq/qisman qancha olinganini yozish yoki qo'lda qarz qo'shish (masalan, eski qarz)
+    'partner-debt': () => {
+      if (S.user.role !== 'owner' || !S.meta?.partner_name) return;
+      const debt = Number(S.meta.partner_debt || 0);
+      T.sheet(`${sheetHead(t('po.partner_title', { name: S.meta.partner_name }))}
+        <div class="group kvs">${kv(t('po.pp_debt'), esc(T.money(debt)), 'strong ' + (debt > 0 ? 'neg' : ''))}</div>
+        <div class="stack">${debt > 0 ? `<button class="btn primary big" data-act="pp-receive">${icon('check')} ${esc(t('po.accept'))}</button>` : ''}
+        <button class="btn tint big" data-act="pd-add">${icon('plus')} ${esc(t('pd.add'))}</button></div>`);
+    },
+    'pp-receive': () => {
+      const debt = Number(S.meta.partner_debt || 0);
+      const s = T.sheet(`${sheetHead(t('po.accept'))}<form data-form="partner-receive" class="stack" autocomplete="off">
+        <p class="hint in0">${esc(t('po.pp_debt'))}: ${esc(T.money(debt))}</p>
+        <div class="group">${frow(t('po.pp_add'), T.curField('amount', { required: true, som: debt }))}
+        ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
+        <button class="btn primary big" type="submit">${esc(t('po.accept'))}</button></form>`);
+      $$('.cur-wrap', s).forEach(T.curFieldEq);
+    },
+    'pd-add': () => {
+      const s = T.sheet(`${sheetHead(t('pd.add'))}<form data-form="partner-debt-add" class="stack" autocomplete="off">
+        <p class="hint in0">${esc(t('pd.add_hint'))}</p>
+        <div class="group">${frow(t('f.amount'), T.curField('amount', { required: true }))}
+        ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
+        <button class="btn primary big" type="submit">${esc(t('pd.add'))}</button></form>`);
+      $$('.cur-wrap', s).forEach(T.curFieldEq);
+    },
+  });
+
+  forms['partner-receive'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    try {
+      const r = await api('POST', '/partner-payouts/receive', { amount: a, note: d.note || '' });
+      S.meta.partner_debt = r.debt; T.closeSheet(); T.closeSheet(); T.toast(t('po.pp_saved')); C.refreshTicker(); C.route();
+    } catch (e) { fail(e); }
+  });
+  forms['partner-debt-add'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    try {
+      const r = await api('POST', '/partner-debt/add', { amount: a, note: d.note || '' });
+      S.meta.partner_debt = r.debt; T.closeSheet(); T.closeSheet(); T.toast(t('pd.saved')); C.refreshTicker(); C.route();
+    } catch (e) { fail(e); }
   });
 
   forms.login = (f) => busy($('button[type=submit]', f), async () => {

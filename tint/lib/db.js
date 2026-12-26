@@ -561,6 +561,21 @@ function migrateV28(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v29: egasi qo'lda sherik qarziga summa qo'sha oladi (masalan, eski/oldin hisoblanmagan qarz).
+function migrateV29(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE partner_debt_adjustments (
+      id         INTEGER PRIMARY KEY,
+      amount     INTEGER NOT NULL CHECK (amount > 0),
+      note       TEXT NOT NULL DEFAULT '',
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );`);
+    db.exec('PRAGMA user_version = 29'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -620,6 +635,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 26 && maxVersion >= 26) { migrateV26(db); v = 26; }
   if (v < 27 && maxVersion >= 27) { migrateV27(db); v = 27; }
   if (v < 28 && maxVersion >= 28) { migrateV28(db); v = 28; }
+  if (v < 29 && maxVersion >= 29) { migrateV29(db); v = 29; }
   if (v >= 27 && maxVersion >= 27) backfillTodayPartnerBp(db); // har ishga tushishda: o'sha kuniyoq sherik keyinroq qo'shilgan bo'lsa ham to'g'rilanadi
 }
 

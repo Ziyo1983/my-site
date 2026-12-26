@@ -133,7 +133,7 @@
   const langSeg = () => `<div class="seg small" role="group">${['ru', 'uz', 'en'].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${T.lang === l ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}</div>`;
 
   function authScreen(inner) {
-    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.26-partner27</small></div></div>`;
+    app.innerHTML = `<div class="auth"><div class="auth-card enter"><img class="logo logo-brand" src="logo.jpg" alt="" width="132" height="132"><h1 class="bism" dir="ltr">Bismillahir Rohmanir Rohim</h1><p class="muted">${esc(t('app.tagline'))}</p>${inner}<div class="auth-foot">${langSeg()}</div><small class="muted">v2026.12.26-partner28</small></div></div>`;
     $('[data-autofocus]')?.focus();
   }
   function showLogin(msg) {
@@ -193,7 +193,7 @@
       { id: 'stock', icon: 'stock', tab: 0, side: 1, group: 'more' }, { id: 'profile', icon: 'user', tab: 0, side: 1, group: 'more' },
     ],
   };
-  const MORE_GROUP = ['more', 'clients', 'cars', 'payouts', 'expenses', 'defects', 'debts', 'masters', 'settings', 'audit', 'profile', 'stock'];
+  const MORE_GROUP = ['more', 'clients', 'cars', 'expenses', 'defects', 'debts', 'masters', 'settings', 'audit', 'profile', 'stock'];
 
   const BRAND = 'Reboot Autotuning'; // studiya nomi (tarjima qilinmaydi)
   // Ko'rish rejimi bannerı (faqat egasining o'z qurilmasida; usta bundan bexabar)
@@ -206,13 +206,13 @@
         <nav>${items.filter((n) => n.side).map((n) => navBtn(n, 'nav-item')).join('')}</nav>
         <div class="side-foot">${igBtn()}${langSeg()}</div></aside>
       <header class="topbar"><span class="tb-brand"><img src="logo-192.png" alt="" width="28" height="28"><b>${BRAND}</b></span><span class="tb-r">${igBtn()}${langSeg()}</span></header>
-      <div class="main">${viewBanner()}<div class="ticker" id="ticker"><button type="button" class="wx" id="wx" data-act="wx-info" hidden></button><div class="tk-clip" id="tk-clip">${tickerHtml()}</div></div><main id="view" tabindex="-1"></main></div>
+      <div class="main">${viewBanner()}<div class="ticker" id="ticker"><button type="button" class="wx" id="wx" data-act="wx-info" hidden></button><div class="tk-clip"${S.user.role === 'owner' ? ' data-act="partner-debt" role="button" tabindex="0"' : ''} id="tk-clip">${tickerHtml()}</div></div><main id="view" tabindex="-1"></main></div>
       <nav class="tabbar">${items.filter((n) => n.tab).map((n) => navBtn(n, 'tab')).join('')}</nav></div>`;
   }
 
   /* ================= Router ================= */
   const ROUTES = {}; // quyida to'ldiriladi
-  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'clients', 'cars', 'payouts', 'expenses', 'defects', 'debts', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'payouts', 'defects', 'debts', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'debts', 'profile'] };
+  const ALLOWED = { owner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'clients', 'cars', 'expenses', 'defects', 'debts', 'masters', 'settings', 'audit', 'profile'], master: ['home', 'add', 'jobs', 'appointments', 'reports', 'payouts', 'defects', 'debts', 'profile'], partner: ['home', 'jobs', 'add', 'appointments', 'stock', 'reports', 'more', 'debts', 'profile'] };
 
   function route() {
     if (!S.user) return;

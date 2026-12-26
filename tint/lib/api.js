@@ -94,7 +94,12 @@ const partnerBp = (ctx) => (ctx.pbp ??= (partnerUser(ctx.db) ? partnerBpSetting(
 function partnerDays(db) {
   // sherik naqdni o'zida ushlaydi: egasiga o'tkazishi kerak qismi — owner_share MINUS sherikning o'z ulushi (owner_share * partner_bp).
   // partner_bp NULL (sherik hali bo'lmaganda yozilgan ish, yoki shu funksiyadan oldingi eski yozuv) — qarzga kirmaydi (sherik u pulni hech qachon qo'lida ushlamagan).
-  const owedRows = db.prepare(`SELECT work_date AS d, COALESCE(SUM(CASE WHEN partner_bp IS NULL THEN 0 ELSE owner_share - CAST(ROUND(owner_share * partner_bp / 10000.0) AS INTEGER) END),0) AS owed FROM jobs GROUP BY work_date`).all();
+  // partner_debt_adjustments — egasi qo'lda qo'shgan qarz (masalan, eski/avvalgi qarz): xuddi shunday "owed" sifatida qo'shiladi.
+  const owedRows = db.prepare(`SELECT d, COALESCE(SUM(owed),0) AS owed FROM (
+    SELECT work_date AS d, CASE WHEN partner_bp IS NULL THEN 0 ELSE owner_share - CAST(ROUND(owner_share * partner_bp / 10000.0) AS INTEGER) END AS owed FROM jobs
+    UNION ALL
+    SELECT substr(created_at,1,10) AS d, amount AS owed FROM partner_debt_adjustments
+  ) GROUP BY d`).all();
   const recvRows = db.prepare('SELECT paid_on AS d, SUM(amount) AS s FROM partner_payouts GROUP BY paid_on').all();
   const days = new Map();
   for (const r of owedRows) days.set(r.d, { date: r.d, owed: Math.max(0, r.owed), received: 0 });
@@ -813,6 +818,15 @@ route('POST', '/api/partner-payouts/receive', { owner: true }, (ctx) => {
     audit(ctx, 'partner_payout_create', 'partner_payout', id, { amount: take, paid_on: d.date });
     amount -= take;
   }
+  return { debt: partnerDebt(db) };
+});
+// Qo'lda qarz qo'shish (masalan, eski/avvalgi qarzni ham hisobga olish uchun) — xuddi ishdan kelgan qarz kabi, lentada ham ko'rinadi.
+route('POST', '/api/partner-debt/add', { owner: true }, (ctx) => {
+  const { db } = ctx; const b = ctx.body;
+  const amount = num(b.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const note = text(b.note, 'note', { max: 200 });
+  const id = Number(db.prepare('INSERT INTO partner_debt_adjustments(amount,note,created_by,created_at) VALUES(?,?,?,?)').run(amount, note, ctx.user.id, now()).lastInsertRowid);
+  audit(ctx, 'partner_debt_add', 'partner_debt_adjustment', id, { amount, note });
   return { debt: partnerDebt(db) };
 });
 route('POST', '/api/partner-payouts/:id/delete', { owner: true }, (ctx) => {
