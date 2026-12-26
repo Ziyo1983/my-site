@@ -94,11 +94,13 @@ const partnerBp = (ctx) => (ctx.pbp ??= (partnerUser(ctx.db) ? partnerBpSetting(
 function partnerDays(db) {
   // sherik naqdni o'zida ushlaydi: egasiga o'tkazishi kerak qismi — owner_share MINUS sherikning o'z ulushi (owner_share * partner_bp).
   // partner_bp NULL (sherik hali bo'lmaganda yozilgan ish, yoki shu funksiyadan oldingi eski yozuv) — qarzga kirmaydi (sherik u pulni hech qachon qo'lida ushlamagan).
-  // partner_debt_adjustments — egasi qo'lda qo'shgan qarz (masalan, eski/avvalgi qarz): xuddi shunday "owed" sifatida qo'shiladi.
+  // partner_debt_adjustments — egasi qo'lda qo'shgan qarz (masalan, eski/avvalgi qarz): har biri o'zining ALOHIDA
+  // "kun"i sifatida qo'shiladi ('adj:<id>') — shu kungi ishning haqiqiy sanasi bilan ARALASHMASLIGI uchun (aks holda
+  // o'sha kun uchun eskidan ortiqcha qabul qilingan summa bo'lsa, yangi qo'lda qo'shilgan qarzni "yutib" yuborardi).
   const owedRows = db.prepare(`SELECT d, COALESCE(SUM(owed),0) AS owed FROM (
     SELECT work_date AS d, CASE WHEN partner_bp IS NULL THEN 0 ELSE owner_share - CAST(ROUND(owner_share * partner_bp / 10000.0) AS INTEGER) END AS owed FROM jobs
     UNION ALL
-    SELECT substr(created_at,1,10) AS d, amount AS owed FROM partner_debt_adjustments
+    SELECT 'adj:' || id AS d, amount AS owed FROM partner_debt_adjustments
   ) GROUP BY d`).all();
   const recvRows = db.prepare('SELECT paid_on AS d, SUM(amount) AS s FROM partner_payouts GROUP BY paid_on').all();
   const days = new Map();
