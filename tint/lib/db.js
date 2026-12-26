@@ -534,7 +534,32 @@ function migrateV27(db) {
       created_by INTEGER NOT NULL REFERENCES users(id),
       created_at TEXT NOT NULL
     );`);
+    // Sherik allaqachon bor bo'lsa — BUGUNGI ishlarga joriy foizni belgilaymiz (bu naqd hali sherikning qo'lida, hali hisob-kitob qilinmagan).
+    // Avvalgi kunlar tegilmaydi — allaqachon yopilgan eski savdoni endi qarzga aylantirib yubormaslik uchun.
+    const partner = db.prepare("SELECT 1 FROM users WHERE role='partner' AND active=1 AND deleted_at IS NULL LIMIT 1").get();
+    if (partner) {
+      const bp = Number(getSetting(db, 'partner_bp') ?? 5000);
+      const tz = getSetting(db, 'timezone') || 'UTC';
+      let t; try { t = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch { t = new Date().toISOString().slice(0, 10); }
+      db.prepare('UPDATE jobs SET partner_bp=? WHERE work_date=?').run(bp, t);
+    }
     db.exec('PRAGMA user_version = 27'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// v28: v27 migratsiyasi bugungi belgilashsiz joylashtirilgan bo'lsa (joriy serverda shunday bo'lgan) — bir martalik tuzatish,
+// hali qarzga kirmagan bugungi ishlarni ham joriy foiz bilan belgilaydi (eski kunlarga tegilmaydi).
+function migrateV28(db) {
+  db.exec('BEGIN');
+  try {
+    const partner = db.prepare("SELECT 1 FROM users WHERE role='partner' AND active=1 AND deleted_at IS NULL LIMIT 1").get();
+    if (partner) {
+      const bp = Number(getSetting(db, 'partner_bp') ?? 5000);
+      const tz = getSetting(db, 'timezone') || 'UTC';
+      let t; try { t = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch { t = new Date().toISOString().slice(0, 10); }
+      db.prepare('UPDATE jobs SET partner_bp=? WHERE work_date=? AND partner_bp IS NULL').run(bp, t);
+    }
+    db.exec('PRAGMA user_version = 28'); db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
@@ -596,6 +621,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 25 && maxVersion >= 25) { migrateV25(db); v = 25; }
   if (v < 26 && maxVersion >= 26) { migrateV26(db); v = 26; }
   if (v < 27 && maxVersion >= 27) { migrateV27(db); v = 27; }
+  if (v < 28 && maxVersion >= 28) { migrateV28(db); v = 28; }
 }
 
 function migrateV1(db) {

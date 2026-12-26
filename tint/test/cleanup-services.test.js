@@ -18,7 +18,7 @@ function legacy(version) {
 
 test('v21 holatidan: tozalanadi, qarzlar jadvali yaratiladi', () => {
   const db = legacy(21); migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 27);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 28);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM tint_types WHERE no_film=1').get().c, 0);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM films WHERE system=1').get().c, 0);
   assert.doesNotThrow(() => db.prepare('SELECT COUNT(*) FROM debts').get());
@@ -32,7 +32,7 @@ test('v22 holatidan (qarzlar bor edi): ma\'lumot saqlanadi, tozalanadi; ishda is
   const used = db.prepare("SELECT id, name FROM tint_types WHERE name='Керамика'").get();
   db.prepare("INSERT INTO jobs(master_id,film_id,tint_type_id,tint_name,car,film_mm,revenue,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,work_date,created_by,created_at) VALUES(?,?,?,?,'X',1,100,0,0,100,4000,40,60,'2026-01-02',?, '2026-01-02')").run(uid, sys, used.id, used.name, uid);
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 27);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 28);
   assert.equal(db.prepare("SELECT active FROM tint_types WHERE name='Керамика'").get().active, 0); // tarix saqlanadi
   assert.equal(db.prepare("SELECT COUNT(*) c FROM tint_types WHERE name IN ('Полировка','Химчистка')").get().c, 0);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM films WHERE system=1').get().c, 1); // ishda ishlatilgan — o'chirilmaydi
@@ -42,6 +42,6 @@ test('v22 holatidan (qarzlar bor edi): ma\'lumot saqlanadi, tozalanadi; ishda is
 
 test('toza bazada: hech narsa o\'zgarmaydi', () => {
   const db = new DatabaseSync(':memory:'); migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 27);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 28);
   assert.equal(db.prepare("SELECT COUNT(*) c FROM tint_types WHERE name IN ('Полировка','Керамика','Химчистка')").get().c, 0);
 });
