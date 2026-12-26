@@ -47,3 +47,13 @@ test('v28: sherik umuman yo\'q bo\'lsa — hech narsa o\'zgarmaydi', () => {
   assert.equal(db.prepare('SELECT partner_bp FROM jobs WHERE id=?').get(todayJob).partner_bp, null);
   assert.equal(db.prepare('SELECT partner_bp FROM jobs WHERE id=?').get(oldJob).partner_bp, null);
 });
+
+test('server har ishga tushganda ham tuzatadi: ish sherik qo\'shilishidan OLDIN yozilgan, keyin sherik QO\'SHILGAN, keyingi qayta ishga tushirishda to\'g\'rilanadi', () => {
+  const { db, todayJob, oldJob } = setup();
+  migrate(db, 28); // bu bosqichda hali sherik yo'q — todayJob hamon NULL
+  assert.equal(db.prepare('SELECT partner_bp FROM jobs WHERE id=?').get(todayJob).partner_bp, null);
+  db.prepare("INSERT INTO users(username,full_name,role,pass_hash,created_at) VALUES('sherik','Sherik','partner','x','2026-01-01')").run();
+  migrate(db, 28); // "server qayta ishga tushdi": endi sherik bor — bugungi ish to'g'rilanadi, eskisi tegilmaydi
+  assert.equal(db.prepare('SELECT partner_bp FROM jobs WHERE id=?').get(todayJob).partner_bp, 5000);
+  assert.equal(db.prepare('SELECT partner_bp FROM jobs WHERE id=?').get(oldJob).partner_bp, null);
+});
