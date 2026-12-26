@@ -78,8 +78,9 @@ test('sherik: ulush bo\'linadi, huquqlar cheklangan, ish yozadi, Excel yo\'q', a
   assert.equal((await owner.get('/api/meta')).body.partner.pct, 50);
   const oj = (await owner.get('/api/jobs?from=2025-01-01&to=2028-12-31')).body.jobs.find((x) => x.id === j0.body.job.id);
   const pj = (await partner.get('/api/jobs?from=2025-01-01&to=2028-12-31')).body.jobs.find((x) => x.id === j0.body.job.id);
-  // lentadagi {amount}: sherikka egasining bugungi ulushi (50% bo'lingan), egasi va ustaga berilmaydi
-  assert.equal((await partner.get('/api/meta')).body.owner_due, own0 - Math.round(own0 * 0.5));
+  // lentadagi qarz: j0 sherik bo'lishidan OLDIN yozilgan — sherik u pulni qo'lida ushlamagan, qarzga kirmaydi
+  assert.equal((await partner.get('/api/meta')).body.owner_due, 0);
+  assert.equal((await owner.get('/api/meta')).body.partner_debt, 0);
   assert.equal((await owner.get('/api/meta')).body.owner_due, undefined);
   assert.equal((await master.get('/api/meta')).body.owner_due, undefined);
   const half = Math.round(own0 / 2);
@@ -126,6 +127,14 @@ test('sherik: ulush bo\'linadi, huquqlar cheklangan, ish yozadi, Excel yo\'q', a
 
   // egasining Excel'i: sherik ustuni bor (ikkala fayl ham yuklanadi)
   assert.equal((await owner.get('/api/export?from=2025-01-01&to=2028-12-31')).status, 200);
+
+  // sherik bo'lgandan KEYIN yozilgan ish — qotirilgan % (shu payt 30%) bilan qarzga qo'shiladi: egasiga owner_share minus sherik ulushi
+  const debt0 = (await owner.get('/api/meta')).body.partner_debt;
+  const j1 = await owner.post('/api/jobs', { master_id: mid, car: 'New', tint_type_id: tint, film_id: film.id, film_m: 2, revenue: 1_000_000 });
+  const own1 = j1.body.job.owner_share + j1.body.job.other_share; // egasining to'liq ulushi (bo'linishdan oldin)
+  const added = own1 - Math.round(own1 * 0.3);
+  assert.equal((await owner.get('/api/meta')).body.partner_debt, debt0 + added);
+  assert.equal((await partner.get('/api/meta')).body.owner_due, debt0 + added);
 
   // sherik o'chiriladi → ulush yana egasida
   const pid = (await owner.get('/api/users')).body.users.find((u) => u.role === 'partner').id;

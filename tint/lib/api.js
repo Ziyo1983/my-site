@@ -92,8 +92,9 @@ const partnerBp = (ctx) => (ctx.pbp ??= (partnerUser(ctx.db) ? partnerBpSetting(
 // Sherik qarzi kun bo'yicha: har kuni qancha o'tkazishi kerak (o'sha kundagi ishlarning qotirilgan %) va qancha bergani — mustaqil kunlar,
 // biror kunda to'liq bermasa farq qarzga yoziladi va boshqa kunning ortig'i bilan yopilmaydi (egasi aynan shunday ko'rishni so'radi).
 function partnerDays(db) {
-  const bp = partnerBpSetting(db);
-  const owedRows = db.prepare('SELECT work_date AS d, COALESCE(SUM(CAST(ROUND(owner_share * COALESCE(partner_bp, ?) / 10000.0) AS INTEGER)),0) AS owed FROM jobs GROUP BY work_date').all(bp);
+  // sherik naqdni o'zida ushlaydi: egasiga o'tkazishi kerak qismi — owner_share MINUS sherikning o'z ulushi (owner_share * partner_bp).
+  // partner_bp NULL (sherik hali bo'lmaganda yozilgan ish, yoki shu funksiyadan oldingi eski yozuv) — qarzga kirmaydi (sherik u pulni hech qachon qo'lida ushlamagan).
+  const owedRows = db.prepare(`SELECT work_date AS d, COALESCE(SUM(CASE WHEN partner_bp IS NULL THEN 0 ELSE owner_share - CAST(ROUND(owner_share * partner_bp / 10000.0) AS INTEGER) END),0) AS owed FROM jobs GROUP BY work_date`).all();
   const recvRows = db.prepare('SELECT paid_on AS d, SUM(amount) AS s FROM partner_payouts GROUP BY paid_on').all();
   const days = new Map();
   for (const r of owedRows) days.set(r.d, { date: r.d, owed: Math.max(0, r.owed), received: 0 });
@@ -274,7 +275,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { debt, master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId, partnerBpVal: partnerBp(ctx) };
+  return { debt, master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId, partnerBpVal: partnerUser(db) ? partnerBpSetting(db) : null };
 }
 
 function previewDto(ctx, p) {
@@ -498,13 +499,6 @@ route('POST', '/api/me/password', (ctx) => {
   return { ok: true, setCookie: A.createSession(ctx.db, ctx.user.id) };
 });
 
-// Sherik egasiga BUGUN o'tkazishi kerak bo'lgan ulush (lentadagi {amount}): bugungi ishlardan egasining qismi, shundan sherik ulushi ayiriladi.
-// Egasi har kuni oladi, shuning uchun kunlik; studiya xarajatlari (oylik) bu yerda hisobga olinmaydi.
-function ownerDue(db, pbp) {
-  const t = today(db);
-  const base = Math.max(0, totals(db, t, t, null, 0).owner_share);
-  return base - Math.round((base * pbp) / 10000);
-}
 // Yuqori lenta matni rolga qarab: usta — 'ticker_text' (shablonda {name} — ustaning ismi), sherik — 'ticker_partner'; egasiga standart ro'yxat
 const tickerFor = (db, user) => (user.role === 'master' ? getSetting(db, 'ticker_text') : user.role === 'partner' ? getSetting(db, 'ticker_partner') : '') || '';
 const ownerFirstName = (db) => String(db.prepare("SELECT full_name FROM users WHERE role='owner' AND deleted_at IS NULL ORDER BY id LIMIT 1").get()?.full_name || '').trim().split(/\s+/)[0] || '';
@@ -515,7 +509,7 @@ route('GET', '/api/meta', (ctx) => {
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
     studio_qr_url: getSetting(db, 'studio_qr_url') || '', review_url: getSetting(db, 'review_url') || '', warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
-    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? ownerDue(db, partnerBp(ctx)) : undefined, partner_debt: user.role === 'owner' ? partnerDebt(db) : undefined, partner_name: user.role === 'owner' ? (partnerUser(db)?.full_name || '') : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
+    ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? partnerDebt(db) : undefined, partner_debt: user.role === 'owner' ? partnerDebt(db) : undefined, partner_name: user.role === 'owner' ? (partnerUser(db)?.full_name || '') : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
   };
