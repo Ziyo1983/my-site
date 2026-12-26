@@ -490,16 +490,19 @@
   forms.password = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/me/password', { current: f.current.value, next: f.next.value }); f.reset(); T.toast(t('p.password_ok')); } catch (e) { fail(e); } });
 
   /* =================== USTALARGA TO'LOVLAR =================== */
-  let poData = null;
+  let poData = null; let ppData = null;
   async function vPayouts(seq) {
     const r = await api('GET', '/payouts'); poData = r;
     const sums = (x) => `<div class="group kvs">${kv(t('po.earned'), esc(T.money(x.earned)))}${kv(t('po.paid'), esc(T.money(x.paid)))}${x.deducted ? kv(t('po.deducted'), esc(T.money(-x.deducted)), 'neg') : ''}${kv(t('po.balance'), esc(T.money(x.balance)), 'strong ' + (x.balance < 0 ? 'neg' : ''))}</div>`;
-    const hist = (items, del) => (items.length ? `<div class="list">${items.map((p) => `<${del ? 'button' : 'div'} class="row"${del ? ` data-act="po-del" data-id="${p.id}"` : ''}><div class="row-main"><b>${esc(T.money(p.amount))}</b><div class="row-sub">${esc(T.date(p.paid_on))}${del ? ` · ${esc(p.master_name)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></${del ? 'button' : 'div'}>`).join('')}</div>` : `<div class="empty small">${esc(t('po.empty'))}</div>`);
+    const hist = (items, del, act = 'po-del') => (items.length ? `<div class="list">${items.map((p) => `<${del ? 'button' : 'div'} class="row"${del ? ` data-act="${act}" data-id="${p.id}"` : ''}><div class="row-main"><b>${esc(T.money(p.amount))}</b><div class="row-sub">${esc(T.date(p.paid_on))}${del && p.master_name ? ` · ${esc(p.master_name)}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</div></div></${del ? 'button' : 'div'}>`).join('')}</div>` : `<div class="empty small">${esc(t('po.empty'))}</div>`);
     if (S.user.role === 'master') {
       return setView(seq, `${pageHead(t('po.mine'))}<p class="hint">${esc(t('po.master_hint'))}</p>${sums(r)}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, false)}`);
     }
     const rows = r.masters.map((m) => `<section class="card"><div class="card-head"><h2>${esc(m.name)}</h2><button class="btn tint sm" data-act="po-give" data-id="${m.id}">${icon('plus')} ${esc(t('po.give'))}</button></div>${sums(m)}${m.balance < 0 ? `<p class="hint warn">${esc(t('po.over'))}</p>` : ''}</section>`).join('');
-    setView(seq, `${pageHead(t('po.title'))}<p class="hint">${esc(t('po.hint'))}</p>${rows || `<div class="empty small">${esc(t('empty.data'))}</div>`}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, true)}`);
+    ppData = S.user.role === 'owner' ? await api('GET', '/partner-payouts').catch(() => null) : null;
+    const partnerCard = ppData?.partner_name ? `<section class="card partner"><div class="card-head"><h2>${esc(t('po.partner_title', { name: ppData.partner_name }))}</h2><button class="btn tint sm" data-act="pp-give">${icon('plus')} ${esc(t('po.accept'))}</button></div>${sums(ppData)}${ppData.balance < 0 ? `<p class="hint warn">${esc(t('po.partner_over'))}</p>` : ''}</section>` : '';
+    const ppHist = ppData?.items.length ? `<h3 class="date-head">${esc(t('po.partner_history'))}</h3>${hist(ppData.items.map((p) => ({ ...p, master_name: '' })), true, 'pp-del')}` : '';
+    setView(seq, `${pageHead(t('po.title'))}${partnerCard}<p class="hint">${esc(t('po.hint'))}</p>${rows || `<div class="empty small">${esc(t('empty.data'))}</div>`}<h3 class="date-head">${esc(t('po.history'))}</h3>${hist(r.items, true)}${ppHist}`);
   }
   actions['po-give'] = (el) => {
     const m = poData.masters.find((x) => x.id === +el.dataset.id); if (!m) return;
@@ -521,6 +524,26 @@
     T.sheet(`${sheetHead(t('po.delete'))}<div class="stack"><p>${esc(t('po.del_q', { a: T.money(p.amount), n: p.master_name }))}</p><button class="btn danger big" data-act="po-del-do" data-id="${p.id}">${esc(t('po.delete'))}</button></div>`);
   };
   actions['po-del-do'] = (el) => busy(el, async () => { try { await api('POST', `/payouts/${el.dataset.id}/delete`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
+  // Sherikdan naqd qabul qilindi (faqat egasi yozadi — sherik o'zi yoza olmaydi)
+  actions['pp-give'] = () => {
+    const s = T.sheet(`${sheetHead(t('po.accept'))}<form data-form="partner-payout" class="stack" autocomplete="off">
+      <p class="hint in0">${esc(t('po.balance'))}: ${esc(T.money(ppData.balance))}</p>
+      <div class="group">${frow(t('f.amount'), T.curField('amount', { required: true, som: ppData.balance > 0 ? ppData.balance : '' }))}
+      ${frow(t('f.paid_on'), `<input type="date" name="paid_on" value="${S.meta.today}" max="${S.meta.today}">`)}
+      ${frow(t('po.note'), `<input name="note" maxlength="200">`)}</div>
+      <button class="btn primary big" type="submit">${esc(t('po.accept'))}</button></form>`);
+    $$('.cur-wrap', s).forEach(T.curFieldEq);
+  };
+  forms['partner-payout'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f); const a = T.readMoney(d, 'amount').som;
+    if (!(a > 0)) return T.toast(t('err.invalid_field', { field: t('f.amount') }), 'err');
+    try { await api('POST', '/partner-payouts', { amount: a, paid_on: d.paid_on, note: d.note || '' }); T.closeSheet(); T.toast(t('po.pp_saved')); C.route(); } catch (e) { fail(e); }
+  });
+  actions['pp-del'] = (el) => {
+    const p = ppData.items.find((x) => x.id === +el.dataset.id); if (!p) return;
+    T.sheet(`${sheetHead(t('po.delete'))}<div class="stack"><p>${esc(t('po.pp_del_q', { a: T.money(p.amount) }))}</p><button class="btn danger big" data-act="pp-del-do" data-id="${p.id}">${esc(t('po.delete'))}</button></div>`);
+  };
+  actions['pp-del-do'] = (el) => busy(el, async () => { try { await api('POST', `/partner-payouts/${el.dataset.id}/delete`); T.closeSheet(); C.route(); } catch (e) { fail(e); } });
 
   /* ----- Nimani buyurtma qilish: tugayotgan plyonkalar ro'yxati (nusxalash / yuborish) ----- */
   actions['order-list'] = () => {

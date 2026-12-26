@@ -262,7 +262,7 @@ function prepareJob(ctx, b) {
     const ap = db.prepare("SELECT master_id FROM appointments WHERE id=? AND status='new'").get(appointmentId);
     if (!ap || ap.master_id !== master.id) throw bad('appointment_id');
   }
-  return { debt, master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId };
+  return { debt, master, film, tint, filmMm: totalMm, lines, revenue, other, workDate, car, plate, photoId, phone, clientName, clientTg, payMethod, note, windows, masterBp, calc, appointmentId, partnerBpVal: partnerBp(ctx) };
 }
 
 function previewDto(ctx, p) {
@@ -533,9 +533,9 @@ route('POST', '/api/jobs', (ctx) => {
       const cl = db.prepare('SELECT id, name, tg FROM clients WHERE phone=?').get(p.phone); clientId = cl.id;
       if ((!cl.name && p.clientName) || (!cl.tg && p.clientTg)) db.prepare('UPDATE clients SET name=?, tg=? WHERE id=?').run(cl.name || p.clientName, cl.tg || p.clientTg, cl.id);
     }
-    const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at,client_id,pay_method)
-      VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now(), clientId, p.payMethod).lastInsertRowid);
+    const id = Number(db.prepare(`INSERT INTO jobs(id,kind,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,windows,work_date,created_by,created_at,client_id,pay_method,partner_bp)
+      VALUES(?,'work',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), p.master.id, p.film.id, p.tint.id, p.tint.name, p.car, p.plate, p.filmMm, p.revenue, p.other, p.film.cost_per_m, p.calc.filmCost, p.calc.netProfit, p.masterBp, p.calc.masterShare, p.calc.ownerShare, p.note, JSON.stringify(p.windows), p.workDate, ctx.user.id, now(), clientId, p.payMethod, p.partnerBpVal).lastInsertRowid);
     for (const l of p.lines.slice(1)) db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(id, l.film.id, l.mm, l.film.cost_per_m, l.cost);
     if (p.debt > 0) db.prepare('INSERT INTO debts(job_id,amount,created_at) VALUES(?,?,?)').run(id, p.debt, now());
     if (p.appointmentId) db.prepare("UPDATE appointments SET status='done', job_id=? WHERE id=?").run(id, p.appointmentId);
@@ -606,9 +606,9 @@ route('POST', '/api/jobs/:id/reverse', { owner: true }, (ctx) => {
     if (j.kind !== 'work') throw new HttpError(400, 'invalid_field', { field: 'id' });
     if (db.prepare('SELECT 1 FROM jobs WHERE reversal_of=?').get(j.id)) throw new HttpError(409, 'already_reversed');
     const n = F.negateJob(j);
-    const rid = Number(db.prepare(`INSERT INTO jobs(id,kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at,pay_method)
-      VALUES(?,'reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(nextJobId(db), j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now(), j.pay_method).lastInsertRowid);
+    const rid = Number(db.prepare(`INSERT INTO jobs(id,kind,reversal_of,master_id,film_id,tint_type_id,tint_name,car,plate,film_mm,revenue,other_expenses,film_cost_per_m,film_cost,net_profit,master_bp,master_share,owner_share,note,work_date,created_by,created_at,pay_method,partner_bp)
+      VALUES(?,'reversal',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nextJobId(db), j.id, j.master_id, j.film_id, j.tint_type_id, j.tint_name, j.car, j.plate, n.film_mm, n.revenue, n.other_expenses, j.film_cost_per_m, n.film_cost, n.net_profit, j.master_bp, n.master_share, n.owner_share, reason, today(db), ctx.user.id, now(), j.pay_method, j.partner_bp).lastInsertRowid);
     for (const l of filmLines(j)) db.prepare('UPDATE films SET stock_mm = stock_mm + ? WHERE id=?').run(l.film_mm, l.film_id); // plyonka omborga qaytadi
     for (const e of db.prepare('SELECT * FROM job_extra_films WHERE job_id=?').all(j.id)) { // bekor yozuvida ham qo'shimcha plyonkalar teskari ishora bilan (hisobotlar to'g'ri jamlansin)
       db.prepare('INSERT INTO job_extra_films(job_id,film_id,film_mm,cost_per_m,cost) VALUES(?,?,?,?,?)').run(rid, e.film_id, -e.film_mm, e.cost_per_m, -e.cost);
@@ -773,6 +773,33 @@ const deductedOf = (db, id) => db.prepare("SELECT COALESCE(SUM(deduct),0) s FROM
 const balanceOf = (db, id) => earnedOf(db, id) - paidOf(db, id) - deductedOf(db, id);
 const payoutDto = (r) => ({ id: r.id, master_id: r.master_id, master_name: r.master_name, amount: r.amount, paid_on: r.paid_on, note: r.note });
 const PAYOUT_SELECT = 'SELECT p.*, u.full_name AS master_name FROM payouts p JOIN users u ON u.id = p.master_id';
+
+/* ----- Sherikka hisob: topilgani (har bir ish o'sha paytdagi % bilan qotirilgan) − naqd topshirgani = qoldiq (sherik egasiga qancha qarz). ----- */
+const partnerEarned = (db) => db.prepare('SELECT COALESCE(SUM(CAST(ROUND(owner_share * COALESCE(partner_bp, ?) / 10000.0) AS INTEGER)),0) s FROM jobs').get(partnerBpSetting(db)).s;
+const partnerPaid = (db) => db.prepare('SELECT COALESCE(SUM(amount),0) s FROM partner_payouts').get().s;
+const partnerPayoutDto = (r) => ({ id: r.id, amount: r.amount, paid_on: r.paid_on, note: r.note });
+route('GET', '/api/partner-payouts', { owner: true }, (ctx) => {
+  const { db } = ctx; const pu = partnerUser(db);
+  const earned = partnerEarned(db); const paid = partnerPaid(db);
+  return { partner_name: pu ? pu.full_name : '', earned, paid, balance: earned - paid, items: db.prepare('SELECT * FROM partner_payouts ORDER BY paid_on DESC, id DESC LIMIT 100').all().map(partnerPayoutDto) };
+});
+route('POST', '/api/partner-payouts', { owner: true }, (ctx) => {
+  const { db } = ctx; const b = ctx.body;
+  const amount = num(b.amount, 'amount', { int: true, min: 1, max: F.MAX_MONEY });
+  const t = today(db); const paidOn = b.paid_on === undefined || b.paid_on === '' ? t : b.paid_on;
+  if (!isDate(paidOn) || paidOn > t) throw bad('paid_on');
+  const note = text(b.note, 'note', { max: 200 });
+  const id = Number(db.prepare('INSERT INTO partner_payouts(amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?)').run(amount, paidOn, note, ctx.user.id, now()).lastInsertRowid);
+  audit(ctx, 'partner_payout_create', 'partner_payout', id, { amount, paid_on: paidOn });
+  return { payout: partnerPayoutDto(db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(id)), balance: partnerEarned(db) - partnerPaid(db) };
+});
+route('POST', '/api/partner-payouts/:id/delete', { owner: true }, (ctx) => {
+  const { db } = ctx; const p = db.prepare('SELECT * FROM partner_payouts WHERE id=?').get(Number(ctx.params.id));
+  if (!p) throw new HttpError(404, 'not_found');
+  db.prepare('DELETE FROM partner_payouts WHERE id=?').run(p.id);
+  audit(ctx, 'partner_payout_delete', 'partner_payout', p.id, { amount: p.amount, paid_on: p.paid_on });
+  return { ok: true };
+});
 route('GET', '/api/payouts', (ctx) => {
   const { db, user } = ctx;
   if (user.role === 'partner') throw new HttpError(403, 'forbidden');

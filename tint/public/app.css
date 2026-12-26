@@ -103,6 +103,7 @@ input[type=date] { background: var(--card); border: 0; border-radius: var(--r-sm
 
 /* ---------- Kartalar, statistika ---------- */
 .card { background: var(--card); border-radius: var(--r); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.card.partner { border: 1px solid var(--accent); }
 .card.flush { padding: 0; overflow: hidden; } .card.stack { display: flex; flex-direction: column; gap: 12px; }
 .card h2, .card-head h2 { font-size: 17px; font-weight: 700; margin-bottom: 10px; } .card.stack h2 { margin-bottom: 0; } h2.mt { margin-top: 18px; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; } .link { font-size: 15px; }

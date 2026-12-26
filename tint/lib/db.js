@@ -520,6 +520,24 @@ function migrateV26(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v27: sherik hisobi. jobs.partner_bp — sherik ulushi % ish yaratilgan paytda qotiriladi (keyin % o'zgarsa ham eski ishlar o'zgarmaydi,
+// xuddi master_bp kabi). partner_payouts — sherik egasiga naqd topshirgan summalar tarixi (egasi kiritadi).
+function migrateV27(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec("ALTER TABLE jobs ADD COLUMN partner_bp INTEGER");
+    db.exec(`CREATE TABLE partner_payouts (
+      id         INTEGER PRIMARY KEY,
+      amount     INTEGER NOT NULL CHECK (amount > 0),
+      paid_on    TEXT NOT NULL,
+      note       TEXT NOT NULL DEFAULT '',
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );`);
+    db.exec('PRAGMA user_version = 27'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -577,6 +595,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 24 && maxVersion >= 24) { migrateV24(db); v = 24; }
   if (v < 25 && maxVersion >= 25) { migrateV25(db); v = 25; }
   if (v < 26 && maxVersion >= 26) { migrateV26(db); v = 26; }
+  if (v < 27 && maxVersion >= 27) { migrateV27(db); v = 27; }
 }
 
 function migrateV1(db) {
