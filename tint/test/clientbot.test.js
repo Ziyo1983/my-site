@@ -79,7 +79,7 @@ test('/start -> raqam so\'raladi; kontakt -> menyu', async () => {
 });
 
 test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async () => {
-  await owner.put('/api/settings', { studio_address: 'г. Ташкент, ул. Тестовая, 1', studio_phone: '+998334838383' });
+  await owner.put('/api/settings', { studio_address: 'г. Ташкент, ул. Тестовая, 1', studio_phone: '+998334838383', studio_qr_url: 'https://t.me/Rebootauto' });
 
   calls.length = 0; updates.length = 0;
   push({ callback_query: { id: 'cb1', message: { chat: { id: 555 } }, data: 'menu:book' } });
@@ -105,6 +105,8 @@ test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async ()
   assert.match(sentTexts()[0], /Заявка принята/);
   assert.match(sentTexts()[1], /Тестовая, 1/);
   assert.match(sentTexts()[1], /\+998334838383/);
+  assert.match(sentTexts()[1], /t\.me\/Rebootauto/);
+  assert.equal((sentTexts()[1].match(/\+998334838383/g) || []).length, 1, 'telefon faqat bir marta chiqishi kerak');
 
   const ap = db.prepare("SELECT * FROM appointments WHERE phone='+998901234567'").get();
   assert.ok(ap, 'appointment yaratilishi kerak');
@@ -146,6 +148,7 @@ test('statuslar/tarix: faqat o\'z ishini ko\'radi, boshqa mijoznikini olmaydi', 
   await CB.tick(db);
   assert.match(sentTexts()[0], /Тестовая, 1/);
   assert.match(sentTexts()[0], /\+998334838383/);
+  assert.equal((sentTexts()[0].match(/\+998334838383/g) || []).length, 1, 'telefon faqat bir marta chiqishi kerak');
 
   // 555 mijoz hali client_id'ga bog'lanmagan -> status so'rasa, topilmadi deyiladi
   calls.length = 0; updates.length = 0;

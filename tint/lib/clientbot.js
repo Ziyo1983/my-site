@@ -63,10 +63,12 @@ function mainMenu(hasClient) {
 function contactsText(db) {
   const addr = (getSetting(db, 'studio_address') || '').trim();
   const phone = (getSetting(db, 'studio_phone') || '').trim();
+  const tg = (getSetting(db, 'studio_qr_url') || '').trim();
   const lines = [bi('📍 Reboot Autotuning', '')];
   if (addr) lines.push(addr);
-  if (phone) lines.push(bi(`☎️ ${phone}`, `☎️ ${phone}`));
-  if (!addr && !phone) lines.push(bi('Контакты уточняются — скоро добавим.', 'Kontaktlar hali kiritilmagan.'));
+  if (phone) lines.push(`☎️ ${phone}`);
+  if (tg) lines.push(`✈️ ${tg}`);
+  if (!addr && !phone && !tg) lines.push(bi('Контакты уточняются — скоро добавим.', 'Kontaktlar hali kiritilmagan.'));
   return lines.filter(Boolean).join('\n');
 }
 
