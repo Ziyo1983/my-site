@@ -424,6 +424,7 @@
         <div class="group">${frow(t('f.cb_token'), `<input name="cb_token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(cb.has_token ? t('cb.token_saved', { h: cb.token_hint }) : t('cb.token_ph'))}">`)}</div>
         ${cb.username ? `<p class="hint">${esc(t('cb.username', { u: cb.username }))}</p>` : ''}
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button>${cb.has_token ? `<button class="btn danger" type="button" data-act="cb-clear">${esc(t('cb.clear'))}</button>` : ''}</div>
+        ${cb.configured ? `<div class="btn-row"><button class="btn tint" type="button" data-act="cb-broadcast">${icon('send')} ${esc(t('cb.broadcast_btn'))}</button></div>` : ''}
         <p class="hint">${esc(t('cb.privacy'))}</p></form>
       <section class="card stack"><h2>${esc(t('bk.title'))}</h2><p class="hint in0">${esc(t('bk.intro'))}</p>${bkStatus(s.backup)}<div class="btn-row"><button class="btn tint" type="button" data-act="backup-download">${icon('download')} ${esc(t('bk.download'))}</button></div></section>
       <section class="card"><h2>${esc(t('set.tint'))}</h2><div class="list inner">${s.tint_types.map((x) => `<div class="row static${x.active ? '' : ' off'}"><div class="row-main"><b>${esc(x.name)}</b></div><button class="btn plain sm" data-act="tint-edit" data-id="${x.id}">${esc(t('edit'))}</button></div>`).join('')}</div>
@@ -463,6 +464,16 @@
     try { await api('PUT', '/clientbot', { token: tok }); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
   actions['cb-clear'] = (el) => busy(el, async () => { try { await api('PUT', '/clientbot', { clear: true }); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
+  actions['cb-broadcast'] = () => {
+    T.sheet(`${sheetHead(t('cb.broadcast_title'))}
+      <form data-form="cb-broadcast" class="stack"><p class="hint in0">${esc(t('cb.broadcast_hint'))}</p>
+        <div class="group"><label class="frow area"><span>${esc(t('f.text'))}</span><textarea name="text" rows="5" maxlength="2000" required data-autofocus placeholder="${esc(t('cb.broadcast_ph'))}"></textarea></label></div>
+        <button class="btn primary big" type="submit">${esc(t('cb.broadcast_send'))}</button></form>`);
+  };
+  forms['cb-broadcast'] = (f) => busy($('button[type=submit]', f), async () => {
+    const d = fd(f);
+    try { const r = await api('POST', '/clientbot/broadcast', { text: d.text }); T.closeSheet(); T.toast(t('cb.broadcast_ok', { sent: r.sent, total: r.total })); } catch (e) { fail(e); }
+  });
   forms['tint-new'] = (f) => busy($('button[type=submit]', f), async () => { try { await api('POST', '/tint-types', { name: f.name.value }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); } });
   actions['tint-edit'] = (el) => {
     const x = settings.tint_types.find((y) => y.id === +el.dataset.id);

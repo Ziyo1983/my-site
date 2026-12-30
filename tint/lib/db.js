@@ -611,6 +611,24 @@ function migrateV32(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v33: ish natijasining ixtiyoriy suratlari (portfolio uchun) — mashina old tomoni surati (job_photos)dan ALOHIDA, bittadan ko'p bo'lishi mumkin
+function migrateV33(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE job_portfolio_photos (
+      id         INTEGER PRIMARY KEY,
+      job_id     INTEGER NOT NULL REFERENCES jobs(id),
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      mime       TEXT NOT NULL DEFAULT 'image/jpeg',
+      size       INTEGER NOT NULL,
+      data       BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX job_portfolio_photos_job ON job_portfolio_photos(job_id);`);
+    db.exec('PRAGMA user_version = 33'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -674,6 +692,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 30 && maxVersion >= 30) { migrateV30(db); v = 30; }
   if (v < 31 && maxVersion >= 31) { migrateV31(db); v = 31; }
   if (v < 32 && maxVersion >= 32) { migrateV32(db); v = 32; }
+  if (v < 33 && maxVersion >= 33) { migrateV33(db); v = 33; }
   if (v >= 27 && maxVersion >= 27) backfillTodayPartnerBp(db); // har ishga tushishda: o'sha kuniyoq sherik keyinroq qo'shilgan bo'lsa ham to'g'rilanadi
 }
 

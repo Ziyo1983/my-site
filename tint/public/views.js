@@ -247,12 +247,44 @@
     const sentAt = (iso) => T.dateFull(String(iso).slice(0, 10));
     const sendRows = j.kind === 'work' && !j.reversed && S.user.role !== 'partner'
       ? `<div class="group kvs">${kv(t('send.warranty'), j.warranty_at ? `<span class="pos">✓ ${esc(sentAt(j.warranty_at))}</span>${j.warranty_by ? ` <small>· ${esc(j.warranty_by)}</small>` : ''}` : `<span class="neg">${esc(t('send.no'))}</span>`)}${j.client_phone ? kv(t('send.message'), j.message_at ? `<span class="pos">✓ ${esc(sentAt(j.message_at))}</span>` : esc(t('send.no'))) : ''}</div>` : '';
+    const canPortfolio = j.kind === 'work' && !j.reversed && (adm || (S.user.role === 'master' && S.user.id === j.master_id));
     const el2 = T.sheet(`<div class="sheet-head"><h2>${esc(t('job.title'))} #${j.id}${rev ? ` <span class="badge red">${esc(t('b.reversal'))}</span>` : ''}${j.reversed ? ` <span class="badge gray">${esc(t('b.reversed'))}</span>` : ''}</h2><button class="btn plain" data-act="sheet-close">${esc(t('close'))}</button></div>
       ${j.photo_id ? `<img class="job-photo" alt="" src="/api/job-photos/${j.photo_id}">` : ''}
       <div class="group kvs">${rows}</div>${sendRows}${j.kind === 'work' && !j.reversed && S.user.role !== 'partner' ? `<button class="btn tint" data-act="warranty" data-id="${j.id}">${icon('shield')} ${esc(t('war.make'))}</button>` : ''}${canAttach ? `<button class="btn tint" data-act="attach-phone" data-id="${j.id}">${icon('plus')} ${esc(t('cl.add_phone'))}</button>` : ''}${j.kind === 'work' && !j.reversed && j.client_phone && S.user.role !== 'partner' ? `<button class="btn tint" data-act="client-msg" data-id="${j.id}">${icon('send')} ${esc(t('msg.send'))}</button>` : ''}<p class="hint">${esc(t('job.locked'))}</p>
+      ${canPortfolio ? `<div class="group stack"><h3>${esc(t('pf.title'))}</h3><div class="pf-grid" id="pf-grid">${esc(t('pf.loading'))}</div>
+        <input type="file" class="pf-file" data-job-id="${j.id}" accept="image/*" capture="environment" hidden>
+        <button type="button" class="btn tint" data-act="pf-pick" data-id="${j.id}">${icon('camera')} ${esc(t('pf.add'))}</button></div>` : ''}
       ${adm ? `<div class="btn-row">${canReverse ? `<button class="btn danger" data-act="reverse-ask" data-id="${j.id}">${icon('undo')} ${esc(t('job.reverse'))}</button>` : ''}<button class="btn danger" data-act="delete-ask" data-id="${j.id}">${icon('trash')} ${esc(t('job.delete'))}</button></div>` : ''}`);
     el2.dataset.job = j.id;
+    if (canPortfolio) loadPortfolio(j.id, el2);
   };
+  /* ----- Ish natijasi suratlari (ixtiyoriy, portfolio uchun): ishga qancha bo'lsa ham mumkin (ko'pi bilan 6) ----- */
+  async function loadPortfolio(jobId, sheetEl) {
+    let ids = [];
+    try { ids = (await api('GET', `/jobs/${jobId}/portfolio-photos`)).photos; } catch { /* yopilgan bo'lishi mumkin */ }
+    const grid = $('#pf-grid', sheetEl); if (!grid || !sheetEl.isConnected || sheetEl.dataset.job !== String(jobId)) return;
+    grid.innerHTML = ids.length ? ids.map((id) => `<div class="pf-item"><img loading="lazy" alt="" src="/api/portfolio-photos/${id}"><button type="button" class="pf-del" data-act="pf-del" data-id="${id}" data-job-id="${jobId}" aria-label="${esc(t('job.delete'))}">${icon('trash')}</button></div>`).join('') : `<p class="hint in0">${esc(t('pf.empty'))}</p>`;
+  }
+  actions['pf-pick'] = (el) => { const f = $(`.pf-file[data-job-id="${el.dataset.id}"]`); if (f.dataset.busy !== '1' && Number($('#pf-grid', el.closest('.sheet-wrap'))?.querySelectorAll('.pf-item').length) >= 6) return T.toast(t('err.photo_busy'), 'err'); f.click(); };
+  actions['pf-del'] = async (el) => {
+    const jobId = el.dataset.jobId; const sheetEl = el.closest('.sheet-wrap');
+    await busy(el, async () => {
+      try { await api('DELETE', `/portfolio-photos/${el.dataset.id}`); await loadPortfolio(jobId, sheetEl); } catch (e) { fail(e); }
+    });
+  };
+  document.addEventListener('change', async (e) => {
+    if (!e.target.matches('.pf-file')) return;
+    const jobId = e.target.dataset.jobId; const file = e.target.files?.[0]; const sheetEl = e.target.closest('.sheet-wrap'); if (!file) return;
+    e.target.dataset.busy = '1';
+    try {
+      const blob = await shrinkPhoto(file);
+      const res = await fetch(`/api/jobs/${jobId}/portfolio-photos`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'tint', 'Content-Type': 'image/jpeg' }, body: blob });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new C.ApiError(j.error || 'server_error', j, res.status);
+      await loadPortfolio(jobId, sheetEl); T.toast(t('photo.ready'));
+    } catch (err) { fail(err.code ? err : new C.ApiError('bad_photo', {}, 400)); }
+    finally { delete e.target.dataset.busy; e.target.value = ''; }
+  });
   actions['reverse-ask'] = (el) => {
     T.closeSheet();
     T.sheet(`<div class="sheet-head"><h2>${esc(t('job.reverse'))}</h2><button class="btn plain" data-act="sheet-close">${esc(t('cancel'))}</button></div>

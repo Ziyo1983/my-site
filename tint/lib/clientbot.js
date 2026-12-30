@@ -265,4 +265,17 @@ function startWorker(db) {
   return { stop: () => clearInterval(t) };
 }
 
-module.exports = { config, ready, publicConfig, normPhone, tick, startWorker, SERVICES };
+// Eski mijozlarga rassılka: botga ulangan barcha chatlarga bitta matn. Telegram cheklovidan qochish uchun xabarlar orasida kichik kutish.
+async function broadcast(db, text, { delayMs = 60 } = {}) {
+  const c = config(db); if (!ready(c)) return { sent: 0, failed: 0, total: 0 };
+  const rows = db.prepare('SELECT DISTINCT chat_id FROM client_tg').all();
+  let sent = 0, failed = 0;
+  for (const { chat_id } of rows) {
+    try { await tgCall(c.token, 'sendMessage', { chat_id, text, reply_markup: undefined, parse_mode: undefined }); sent++; }
+    catch (e) { if (e instanceof TgError) failed++; else throw e; }
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return { sent, failed, total: rows.length };
+}
+
+module.exports = { config, ready, publicConfig, normPhone, tick, startWorker, broadcast, SERVICES };

@@ -1091,6 +1091,46 @@ route('GET', '/api/job-photos/:id', (ctx) => {
   return { raw: { status: 200, type: row.mime, inline: true, cache: 'private, max-age=86400', filename: `car-${row.id}.jpg`, body: row.data } };
 });
 
+/* ----- Ish natijasi suratlari (portfolio uchun, ixtiyoriy, bittadan ko'p bo'lishi mumkin) ----- */
+const PORTFOLIO_MAX_PER_JOB = 6;
+function portfolioJob(db, user, jobId) {
+  const j = db.prepare('SELECT id, master_id FROM jobs WHERE id=?').get(jobId);
+  if (!j) throw new HttpError(404, 'not_found');
+  if (user.role === 'partner') throw new HttpError(404, 'not_found'); // sherik mijoz/ish suratlarini ko'rmaydi
+  if (user.role === 'master' && j.master_id !== user.id) throw new HttpError(404, 'not_found');
+  return j;
+}
+route('POST', '/api/jobs/:id/portfolio-photos', { rawBody: PHOTO_MAX }, (ctx) => {
+  const { db, user } = ctx; const jobId = Number(ctx.params.id);
+  const j = portfolioJob(db, user, jobId);
+  if (!isJpeg(ctx.rawBody)) throw new HttpError(400, 'bad_photo');
+  if (db.prepare('SELECT COUNT(*) c FROM job_portfolio_photos WHERE job_id=?').get(jobId).c >= PORTFOLIO_MAX_PER_JOB) throw new HttpError(429, 'photo_busy');
+  const id = Number(db.prepare('INSERT INTO job_portfolio_photos(job_id,user_id,mime,size,data,created_at) VALUES(?,?,?,?,?,?)')
+    .run(j.id, user.id, 'image/jpeg', ctx.rawBody.length, ctx.rawBody, now()).lastInsertRowid);
+  return { id };
+});
+route('GET', '/api/jobs/:id/portfolio-photos', (ctx) => {
+  const { db, user } = ctx; const jobId = Number(ctx.params.id);
+  portfolioJob(db, user, jobId);
+  return { photos: db.prepare('SELECT id FROM job_portfolio_photos WHERE job_id=? ORDER BY id').all(jobId).map((r) => r.id) };
+});
+route('GET', '/api/portfolio-photos/:id', (ctx) => {
+  const row = ctx.db.prepare('SELECT p.id, p.mime, p.data, j.master_id FROM job_portfolio_photos p JOIN jobs j ON j.id = p.job_id WHERE p.id=?').get(Number(ctx.params.id));
+  const u = ctx.user;
+  const ok = row && (u.role === 'owner' || (u.role === 'master' && row.master_id === u.id));
+  if (!ok) throw new HttpError(404, 'not_found');
+  return { raw: { status: 200, type: row.mime, inline: true, cache: 'private, max-age=86400', filename: `job-${row.id}.jpg`, body: row.data } };
+});
+route('DELETE', '/api/portfolio-photos/:id', (ctx) => {
+  const { db, user } = ctx;
+  const row = db.prepare('SELECT p.id, p.job_id, j.master_id FROM job_portfolio_photos p JOIN jobs j ON j.id = p.job_id WHERE p.id=?').get(Number(ctx.params.id));
+  const ok = row && (user.role === 'owner' || (user.role === 'master' && row.master_id === user.id));
+  if (!ok) throw new HttpError(404, 'not_found');
+  db.prepare('DELETE FROM job_portfolio_photos WHERE id=?').run(row.id);
+  audit(ctx, 'portfolio_photo_delete', 'job', row.job_id, { photo_id: row.id });
+  return { ok: true };
+});
+
 route('GET', '/api/summary', (ctx) => {
   const { db, user } = ctx; const { from, to } = range(ctx, db);
   if (user.role === 'master') {
@@ -1702,6 +1742,14 @@ route('PUT', '/api/clientbot', { owner: true }, async (ctx) => {
   setSetting(ctx.db, 'cb_token', tok); setSetting(ctx.db, 'cb_username', me.username || ''); setSetting(ctx.db, 'cb_offset', '');
   audit(ctx, 'clientbot_config', 'clientbot', null, { username: me.username });
   return CB.publicConfig(ctx.db);
+});
+// Eski mijozlarga rassılka: botga ulangan barcha Telegram-chatlarga bitta matn yuboriladi
+route('POST', '/api/clientbot/broadcast', { owner: true }, async (ctx) => {
+  const msg = text(ctx.body.text, 'text', { min: 1, max: 2000, multiline: true });
+  if (!CB.ready(CB.config(ctx.db))) throw bad('text');
+  const r = await CB.broadcast(ctx.db, msg);
+  audit(ctx, 'clientbot_broadcast', 'clientbot', null, { sent: r.sent, failed: r.failed, total: r.total, len: msg.length });
+  return r;
 });
 
 // Ma'lumotlar nusxasi (sirlarsiz, gzip) — faqat egasi; qo'lda yuklab olish

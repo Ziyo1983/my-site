@@ -311,6 +311,27 @@ test('offset saqlanadi, takroriy tick eski yangilanishlarni qayta ishlamaydi', a
   assert.equal(before, after);
 });
 
+test('rassılka: botga ulangan barcha chatlarga bitta matn yuboriladi', async () => {
+  const chatCount = db.prepare('SELECT COUNT(DISTINCT chat_id) c FROM client_tg').get().c;
+  assert.ok(chatCount >= 2, 'test davomida bir nechta chat ulangan bo\'lishi kerak');
+  calls.length = 0;
+  const r = await owner.post('/api/clientbot/broadcast', { text: 'У нас акция на тонировку в январе!' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.sent, chatCount);
+  assert.equal(r.body.failed, 0);
+  assert.equal(r.body.total, chatCount);
+  const sends = calls.filter((c) => c.method === 'sendMessage');
+  assert.equal(sends.length, chatCount);
+  assert.ok(sends.every((c) => c.json.text === 'У нас акция на тонировку в январе!'));
+  const audit = db.prepare("SELECT * FROM audit_log WHERE action='clientbot_broadcast'").get();
+  assert.ok(audit);
+});
+
+test('rassılka: bo\'sh matn rad etiladi; token yo\'q bo\'lsa ham rad etiladi', async () => {
+  assert.equal((await owner.post('/api/clientbot/broadcast', { text: '' })).status, 400);
+  assert.equal((await master.post('/api/clientbot/broadcast', { text: 'hi' })).status, 403);
+});
+
 test('token tozalanadi', async () => {
   const r = await owner.put('/api/clientbot', { clear: true });
   assert.equal(r.body.configured, false);

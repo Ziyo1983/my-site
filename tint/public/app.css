@@ -274,6 +274,13 @@ details.more[open] > .group, details.more[open] > .card { margin-top: 8px; }
 .pcard img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--accent-soft); }
 .pcard span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; } .pcard small { color: var(--muted); }
 
+/* Ish natijasi suratlari (portfolio, ixtiyoriy) */
+.pf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.pf-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--accent-soft); }
+.pf-item img { width: 100%; height: 100%; object-fit: cover; }
+.pf-del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; border: 0; }
+.pf-del .ic { width: 15px; height: 15px; }
+
 /* Mijozlar */
 .cl-tabs { margin-bottom: 10px; }
 .cl-row { flex-wrap: wrap; padding: 0; }
