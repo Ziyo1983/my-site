@@ -22,7 +22,9 @@ function config(db) { return { token: getSetting(db, 'cb_token') || '' }; }
 const ready = (c) => !!c.token;
 function publicConfig(db) {
   const c = config(db);
-  return { configured: ready(c), has_token: !!c.token, token_hint: c.token ? '…' + c.token.slice(-4) : '', username: getSetting(db, 'cb_username') || '' };
+  const chats = db.prepare('SELECT COUNT(DISTINCT chat_id) c FROM client_tg').get().c;
+  const bookings = db.prepare("SELECT COUNT(*) c FROM appointments WHERE note LIKE '📲 Заявка из Telegram-бота:%'").get().c;
+  return { configured: ready(c), has_token: !!c.token, token_hint: c.token ? '…' + c.token.slice(-4) : '', username: getSetting(db, 'cb_username') || '', chats, bookings };
 }
 
 // Telefon: Telegram contact.phone_number odatda "+" siz keladi; clients.phone bazada "+<raqamlar>" shaklida

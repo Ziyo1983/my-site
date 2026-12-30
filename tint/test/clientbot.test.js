@@ -311,6 +311,14 @@ test('offset saqlanadi, takroriy tick eski yangilanishlarni qayta ishlamaydi', a
   assert.equal(before, after);
 });
 
+test('statistika: nechta kishi botdan foydalangani va bot orqali yozuvlar soni', async () => {
+  const g = await owner.get('/api/clientbot');
+  const chats = db.prepare('SELECT COUNT(DISTINCT chat_id) c FROM client_tg').get().c;
+  const bookings = db.prepare("SELECT COUNT(*) c FROM appointments WHERE note LIKE '📲 Заявка из Telegram-бота:%'").get().c;
+  assert.equal(g.body.chats, chats); assert.ok(chats >= 5);
+  assert.equal(g.body.bookings, bookings); assert.ok(bookings >= 1);
+});
+
 test('rassılka: botga ulangan barcha chatlarga bitta matn yuboriladi', async () => {
   const chatCount = db.prepare('SELECT COUNT(DISTINCT chat_id) c FROM client_tg').get().c;
   assert.ok(chatCount >= 2, 'test davomida bir nechta chat ulangan bo\'lishi kerak');

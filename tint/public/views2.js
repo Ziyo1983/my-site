@@ -423,6 +423,7 @@
         <p class="hint in0">${esc(t('cb.intro'))}</p><p class="hint steps">${esc(t('cb.steps'))}</p>
         <div class="group">${frow(t('f.cb_token'), `<input name="cb_token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(cb.has_token ? t('cb.token_saved', { h: cb.token_hint }) : t('cb.token_ph'))}">`)}</div>
         ${cb.username ? `<p class="hint">${esc(t('cb.username', { u: cb.username }))}</p>` : ''}
+        ${cb.configured ? `<p class="hint">${esc(t('cb.stats', { chats: cb.chats, bookings: cb.bookings }))}</p>` : ''}
         <div class="btn-row"><button class="btn primary" type="submit">${esc(t('save'))}</button>${cb.has_token ? `<button class="btn danger" type="button" data-act="cb-clear">${esc(t('cb.clear'))}</button>` : ''}</div>
         ${cb.configured ? `<div class="btn-row"><button class="btn tint" type="button" data-act="cb-broadcast">${icon('send')} ${esc(t('cb.broadcast_btn'))}</button></div>` : ''}
         <p class="hint">${esc(t('cb.privacy'))}</p></form>
