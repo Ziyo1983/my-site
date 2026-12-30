@@ -56,9 +56,22 @@ function askContactKeyboard(lang) {
 }
 function mainMenu(hasClient) {
   const rows = [[{ text: '📅 Записаться / Yozilish', callback_data: 'menu:book' }]];
+  rows.push([{ text: '🗓 Мои записи / Yozuvlarim', callback_data: 'menu:myappts' }]);
   if (hasClient) rows.push([{ text: '📋 Мои работы / Ishlarim', callback_data: 'menu:status' }]);
+  rows.push([{ text: '⭐ Отзывы / Fikrlar', callback_data: 'menu:reviews' }]);
   rows.push([{ text: '📍 Контакты / Kontaktlar', callback_data: 'menu:contacts' }]);
   return { inline_keyboard: rows };
+}
+// Bitta vaqt slotiga nechta ish parallel bo'lishi mumkin — faol ustalar soniga qarab (kamida 1)
+function slotCapacity(db) {
+  return Math.max(1, db.prepare("SELECT COUNT(*) c FROM users WHERE role='master' AND active=1 AND deleted_at IS NULL").get().c);
+}
+// Shu kunga bo'sh qolgan vaqt slotlari (band bo'lganlari chiqarib tashlanadi)
+function freeSlots(db, date) {
+  const cap = slotCapacity(db);
+  const taken = db.prepare("SELECT substr(starts_at,12) t, COUNT(*) c FROM appointments WHERE substr(starts_at,1,10)=? AND status!='cancelled' GROUP BY t").all(date);
+  const takenMap = Object.fromEntries(taken.map((r) => [r.t, r.c]));
+  return SLOTS.filter((t) => (takenMap[t] || 0) < cap);
 }
 function contactsText(db) {
   const addr = (getSetting(db, 'studio_address') || '').trim();
@@ -94,11 +107,12 @@ async function handleMessage(db, token, msg) {
   return sendMessage(token, chatId, bi('Выберите в меню:', 'Menyudan tanlang:'), mainMenu(!!link?.client_id));
 }
 
-// Yangi bron: egasi va barcha faol ustalarga push ("umumiy" yozuv — kim ko'rsa, o'zi oladi)
-function notifyStaff(db, ap) {
+// Yangi bron (yoki bekor qilish): egasi va barcha faol ustalarga push ("umumiy" yozuv — kim ko'rsa, o'zi oladi)
+function notifyStaff(db, ap, cancelled = false) {
   const ids = db.prepare("SELECT id FROM users WHERE role IN ('owner','master') AND active=1 AND deleted_at IS NULL").all().map((x) => x.id);
   const body = [ap.car, `${ap.starts_at.slice(0, 10)} ${ap.starts_at.slice(11)}`, ap.service, ap.phone].filter(Boolean).join(' · ');
-  for (const id of ids) PUSH.notifyUser(db, id, { title: '📲 Запись из Telegram-бота', body, url: '/#/appointments', tag: 'cb-new' }).catch(() => {});
+  const title = cancelled ? '❌ Клиент отменил запись (бот)' : '📲 Запись из Telegram-бота';
+  for (const id of ids) PUSH.notifyUser(db, id, { title, body, url: '/#/appointments', tag: 'cb-new' }).catch(() => {});
 }
 function jobsForClient(db, clientId, limit = 5) {
   return db.prepare('SELECT id, work_date, car, tint_name, windows FROM jobs WHERE client_id=? AND kind=\'work\' ORDER BY work_date DESC, id DESC LIMIT ?').all(clientId, limit);
@@ -129,6 +143,32 @@ async function handleCallback(db, token, cb) {
   if (kind === 'menu' && rest[0] === 'contacts') {
     return sendMessage(token, chatId, contactsText(db));
   }
+  if (kind === 'menu' && rest[0] === 'reviews') {
+    const url = (getSetting(db, 'review_url') || '').trim();
+    const tg = (getSetting(db, 'studio_qr_url') || '').trim();
+    const lines = [];
+    if (url) lines.push(bi('⭐ Отзывы о нас:', 'Biz haqimizda fikrlar:'), url);
+    if (tg) lines.push(bi('📷 Примеры наших работ:', 'Ishlarimiz namunalari:'), tg);
+    if (!lines.length) lines.push(bi('Скоро добавим.', "Tez orada qo'shamiz."));
+    return sendMessage(token, chatId, lines.join('\n'));
+  }
+  if (kind === 'menu' && rest[0] === 'myappts') {
+    if (!link?.phone) return sendMessage(token, chatId, bi('Сначала поделитесь номером телефона (/start).', "Avval telefon raqamingizni ulashing (/start)."));
+    const list = db.prepare("SELECT * FROM appointments WHERE phone=? AND status='new' ORDER BY starts_at").all(link.phone);
+    if (!list.length) return sendMessage(token, chatId, bi('У вас нет предстоящих записей.', "Sizda kelayotgan yozuvlar yo'q."));
+    const rows = list.map((a) => [{ text: `❌ ${a.starts_at.slice(0, 10)} ${a.starts_at.slice(11)} · ${a.service}`, callback_data: `cancel:${a.id}` }]);
+    return sendMessage(token, chatId, bi('Ваши записи. Нажмите, чтобы отменить:', 'Yozuvlaringiz. Bekor qilish uchun bosing:'), { inline_keyboard: rows });
+  }
+  if (kind === 'cancel') {
+    const apId = Number(rest[0]);
+    const ap = link?.phone ? db.prepare("SELECT * FROM appointments WHERE id=? AND phone=? AND status='new'").get(apId, link.phone) : null;
+    if (!ap) return sendMessage(token, chatId, bi('Запись не найдена или уже не актуальна.', "Yozuv topilmadi yoki allaqachon o'zgargan."));
+    db.prepare("UPDATE appointments SET status='cancelled' WHERE id=?").run(apId);
+    db.prepare('INSERT INTO audit_log(ts,user_id,username,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?,?)')
+      .run(new Date().toISOString(), null, 'Telegram-бот', 'appointment_cancel', 'appointment', apId, JSON.stringify({ starts_at: ap.starts_at, service: ap.service, phone: ap.phone }), '');
+    notifyStaff(db, ap, true);
+    return sendMessage(token, chatId, bi('Запись отменена.', 'Yozuv bekor qilindi.'));
+  }
   if (kind === 'menu' && rest[0] === 'status') {
     if (!link?.client_id) return sendMessage(token, chatId, bi('Мы вас ещё не нашли в нашей базе. Запишитесь на первую работу — после неё здесь появится история.', "Sizni bazamizdan hali topmadik. Birinchi ishga yoziling — shundan keyin bu yerda tarix paydo bo'ladi."));
     const jobs = jobsForClient(db, link.client_id);
@@ -149,11 +189,14 @@ async function handleCallback(db, token, cb) {
   }
   if (kind === 'day') {
     const [svcKey, date] = rest;
-    const rows = []; for (let i = 0; i < SLOTS.length; i += 3) rows.push(SLOTS.slice(i, i + 3).map((t) => ({ text: t, callback_data: `time:${svcKey}:${date}:${t}` })));
+    const free = freeSlots(db, date);
+    if (!free.length) return sendMessage(token, chatId, bi('На этот день свободных мест нет. Выберите другой день.', "Bu kunga bo'sh joy yo'q. Boshqa kunni tanlang."));
+    const rows = []; for (let i = 0; i < free.length; i += 3) rows.push(free.slice(i, i + 3).map((t) => ({ text: t, callback_data: `time:${svcKey}:${date}:${t}` })));
     return sendMessage(token, chatId, bi('Выберите время:', 'Vaqtni tanlang:'), { inline_keyboard: rows });
   }
   if (kind === 'time') {
     const [svcKey, date, ...timeParts] = rest; const time = timeParts.join(':'); // vaqt o'zi ":" bilan yoziladi (masalan 09:00)
+    if (!freeSlots(db, date).includes(time)) return sendMessage(token, chatId, bi('Это время уже заняли, пока вы выбирали. Выберите другое.', "Bu vaqtni siz tanlayotganda band qilishdi. Boshqasini tanlang."));
     const svc = SERVICES.find((s) => s.key === svcKey);
     const phone = link?.phone || '';
     const ownerId = db.prepare("SELECT id FROM users WHERE role='owner' AND deleted_at IS NULL ORDER BY id LIMIT 1").get()?.id;
@@ -171,7 +214,21 @@ async function handleCallback(db, token, cb) {
   }
 }
 
-async function tick(db) {
+// Ertangi tasdiqlangan yozuvlarga kechqurundan (mahalliy 18:00) boshlab bir martagina eslatma yuboriladi
+async function sendDayBeforeReminders(db, token, now = new Date()) {
+  const { date, hour } = localNow(db, now);
+  if (hour < 18) return;
+  const tomorrow = addDays(date, 1);
+  const due = db.prepare(`SELECT a.* FROM appointments a WHERE substr(a.starts_at,1,10)=? AND a.status='new'
+    AND NOT EXISTS (SELECT 1 FROM cb_reminders r WHERE r.appointment_id = a.id)`).all(tomorrow);
+  for (const ap of due) {
+    const link = ap.phone ? db.prepare('SELECT chat_id FROM client_tg WHERE phone=?').get(ap.phone) : null;
+    if (link) await sendMessage(token, link.chat_id, bi(`Напоминаем: завтра, ${ap.starts_at.slice(11)}, ждём вас в Reboot Autotuning (${ap.service}).`, `Eslatma: ertaga, soat ${ap.starts_at.slice(11)}, Reboot Autotuning'da sizni kutamiz (${ap.service}).`));
+    db.prepare('INSERT INTO cb_reminders(appointment_id, sent_at) VALUES(?,?)').run(ap.id, new Date().toISOString());
+  }
+}
+
+async function tick(db, { now = new Date() } = {}) {
   const c = config(db); if (!ready(c)) return;
   let offset = Number(getSetting(db, 'cb_offset') || 0);
   let updates;
@@ -185,6 +242,7 @@ async function tick(db) {
     offset = u.update_id + 1;
   }
   if (updates.length) setSetting(db, 'cb_offset', String(offset));
+  try { await sendDayBeforeReminders(db, c.token, now); } catch (e) { console.error('clientbot reminders:', e.message); }
 }
 
 function startWorker(db) {

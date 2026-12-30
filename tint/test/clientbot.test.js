@@ -164,6 +164,84 @@ test('statuslar/tarix: faqat o\'z ishini ko\'radi, boshqa mijoznikini olmaydi', 
   assert.match(sentTexts()[0], /не найдена/);
 });
 
+test('ikki marta band qilmaslik: band slot kunlik ro\'yxatdan tushadi, bekor qilinsa qayta ochiladi', async () => {
+  // Oldingi testda 555 chat bugungi 09:00ga yozilgan edi (bitta ustada sig'im = 1 -> slot to'lgan)
+  const today = (await owner.get('/api/meta')).body.today || new Date().toISOString().slice(0, 10);
+
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 10, chat: { id: 888 }, from: { id: 888 }, contact: { phone_number: '998909999999', user_id: 888 } } });
+  await CB.tick(db);
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx1', message: { chat: { id: 888 } }, data: `day:tint:${today}` } });
+  await CB.tick(db);
+  const freeNow = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(!freeNow.includes('09:00'), '09:00 band bo\'lgani uchun ro\'yxatda bo\'lmasligi kerak');
+
+  // Eski (stale) tugma bilan baribir urinib ko'rsa ham rad etiladi
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx2', message: { chat: { id: 888 } }, data: `time:tint:${today}:09:00` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /уже заняли/);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM appointments WHERE phone='+998909999999'").get().c, 0);
+
+  // 555 o'z yozuvini bekor qiladi
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx3', message: { chat: { id: 555 } }, data: 'menu:myappts' } });
+  await CB.tick(db);
+  const apRow = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard[0][0];
+  const apId = Number(apRow.callback_data.split(':')[1]);
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx4', message: { chat: { id: 555 } }, data: `cancel:${apId}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /отменена/);
+  assert.equal(db.prepare('SELECT status FROM appointments WHERE id=?').get(apId).status, 'cancelled');
+
+  // Begona chat shu yozuvni bekor qila olmaydi (boshqa telefon raqami)
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 11, chat: { id: 999 }, from: { id: 999 }, contact: { phone_number: '998905555555', user_id: 999 } } });
+  await CB.tick(db);
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx5', message: { chat: { id: 999 } }, data: `cancel:${apId}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /не найдена/);
+
+  // Endi 888 xuddi shu slotga yozilishi mumkin
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbx6', message: { chat: { id: 888 } }, data: `day:tint:${today}` } });
+  await CB.tick(db);
+  const freeAfter = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(freeAfter.includes('09:00'), 'bekor qilingandan keyin 09:00 yana bo\'sh bo\'lishi kerak');
+});
+
+test('otzivlar/namunalar tugmasi', async () => {
+  await owner.put('/api/settings', { review_url: 'https://g.page/reboot-test' });
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbr1', message: { chat: { id: 555 } }, data: 'menu:reviews' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /g\.page\/reboot-test/);
+  assert.match(sentTexts()[0], /t\.me\/Rebootauto/);
+});
+
+test('ertangi yozuvga kechqurun eslatma yuboriladi, ikki marta yubormaydi', async () => {
+  const evening = new Date('2026-06-15T14:00:00Z'); // Toshkent vaqtida (UTC+5) — 15 iyun, soat 19:00
+  const tomorrow = '2026-06-16';
+  const ownerId = db.prepare("SELECT id FROM users WHERE role='owner'").get().id;
+  const apId = Number(db.prepare("INSERT INTO appointments(master_id,starts_at,car,plate,phone,service,price,note,status,created_by,created_at) VALUES(NULL,?,?,?,?,?,0,?,?,?,?)")
+    .run(`${tomorrow}T10:00`, '', '', '+998907654321', 'Тонировка', '', 'new', ownerId, new Date().toISOString()).lastInsertRowid);
+
+  calls.length = 0; updates.length = 0;
+  await CB.tick(db, { now: evening });
+  assert.match(sentTexts()[0], /Напоминаем/);
+  assert.match(sentTexts()[0], /10:00/);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM cb_reminders WHERE appointment_id=?').get(apId).c, 1);
+
+  calls.length = 0;
+  await CB.tick(db, { now: evening });
+  assert.equal(sentTexts().length, 0, 'ikkinchi marta eslatma yuborilmasligi kerak');
+});
+
 test('offset saqlanadi, takroriy tick eski yangilanishlarni qayta ishlamaydi', async () => {
   const before = db.prepare("SELECT value FROM settings WHERE key='cb_offset'").get().value;
   calls.length = 0; updates.length = 0; // yangi update yo'q

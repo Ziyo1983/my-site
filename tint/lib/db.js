@@ -590,6 +590,18 @@ function migrateV30(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v31: mijozlar uchun botning kun oldidan eslatmasi — qaysi yozuvga allaqachon yuborilgani (ikki marta yubormaslik uchun).
+function migrateV31(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE cb_reminders (
+      appointment_id INTEGER PRIMARY KEY REFERENCES appointments(id),
+      sent_at        TEXT NOT NULL
+    );`);
+    db.exec('PRAGMA user_version = 31'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -651,6 +663,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 28 && maxVersion >= 28) { migrateV28(db); v = 28; }
   if (v < 29 && maxVersion >= 29) { migrateV29(db); v = 29; }
   if (v < 30 && maxVersion >= 30) { migrateV30(db); v = 30; }
+  if (v < 31 && maxVersion >= 31) { migrateV31(db); v = 31; }
   if (v >= 27 && maxVersion >= 27) backfillTodayPartnerBp(db); // har ishga tushishda: o'sha kuniyoq sherik keyinroq qo'shilgan bo'lsa ham to'g'rilanadi
 }
 
