@@ -506,8 +506,8 @@ route('POST', '/api/me/password', (ctx) => {
   return { ok: true, setCookie: A.createSession(ctx.db, ctx.user.id) };
 });
 
-// Yuqori lenta matni rolga qarab: usta — 'ticker_text' (shablonda {name} — ustaning ismi), sherik — 'ticker_partner'; egasiga standart ro'yxat
-const tickerFor = (db, user) => (user.role === 'master' ? getSetting(db, 'ticker_text') : user.role === 'partner' ? getSetting(db, 'ticker_partner') : '') || '';
+// Yuqori lenta matni rolga qarab: usta — 'ticker_text', sherik — 'ticker_partner', egasi — 'ticker_owner' (bo'lmasa — standart ro'yxat)
+const tickerFor = (db, user) => (user.role === 'master' ? getSetting(db, 'ticker_text') : user.role === 'partner' ? getSetting(db, 'ticker_partner') : user.role === 'owner' ? getSetting(db, 'ticker_owner') : '') || '';
 const ownerFirstName = (db) => String(db.prepare("SELECT full_name FROM users WHERE role='owner' AND deleted_at IS NULL ORDER BY id LIMIT 1").get()?.full_name || '').trim().split(/\s+/)[0] || '';
 route('GET', '/api/meta', (ctx) => {
   const { db, user } = ctx; const owner = isStaff(user);
@@ -1464,7 +1464,7 @@ const backupInfo = () => {
 };
 const settingsDto = (db) => {
   const bp = Number(getSetting(db, 'master_bp'));
-  return { backup: backupInfo(), master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', ticker_partner: getSetting(db, 'ticker_partner') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
+  return { backup: backupInfo(), master_percent: bpToPct(bp), owner_percent: bpToPct(10000 - bp), low_stock_m: Number(getSetting(db, 'low_stock_mm')) / 1000, film_unit: filmUnit(db), film_waste_pct: wastePct(db), weather_city: cityOf(db), weather_cities: Object.keys(CITIES), reminder_days: REM.days(db), reminder_text: getSetting(db, 'rem_text') || '', ticker_text: getSetting(db, 'ticker_text') || '', ticker_partner: getSetting(db, 'ticker_partner') || '', ticker_owner: getSetting(db, 'ticker_owner') || '', thanks_text: getSetting(db, 'thanks_text') || '', partner_pct: bpToPct(partnerBpSetting(db)), has_partner: !!partnerUser(db), ...rateDto(db),
     tint_types: db.prepare('SELECT id,name,active FROM tint_types ORDER BY active DESC, sort, name').all().map((t) => ({ ...t, active: !!t.active })) };
 };
 route('GET', '/api/settings', { owner: true }, (ctx) => settingsDto(ctx.db));
@@ -1556,6 +1556,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const tk = text(ctx.body.ticker_text, 'ticker_text', { max: 1500, multiline: true });
     if (tk !== (getSetting(ctx.db, 'ticker_text') || '')) ch.ticker_text = true;
     setSetting(ctx.db, 'ticker_text', tk);
+  }
+  if (ctx.body.ticker_owner !== undefined) {
+    const to = text(ctx.body.ticker_owner, 'ticker_owner', { max: 1500, multiline: true });
+    if (to !== (getSetting(ctx.db, 'ticker_owner') || '')) ch.ticker_owner = true;
+    setSetting(ctx.db, 'ticker_owner', to);
   }
   if (ctx.body.reminder_text !== undefined) {
     const tx0 = text(ctx.body.reminder_text, 'reminder_text', { max: 500, multiline: true });
