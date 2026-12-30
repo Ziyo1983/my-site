@@ -107,6 +107,7 @@ test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async ()
   assert.match(sentTexts()[1], /\+998334838383/);
   assert.match(sentTexts()[1], /t\.me\/Rebootauto/);
   assert.equal((sentTexts()[1].match(/\+998334838383/g) || []).length, 1, 'telefon faqat bir marta chiqishi kerak');
+  assert.match(sentTexts()[2], /пожелания/);
 
   const ap = db.prepare("SELECT * FROM appointments WHERE phone='+998901234567'").get();
   assert.ok(ap, 'appointment yaratilishi kerak');
@@ -116,6 +117,43 @@ test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async ()
   assert.equal(ap.phone, '+998901234567');
   const audit = db.prepare("SELECT * FROM audit_log WHERE entity='appointment' AND entity_id=?").get(ap.id);
   assert.ok(audit, 'audit yozuvi bo\'lishi kerak');
+
+  const pending = db.prepare('SELECT pending_appointment_id FROM client_tg WHERE chat_id=?').get('555');
+  assert.equal(pending.pending_appointment_id, ap.id);
+});
+
+test('yozilgandan keyin erkin matn bilan pozilama/izoh yoziladi va appointment.note ga qo\'shiladi', async () => {
+  const ap = db.prepare("SELECT * FROM appointments WHERE phone='+998901234567'").get();
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 30, chat: { id: 555 }, from: { id: 555 }, text: 'Можно пораньше, если получится' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Учтём|Записали/);
+  const ap2 = db.prepare('SELECT note, status FROM appointments WHERE id=?').get(ap.id);
+  assert.match(ap2.note, /Пожелание клиента: Можно пораньше/);
+  const pending = db.prepare('SELECT pending_appointment_id FROM client_tg WHERE chat_id=?').get('555');
+  assert.equal(pending.pending_appointment_id, null, 'izoh yozilgandan keyin kutish holati tozalanishi kerak');
+
+  // Endi oddiy matn yuborsa - izoh sifatida emas, menyuga qaytaradi (kutish holati yo'q)
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 31, chat: { id: 555 }, from: { id: 555 }, text: 'salom' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /меню/);
+});
+
+test('yozilgandan keyin "Пропустить" bosilsa - izohsiz, kutish holati tozalanadi', async () => {
+  const today = (await owner.get('/api/meta')).body.today || new Date().toISOString().slice(0, 10);
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbn1', message: { chat: { id: 555 } }, data: `time:tint:${today}:10:00` } });
+  await CB.tick(db);
+  const apId = db.prepare('SELECT pending_appointment_id FROM client_tg WHERE chat_id=?').get('555').pending_appointment_id;
+  assert.ok(apId);
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cbn2', message: { chat: { id: 555 } }, data: `note:skip:${apId}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /без комментария/);
+  const pending = db.prepare('SELECT pending_appointment_id FROM client_tg WHERE chat_id=?').get('555');
+  assert.equal(pending.pending_appointment_id, null);
 });
 
 test('statuslar/tarix: faqat o\'z ishini ko\'radi, boshqa mijoznikini olmaydi', async () => {
@@ -213,6 +251,28 @@ test('ikki marta band qilmaslik: band slot kunlik ro\'yxatdan tushadi, bekor qil
   await CB.tick(db);
   const freeAfter = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard.flat().map((b) => b.text);
   assert.ok(freeAfter.includes('09:00'), 'bekor qilingandan keyin 09:00 yana bo\'sh bo\'lishi kerak');
+});
+
+test('2 usta bo\'lsa ham — bitta vaqt slotiga bitta yozuv (bot qaysi usta bo\'shligini bilmaydi)', async () => {
+  await owner.post('/api/users', { username: 'usta2', full_name: 'Usta Ikki', password: 'usta2-pass-1' });
+  const today = (await owner.get('/api/meta')).body.today || new Date().toISOString().slice(0, 10);
+
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 20, chat: { id: 770 }, from: { id: 770 }, contact: { phone_number: '998901010101', user_id: 770 } } });
+  await CB.tick(db);
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb2m1', message: { chat: { id: 770 } }, data: `time:tint:${today}:14:00` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Заявка принята/);
+
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 21, chat: { id: 771 }, from: { id: 771 }, contact: { phone_number: '998902020202', user_id: 771 } } });
+  await CB.tick(db);
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb2m2', message: { chat: { id: 771 } }, data: `day:tint:${today}` } });
+  await CB.tick(db);
+  const free = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.ok(!free.includes('14:00'), '2 usta bo\'lsa ham 14:00 band bo\'lishi kerak (faqat 1 yozuv ruxsat)');
 });
 
 test('otzivlar/namunalar tugmasi', async () => {

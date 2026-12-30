@@ -602,6 +602,15 @@ function migrateV31(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v32: yozilgandan keyin mijoz botga erkin matn bilan pozilama/izoh yozishi mumkin — qaysi yozuvga kutilayotgani
+function migrateV32(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec('ALTER TABLE client_tg ADD COLUMN pending_appointment_id INTEGER REFERENCES appointments(id)');
+    db.exec('PRAGMA user_version = 32'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -664,6 +673,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 29 && maxVersion >= 29) { migrateV29(db); v = 29; }
   if (v < 30 && maxVersion >= 30) { migrateV30(db); v = 30; }
   if (v < 31 && maxVersion >= 31) { migrateV31(db); v = 31; }
+  if (v < 32 && maxVersion >= 32) { migrateV32(db); v = 32; }
   if (v >= 27 && maxVersion >= 27) backfillTodayPartnerBp(db); // har ishga tushishda: o'sha kuniyoq sherik keyinroq qo'shilgan bo'lsa ham to'g'rilanadi
 }
 

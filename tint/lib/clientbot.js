@@ -63,15 +63,10 @@ function mainMenu(hasClient) {
   return { inline_keyboard: rows };
 }
 // Bitta vaqt slotiga nechta ish parallel bo'lishi mumkin — faol ustalar soniga qarab (kamida 1)
-function slotCapacity(db) {
-  return Math.max(1, db.prepare("SELECT COUNT(*) c FROM users WHERE role='master' AND active=1 AND deleted_at IS NULL").get().c);
-}
-// Shu kunga bo'sh qolgan vaqt slotlari (band bo'lganlari chiqarib tashlanadi)
+// Bitta vaqt slotiga — bitta yozuv (bot qaysi usta bo'shligini bilmaydi, shuning uchun ortiqcha band qilmasligi kerak)
 function freeSlots(db, date) {
-  const cap = slotCapacity(db);
-  const taken = db.prepare("SELECT substr(starts_at,12) t, COUNT(*) c FROM appointments WHERE substr(starts_at,1,10)=? AND status!='cancelled' GROUP BY t").all(date);
-  const takenMap = Object.fromEntries(taken.map((r) => [r.t, r.c]));
-  return SLOTS.filter((t) => (takenMap[t] || 0) < cap);
+  const taken = db.prepare("SELECT DISTINCT substr(starts_at,12) t FROM appointments WHERE substr(starts_at,1,10)=? AND status!='cancelled'").all(date).map((r) => r.t);
+  return SLOTS.filter((t) => !taken.includes(t));
 }
 function contactsText(db) {
   const addr = (getSetting(db, 'studio_address') || '').trim();
@@ -102,16 +97,26 @@ async function handleMessage(db, token, msg) {
         "Assalomu alaykum! Bu Reboot Autotuning studiyasi boti. Davom etish uchun telefon raqamingizni ulashing."),
       askContactKeyboard('ru'));
   }
-  // boshqa matnli xabarlar: menyuga qaytaramiz
   const link = linkRow(db, chatId);
+  if (link?.pending_appointment_id && msg.text) {
+    const apId = link.pending_appointment_id;
+    const ap = db.prepare("SELECT * FROM appointments WHERE id=? AND phone=? AND status='new'").get(apId, link.phone);
+    db.prepare('UPDATE client_tg SET pending_appointment_id=NULL WHERE chat_id=?').run(chatId);
+    if (!ap) return sendMessage(token, chatId, bi('Эта запись уже не актуальна.', 'Bu yozuv endi dolzarb emas.'), mainMenu(!!link.client_id));
+    const note = `${ap.note || ''}${ap.note ? ' | ' : ''}Пожелание клиента: ${msg.text}`.slice(0, 500);
+    db.prepare('UPDATE appointments SET note=? WHERE id=?').run(note, apId);
+    notifyStaff(db, { ...ap, note }, false, true);
+    return sendMessage(token, chatId, bi('Записали, спасибо! Учтём.', "Yozib oldik, rahmat! Hisobga olamiz."), mainMenu(!!link.client_id));
+  }
+  // boshqa matnli xabarlar: menyuga qaytaramiz
   return sendMessage(token, chatId, bi('Выберите в меню:', 'Menyudan tanlang:'), mainMenu(!!link?.client_id));
 }
 
-// Yangi bron (yoki bekor qilish): egasi va barcha faol ustalarga push ("umumiy" yozuv — kim ko'rsa, o'zi oladi)
-function notifyStaff(db, ap, cancelled = false) {
+// Yangi bron / bekor qilish / izoh qo'shilishi: egasi va barcha faol ustalarga push ("umumiy" yozuv — kim ko'rsa, o'zi oladi)
+function notifyStaff(db, ap, cancelled = false, noted = false) {
   const ids = db.prepare("SELECT id FROM users WHERE role IN ('owner','master') AND active=1 AND deleted_at IS NULL").all().map((x) => x.id);
-  const body = [ap.car, `${ap.starts_at.slice(0, 10)} ${ap.starts_at.slice(11)}`, ap.service, ap.phone].filter(Boolean).join(' · ');
-  const title = cancelled ? '❌ Клиент отменил запись (бот)' : '📲 Запись из Telegram-бота';
+  const body = [ap.car, `${ap.starts_at.slice(0, 10)} ${ap.starts_at.slice(11)}`, ap.service, ap.phone, noted ? ap.note : ''].filter(Boolean).join(' · ');
+  const title = cancelled ? '❌ Клиент отменил запись (бот)' : noted ? '💬 Клиент добавил пожелание (бот)' : '📲 Запись из Telegram-бота';
   for (const id of ids) PUSH.notifyUser(db, id, { title, body, url: '/#/appointments', tag: 'cb-new' }).catch(() => {});
 }
 function jobsForClient(db, clientId, limit = 5) {
@@ -209,8 +214,17 @@ async function handleCallback(db, token, cb) {
     db.prepare('INSERT INTO audit_log(ts,user_id,username,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?,?)')
       .run(new Date().toISOString(), null, 'Telegram-бот', 'appointment_create', 'appointment', id, JSON.stringify({ starts_at: startsAt, service: serviceLabel, phone }), '');
     notifyStaff(db, { starts_at: startsAt, service: serviceLabel, phone });
+    db.prepare('UPDATE client_tg SET pending_appointment_id=? WHERE chat_id=?').run(id, chatId);
     await sendMessage(token, chatId, bi(`Заявка принята на ${dayLabel(date, localNow(db).date, 'ru')}, ${time}. Мы позвоним и подтвердим запись.`, `${dayLabel(date, localNow(db).date, 'uz')}, ${time}ga arizangiz qabul qilindi. Qo'ng'iroq qilib, yozuvni tasdiqlaymiz.`));
-    return sendMessage(token, chatId, `${bi('Если возникнут вопросы:', "Savollar bo'lsa:")}\n${contactsText(db)}`);
+    await sendMessage(token, chatId, `${bi('Если возникнут вопросы:', "Savollar bo'lsa:")}\n${contactsText(db)}`);
+    return sendMessage(token, chatId,
+      bi('Есть пожелания по времени или комментарий для мастера? Напишите сообщением — передадим. Или нажмите «Пропустить».',
+        "Vaqt bo'yicha istak yoki usta uchun izoh bormi? Xabar yozing — yetkazamiz. Yoki «O'tkazib yuborish»ni bosing."),
+      { inline_keyboard: [[{ text: 'Пропустить / Oʻtkazib yuborish', callback_data: `note:skip:${id}` }]] });
+  }
+  if (kind === 'note' && rest[0] === 'skip') {
+    db.prepare('UPDATE client_tg SET pending_appointment_id=NULL WHERE chat_id=? AND pending_appointment_id=?').run(chatId, Number(rest[1]));
+    return sendMessage(token, chatId, bi('Хорошо, без комментария.', 'Yaxshi, izohsiz.'));
   }
 }
 
