@@ -9,6 +9,7 @@ const { openDb } = require('./lib/db');
 const A = require('./lib/auth');
 const { HttpError, matchRoute, buildOwnerReport } = require('./lib/api');
 const TG = require('./lib/telegram');
+const CB = require('./lib/clientbot');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MIME = {
@@ -29,6 +30,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
   // Telegram navbat ishchisi (faqat haqiqiy serverda; testlarda o'chiq)
   const tg = worker ? TG.startWorker(db, { buildReport: buildOwnerReport }) : null;
   if (worker) require('./lib/reminders').start(db); // mijozlarga eslatish: kuniga bir marta egasiga xabar
+  const cb = worker ? CB.startWorker(db) : null; // mijozlar uchun Telegram-bot: yozishmalarni so'raydi
 
   const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((p) => p.trim().split(/=(.*)/s).slice(0, 2)).filter((x) => x[0]));
   const clientIp = (req) => (trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
@@ -133,7 +135,7 @@ function createServer({ dbFile, trustProxy = false, worker = false } = {}) {
       sendJson(res, 500, { error: 'server_error' });
     }
   });
-  server.on('close', () => tg?.stop());
+  server.on('close', () => { tg?.stop(); cb?.stop(); });
   return { server, db, tg };
 }
 

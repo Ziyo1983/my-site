@@ -11,6 +11,7 @@ const A = require('./auth');
 const { tx, getSetting, setSetting, JOBS_NO_DELETE, EXTRA_NO_DELETE } = require('./db');
 const { buildXlsx } = require('./xlsx');
 const TG = require('./telegram');
+const CB = require('./clientbot');
 const SNAP = require('./snapshot');
 const REM = require('./reminders');
 
@@ -1679,6 +1680,23 @@ route('PUT', '/api/telegram', { owner: true }, (ctx) => {
   audit(ctx, 'telegram_config', 'telegram', null, { changed: ch, chat_id: cfg.chat, notify_jobs: cfg.notifyJobs, daily_excel: cfg.daily, daily_backup: cfg.backup }); // token jurnalga TUSHMAYDI
   ctx.kick?.();
   return TG.publicConfig(ctx.db);
+});
+
+// Mijozlar uchun Telegram-bot: egasining bildirishnoma botidan ALOHIDA token
+route('GET', '/api/clientbot', { owner: true }, (ctx) => CB.publicConfig(ctx.db));
+route('PUT', '/api/clientbot', { owner: true }, async (ctx) => {
+  const b = ctx.body;
+  if (b.clear === true) {
+    setSetting(ctx.db, 'cb_token', ''); setSetting(ctx.db, 'cb_username', ''); setSetting(ctx.db, 'cb_offset', '');
+    audit(ctx, 'clientbot_config', 'clientbot', null, { cleared: true });
+    return CB.publicConfig(ctx.db);
+  }
+  if (typeof b.token !== 'string' || b.token.trim() === '') throw bad('cb_token');
+  const tok = TG.parseToken(b.token); if (!tok) throw bad('cb_token');
+  let me; try { me = await TG.tgCall(tok, 'getMe', {}); } catch (e) { tgFail(e); }
+  setSetting(ctx.db, 'cb_token', tok); setSetting(ctx.db, 'cb_username', me.username || ''); setSetting(ctx.db, 'cb_offset', '');
+  audit(ctx, 'clientbot_config', 'clientbot', null, { username: me.username });
+  return CB.publicConfig(ctx.db);
 });
 
 // Ma'lumotlar nusxasi (sirlarsiz, gzip) — faqat egasi; qo'lda yuklab olish

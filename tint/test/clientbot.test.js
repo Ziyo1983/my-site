@@ -1,0 +1,167 @@
+'use strict';
+// Mijozlar uchun Telegram-bot: egasining bildirishnoma botidan ALOHIDA soxta server orqali tekshiriladi.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { createServer } = require('../server');
+const CB = require('../lib/clientbot');
+
+const TOKEN = '987654321:' + 'ZyXwVuTsRqPoNmLkJiHgFeDcBa987654'; // soxta
+let mock, mockUrl, calls = [], updates = [];
+let base, srv, db;
+
+test.before(async () => {
+  mock = http.createServer((req, res) => {
+    const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
+      const raw = Buffer.concat(chunks); const method = req.url.split('/').pop();
+      const json = req.headers['content-type']?.includes('json') ? JSON.parse(raw.toString() || '{}') : null;
+      calls.push({ method, json });
+      const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+      if (!req.url.startsWith(`/bot${TOKEN}/`)) return send(401, { ok: false, description: 'Unauthorized' });
+      if (method === 'getMe') return send(200, { ok: true, result: { id: 1, is_bot: true, username: 'RebootClientTestBot' } });
+      if (method === 'getUpdates') return send(200, { ok: true, result: updates });
+      send(200, { ok: true, result: { message_id: 1 } });
+    });
+  });
+  await new Promise((r) => mock.listen(0, '127.0.0.1', r));
+  mockUrl = `http://127.0.0.1:${mock.address().port}`; process.env.TELEGRAM_API = mockUrl;
+  const c = createServer({ dbFile: ':memory:' }); srv = c.server; db = c.db;
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${srv.address().port}`;
+});
+test.after(() => { srv.close(); mock.close(); delete process.env.TELEGRAM_API; });
+
+function client() {
+  let cookie = '';
+  const call = async (method, path, body) => {
+    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tint', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    const text = await res.text(); let b; try { b = JSON.parse(text); } catch { b = text; }
+    return { status: res.status, body: b, text };
+  };
+  return { get: (p) => call('GET', p), post: (p, b) => call('POST', p, b || {}), put: (p, b) => call('PUT', p, b) };
+}
+const owner = client(), master = client();
+let filmId, tintId;
+const sentTexts = () => calls.filter((c) => c.method === 'sendMessage').map((c) => c.json.text);
+let uid = 1;
+const push = (u) => { updates.push({ update_id: uid++, ...u }); };
+
+test('tayyorgarlik: egasi, plyonka', async () => {
+  await owner.post('/api/setup', { username: 'owner', full_name: 'Owner', password: 'owner-pass-1', lang: 'ru' });
+  filmId = (await owner.post('/api/films', { name: 'Carbon', kind: 'Carbon', width_mm: 1520, roll_length_m: 30, roll_price: 1500000, rolls: 2 })).body.film.id;
+  tintId = (await owner.get('/api/meta')).body.tint_types[0].id;
+  await owner.post('/api/users', { username: 'usta', full_name: 'Usta Bir', password: 'usta-pass-1' });
+  await master.post('/api/login', { username: 'usta', password: 'usta-pass-1' });
+});
+
+test('token saqlanadi, getMe orqali username olinadi', async () => {
+  const r = await owner.put('/api/clientbot', { token: TOKEN });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.configured, true);
+  assert.equal(r.body.username, 'RebootClientTestBot');
+  const g = await owner.get('/api/clientbot');
+  assert.equal(g.body.has_token, true);
+});
+
+test('/start -> raqam so\'raladi; kontakt -> menyu', async () => {
+  calls.length = 0;
+  push({ message: { message_id: 1, chat: { id: 555 }, from: { id: 555 }, text: '/start' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /телефона/);
+
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 2, chat: { id: 555 }, from: { id: 555 }, contact: { phone_number: '998901234567', user_id: 555 } } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Чем могу помочь/);
+  const link = db.prepare('SELECT * FROM client_tg WHERE chat_id=?').get('555');
+  assert.equal(link.phone, '+998901234567');
+  assert.equal(link.client_id, null); // bazada bunday mijoz hali yo'q
+});
+
+test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async () => {
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb1', message: { chat: { id: 555 } }, data: 'menu:book' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Какая услуга/);
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb2', message: { chat: { id: 555 } }, data: 'svc:tint' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Выберите день/);
+
+  const today = (await owner.get('/api/meta')).body.today || new Date().toISOString().slice(0, 10);
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb3', message: { chat: { id: 555 } }, data: `day:tint:${today}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Выберите время/);
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb4', message: { chat: { id: 555 } }, data: `time:tint:${today}:09:00` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Заявка принята/);
+
+  const ap = db.prepare("SELECT * FROM appointments WHERE phone='+998901234567'").get();
+  assert.ok(ap, 'appointment yaratilishi kerak');
+  assert.equal(ap.starts_at, `${today}T09:00`);
+  assert.equal(ap.status, 'new');
+  assert.match(ap.note, /Telegram/);
+  assert.equal(ap.phone, '+998901234567');
+  const audit = db.prepare("SELECT * FROM audit_log WHERE entity='appointment' AND entity_id=?").get(ap.id);
+  assert.ok(audit, 'audit yozuvi bo\'lishi kerak');
+});
+
+test('statuslar/tarix: faqat o\'z ishini ko\'radi, boshqa mijoznikini olmaydi', async () => {
+  // Ikkita mijoz: 555 (hali job yo'q) va yangi 777 (jobi bor)
+  const j1 = await master.post('/api/jobs', { car: 'Nexia 3', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 100000, client_phone: '998907654321' });
+  assert.equal(j1.status, 200, JSON.stringify(j1.body));
+  const j2 = await master.post('/api/jobs', { car: 'BYD Han', tint_type_id: tintId, film_id: filmId, film_m: 1, revenue: 200000, client_phone: '998901111111' });
+  assert.equal(j2.status, 200, JSON.stringify(j2.body));
+
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 3, chat: { id: 777 }, from: { id: 777 }, contact: { phone_number: '998907654321', user_id: 777 } } });
+  await CB.tick(db);
+  const link = db.prepare('SELECT * FROM client_tg WHERE chat_id=?').get('777');
+  assert.ok(link.client_id, 'mijoz topilishi kerak');
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb5', message: { chat: { id: 777 } }, data: 'menu:status' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Ваши работы/);
+  const row = db.prepare("SELECT id FROM jobs WHERE car='Nexia 3'").get();
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb6', message: { chat: { id: 777 } }, data: `warranty:${row.id}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Nexia 3/);
+
+  // 555 mijoz hali client_id'ga bog'lanmagan -> status so'rasa, topilmadi deyiladi
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb7', message: { chat: { id: 555 } }, data: 'menu:status' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /ещё не нашли/);
+
+  // Boshqa mijozning (BYD Han, boshqa telefon) ishini 777 orqali so'rasa - topilmaydi
+  const other = db.prepare("SELECT id FROM jobs WHERE car='BYD Han'").get();
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb8', message: { chat: { id: 777 } }, data: `warranty:${other.id}` } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /не найдена/);
+});
+
+test('offset saqlanadi, takroriy tick eski yangilanishlarni qayta ishlamaydi', async () => {
+  const before = db.prepare("SELECT value FROM settings WHERE key='cb_offset'").get().value;
+  calls.length = 0; updates.length = 0; // yangi update yo'q
+  await CB.tick(db);
+  assert.equal(sentTexts().length, 0);
+  const after = db.prepare("SELECT value FROM settings WHERE key='cb_offset'").get().value;
+  assert.equal(before, after);
+});
+
+test('token tozalanadi', async () => {
+  const r = await owner.put('/api/clientbot', { clear: true });
+  assert.equal(r.body.configured, false);
+  calls.length = 0; updates.length = 0;
+  push({ message: { message_id: 9, chat: { id: 999 }, from: { id: 999 }, text: '/start' } });
+  await CB.tick(db); // token yo'q -> hech narsa yubormaydi
+  assert.equal(sentTexts().length, 0);
+});

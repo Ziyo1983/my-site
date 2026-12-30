@@ -576,6 +576,20 @@ function migrateV29(db) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// v30: mijozlar uchun Telegram-bot — chat_id mijoz telefon raqamiga bog'lanadi (topilsa — client_id bilan).
+function migrateV30(db) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`CREATE TABLE client_tg (
+      chat_id    TEXT PRIMARY KEY,
+      client_id  INTEGER REFERENCES clients(id),
+      phone      TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );`);
+    db.exec('PRAGMA user_version = 30'); db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function migrateV15(db) {
   db.exec('BEGIN');
   try {
@@ -636,6 +650,7 @@ function migrate(db, maxVersion = 99) {
   if (v < 27 && maxVersion >= 27) { migrateV27(db); v = 27; }
   if (v < 28 && maxVersion >= 28) { migrateV28(db); v = 28; }
   if (v < 29 && maxVersion >= 29) { migrateV29(db); v = 29; }
+  if (v < 30 && maxVersion >= 30) { migrateV30(db); v = 30; }
   if (v >= 27 && maxVersion >= 27) backfillTodayPartnerBp(db); // har ishga tushishda: o'sha kuniyoq sherik keyinroq qo'shilgan bo'lsa ham to'g'rilanadi
 }
 
