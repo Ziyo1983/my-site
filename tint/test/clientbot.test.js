@@ -79,6 +79,8 @@ test('/start -> raqam so\'raladi; kontakt -> menyu', async () => {
 });
 
 test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async () => {
+  await owner.put('/api/settings', { studio_address: 'г. Ташкент, ул. Тестовая, 1', studio_phone: '+998334838383' });
+
   calls.length = 0; updates.length = 0;
   push({ callback_query: { id: 'cb1', message: { chat: { id: 555 } }, data: 'menu:book' } });
   await CB.tick(db);
@@ -94,11 +96,15 @@ test('yozilish oqimi: xizmat -> kun -> vaqt -> appointment yaratiladi', async ()
   push({ callback_query: { id: 'cb3', message: { chat: { id: 555 } }, data: `day:tint:${today}` } });
   await CB.tick(db);
   assert.match(sentTexts()[0], /Выберите время/);
+  const timeButtons = calls.find((c) => c.method === 'sendMessage').json.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  assert.deepEqual(timeButtons, ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00']);
 
   calls.length = 0; updates.length = 0;
   push({ callback_query: { id: 'cb4', message: { chat: { id: 555 } }, data: `time:tint:${today}:09:00` } });
   await CB.tick(db);
   assert.match(sentTexts()[0], /Заявка принята/);
+  assert.match(sentTexts()[1], /Тестовая, 1/);
+  assert.match(sentTexts()[1], /\+998334838383/);
 
   const ap = db.prepare("SELECT * FROM appointments WHERE phone='+998901234567'").get();
   assert.ok(ap, 'appointment yaratilishi kerak');
@@ -133,6 +139,13 @@ test('statuslar/tarix: faqat o\'z ishini ko\'radi, boshqa mijoznikini olmaydi', 
   push({ callback_query: { id: 'cb6', message: { chat: { id: 777 } }, data: `warranty:${row.id}` } });
   await CB.tick(db);
   assert.match(sentTexts()[0], /Nexia 3/);
+  assert.match(sentTexts()[0], /Reboot Autotuning уверены в качестве/); // standart garantiya matni (warranty_text bo'sh)
+
+  calls.length = 0; updates.length = 0;
+  push({ callback_query: { id: 'cb-contacts', message: { chat: { id: 777 } }, data: 'menu:contacts' } });
+  await CB.tick(db);
+  assert.match(sentTexts()[0], /Тестовая, 1/);
+  assert.match(sentTexts()[0], /\+998334838383/);
 
   // 555 mijoz hali client_id'ga bog'lanmagan -> status so'rasa, topilmadi deyiladi
   calls.length = 0; updates.length = 0;

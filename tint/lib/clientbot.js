@@ -13,7 +13,7 @@ const SERVICES = [
   { key: 'ceramic', ru: '💎 Керамика', uz: '💎 Keramika' },
   { key: 'dryclean', ru: '🧼 Химчистка', uz: '🧼 Ximchistka' },
 ];
-const SLOTS = ['09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
+const SLOTS = Array.from({ length: 12 }, (_, i) => String(9 + i).padStart(2, '0') + ':00'); // 09:00 dan 20:00 gacha, har soatda
 const WEEKDAYS = { ru: ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], uz: ['yak', 'dush', 'sesh', 'chor', 'pay', 'juma', 'shan'] };
 const MONTHS = { ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'], uz: ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'] };
 const bi = (ru, uz) => `${ru}\n${uz}`;
@@ -57,7 +57,17 @@ function askContactKeyboard(lang) {
 function mainMenu(hasClient) {
   const rows = [[{ text: '📅 Записаться / Yozilish', callback_data: 'menu:book' }]];
   if (hasClient) rows.push([{ text: '📋 Мои работы / Ishlarim', callback_data: 'menu:status' }]);
+  rows.push([{ text: '📍 Контакты / Kontaktlar', callback_data: 'menu:contacts' }]);
   return { inline_keyboard: rows };
+}
+function contactsText(db) {
+  const addr = (getSetting(db, 'studio_address') || '').trim();
+  const phone = (getSetting(db, 'studio_phone') || '').trim();
+  const lines = [bi('📍 Reboot Autotuning', '')];
+  if (addr) lines.push(addr);
+  if (phone) lines.push(bi(`☎️ ${phone}`, `☎️ ${phone}`));
+  if (!addr && !phone) lines.push(bi('Контакты уточняются — скоро добавим.', 'Kontaktlar hali kiritilmagan.'));
+  return lines.filter(Boolean).join('\n');
 }
 
 async function handleMessage(db, token, msg) {
@@ -100,7 +110,8 @@ function warrantyText(db, job) {
     bi(`🚗 ${job.car}`, ''), '',
     bi(`Дата работы: ${job.work_date}`, `Ish sanasi: ${job.work_date}`),
     bi(`Выполнено: ${list}`, `Bajarildi: ${list}`), '',
-    terms || bi('Гарантия согласно условиям студии. Подробности уточняйте у мастера.', "Garantiya studiya shartlariga muvofiq. Batafsil ustadan so'rang."),
+    terms || bi('Мы в Reboot Autotuning уверены в качестве своей работы: используем только проверенные материалы и всё делаем аккуратно, руками мастера с опытом 5+ лет. Если по работе возникнут вопросы — просто напишите нам, разберёмся и поможем.',
+      "Biz Reboot Autotuning'da o'z ishimizga ishonamiz: faqat sinovdan o'tgan materiallar bilan, 5 yildan ortiq tajribaga ega usta qo'li bilan ishlaymiz. Ish bo'yicha savol tug'ilsa — bizga yozing, albatta yordam beramiz."),
   ].filter(Boolean).join('\n');
 }
 
@@ -112,6 +123,9 @@ async function handleCallback(db, token, cb) {
   if (kind === 'menu' && rest[0] === 'book') {
     const rows = SERVICES.map((s) => [{ text: s.ru, callback_data: `svc:${s.key}` }]);
     return sendMessage(token, chatId, bi('Какая услуга?', 'Qaysi xizmat?'), { inline_keyboard: rows });
+  }
+  if (kind === 'menu' && rest[0] === 'contacts') {
+    return sendMessage(token, chatId, contactsText(db));
   }
   if (kind === 'menu' && rest[0] === 'status') {
     if (!link?.client_id) return sendMessage(token, chatId, bi('Мы вас ещё не нашли в нашей базе. Запишитесь на первую работу — после неё здесь появится история.', "Sizni bazamizdan hali topmadik. Birinchi ishga yoziling — shundan keyin bu yerda tarix paydo bo'ladi."));
@@ -133,7 +147,7 @@ async function handleCallback(db, token, cb) {
   }
   if (kind === 'day') {
     const [svcKey, date] = rest;
-    const rows = []; for (let i = 0; i < SLOTS.length; i += 2) rows.push(SLOTS.slice(i, i + 2).map((t) => ({ text: t, callback_data: `time:${svcKey}:${date}:${t}` })));
+    const rows = []; for (let i = 0; i < SLOTS.length; i += 3) rows.push(SLOTS.slice(i, i + 3).map((t) => ({ text: t, callback_data: `time:${svcKey}:${date}:${t}` })));
     return sendMessage(token, chatId, bi('Выберите время:', 'Vaqtni tanlang:'), { inline_keyboard: rows });
   }
   if (kind === 'time') {
@@ -150,7 +164,8 @@ async function handleCallback(db, token, cb) {
     db.prepare('INSERT INTO audit_log(ts,user_id,username,action,entity,entity_id,details,ip) VALUES(?,?,?,?,?,?,?,?)')
       .run(new Date().toISOString(), null, 'Telegram-бот', 'appointment_create', 'appointment', id, JSON.stringify({ starts_at: startsAt, service: serviceLabel, phone }), '');
     notifyStaff(db, { starts_at: startsAt, service: serviceLabel, phone });
-    return sendMessage(token, chatId, bi(`Заявка принята на ${dayLabel(date, localNow(db).date, 'ru')}, ${time}. Мы позвоним и подтвердим запись.`, `${dayLabel(date, localNow(db).date, 'uz')}, ${time}ga arizangiz qabul qilindi. Qo'ng'iroq qilib, yozuvni tasdiqlaymiz.`));
+    await sendMessage(token, chatId, bi(`Заявка принята на ${dayLabel(date, localNow(db).date, 'ru')}, ${time}. Мы позвоним и подтвердим запись.`, `${dayLabel(date, localNow(db).date, 'uz')}, ${time}ga arizangiz qabul qilindi. Qo'ng'iroq qilib, yozuvni tasdiqlaymiz.`));
+    return sendMessage(token, chatId, `${bi('Если возникнут вопросы:', "Savollar bo'lsa:")}\n${contactsText(db)}`);
   }
 }
 

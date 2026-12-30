@@ -516,7 +516,7 @@ route('GET', '/api/meta', (ctx) => {
   const cars = db.prepare(`SELECT car FROM jobs WHERE kind='work' ${owner ? '' : 'AND master_id=?'} GROUP BY car ORDER BY MAX(id) DESC LIMIT 60`)
     .all(...(owner ? [] : [user.id])).map((r) => r.car);
   const out = {
-    studio_qr_url: getSetting(db, 'studio_qr_url') || '', review_url: getSetting(db, 'review_url') || '', warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
+    studio_qr_url: getSetting(db, 'studio_qr_url') || '', review_url: getSetting(db, 'review_url') || '', warranty_text: getSetting(db, 'warranty_text') || '', studio_address: getSetting(db, 'studio_address') || '', studio_phone: getSetting(db, 'studio_phone') || '', warranty_price: getSetting(db, 'warranty_price') === '1', pay_has_qr: !!getSetting(db, 'pay_qr'), pay_text: getSetting(db, 'pay_text') || '',
     ticker: tickerFor(db, user), owner_name: ownerFirstName(db), owner_due: user.role === 'partner' ? partnerDebt(db) : undefined, partner_debt: user.role === 'owner' ? partnerDebt(db) : undefined, partner_name: user.role === 'owner' ? (partnerUser(db)?.full_name || '') : undefined, thanks: getSetting(db, 'thanks_text') || '', today: today(db), currency: 'UZS', film_unit: filmUnit(db), film_waste_pct: wastePct(db), ...rateDto(db), cars,
     tint_types: db.prepare('SELECT id,name FROM tint_types WHERE active=1 ORDER BY sort,name').all(),
     films: films.map(owner ? filmOwner : filmMaster),
@@ -1520,6 +1520,11 @@ route('PUT', '/api/settings', { owner: true }, (ctx) => {
     const ad = text(ctx.body.studio_address, 'studio_address', { max: 200, multiline: true });
     if (ad !== (getSetting(ctx.db, 'studio_address') || '')) ch.studio_address = true;
     setSetting(ctx.db, 'studio_address', ad);
+  }
+  if (ctx.body.studio_phone !== undefined) {
+    const ph = text(ctx.body.studio_phone, 'studio_phone', { max: 40 });
+    if (ph !== (getSetting(ctx.db, 'studio_phone') || '')) ch.studio_phone = true;
+    setSetting(ctx.db, 'studio_phone', ph);
   }
   if (ctx.body.warranty_price !== undefined) {
     const on = ctx.body.warranty_price === true ? '1' : '0';

@@ -155,6 +155,6 @@
 
   // Sozlamalar: shartlar matni (faqat egasi)
   forms.warranty = (f) => busy($('button[type=submit]', f), async () => {
-    try { await api('PUT', '/settings', { warranty_text: f.elements.warranty_text.value.trim(), studio_address: f.elements.studio_address.value.trim(), warranty_price: !!f.elements.warranty_price.checked }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
+    try { await api('PUT', '/settings', { warranty_text: f.elements.warranty_text.value.trim(), studio_address: f.elements.studio_address.value.trim(), studio_phone: f.elements.studio_phone.value.trim(), warranty_price: !!f.elements.warranty_price.checked }); await C.loadMeta(); T.toast(t('saved')); C.route(); } catch (e) { fail(e); }
   });
 })(window.TINT);
