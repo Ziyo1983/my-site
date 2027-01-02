@@ -30,7 +30,9 @@
       stat({ act: 'cars', icon: 'car', label: t('s.cars'), value: T.num(tt.cars), sub: esc(t('s.film_used', { m: T.meters(tt.film_m) })), tone: 'gray' }),
     ].join('');
     const byMaster = sum.by_master.length ? `<section class="card"><h2>${esc(t('h.by_master'))}</h2><ul class="plain">${sum.by_master.map((m) => `<li class="mrow tap" role="button" tabindex="0" data-act="home-master" data-id="${m.id}"><span class="avatar">${esc(T.initials(m.name))}</span><div><b>${esc(m.name)}</b><small>${esc(t('s.cars_rev', { n: m.cars, r: T.money(m.revenue) }))}</small></div><div class="r"><b>${esc(T.money(m.master_share))}</b><small>${esc(t('s.owner_part', { v: T.money(m.owner_share) }))}</small></div></li>`).join('')}</ul></section>` : '';
-    setView(seq, `${pageHead(t('home.title'), curSwitch(), t('hello', { name: S.user.full_name }))}${rangeBar()}${lowBanner(sum.stock.low)}
+    setView(seq, `${pageHead(t('home.title'), curSwitch(), t('hello', { name: S.user.full_name }))}
+      <div class="searchbar" id="home-cl-search">${icon('search')}<input type="search" id="home-cl-q" placeholder="${esc(t('h.find_client'))}" autocomplete="off"></div><div id="home-cl-results"></div>
+      ${rangeBar()}${lowBanner(sum.stock.low)}
       <section class="stats">${cards}</section>
       <section class="card"><h2>${esc(t('h.dynamics'))}</h2>${T.barChart(rows, [{ key: 'revenue', label: t('s.revenue'), color: 'var(--c-rev)' }, { key: 'net_profit', label: t('s.net'), color: 'var(--c-net)' }])}</section>
       <div class="grid2"><section class="card tap" role="button" tabindex="0" data-act="home-detail" data-k="split"><h2>${esc(t('h.split'))}</h2>${T.donut([{ label: mineL('s.owner'), value: tt.owner_share, color: 'var(--c-owner)' }, ...(hasPartner() ? [{ label: otherL(), value: tt.other_share, color: 'var(--c-partner)' }] : []), { label: t('s.master'), value: tt.master_share, color: 'var(--c-master)' }], t('s.net'))}</section>
@@ -640,6 +642,25 @@
     try { await api('PATCH', `/clients/${d.id}`, { name: d.name.trim(), phone: d.phone, tg: d.tg.trim(), note: d.note.trim() }); T.closeSheet(); T.toast(t('saved')); if (location.hash.startsWith('#/clients')) C.route(); } catch (e) { fail(e); }
   });
   let cq; document.addEventListener('input', (e) => { if (e.target.id === 'client-q') { clearTimeout(cq); cq = setTimeout(() => { cl.q = e.target.value.trim(); loadClients(S.seq, true).catch(fail); }, 250); } });
+
+  /* ----- Bosh sahifadan mijozni tezkor qidirish (egasiga) ----- */
+  let hcq;
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'home-cl-q') return;
+    clearTimeout(hcq);
+    const box = $('#home-cl-results'); const q = e.target.value.trim();
+    if (!q) { if (box) box.innerHTML = ''; return; }
+    hcq = setTimeout(async () => {
+      if (!box || !$('#home-cl-q') || $('#home-cl-q').value.trim() !== q) return;
+      try {
+        const r = await api('GET', `/clients?limit=6&q=${encodeURIComponent(q)}`);
+        if (!$('#home-cl-q') || $('#home-cl-q').value.trim() !== q) return;
+        const row = (c) => `<button type="button" class="row cl-main" data-act="client" data-id="${c.id}" style="width:100%;text-align:left">${c.last_photo ? `<img class="thumb big" loading="lazy" alt="" src="/api/job-photos/${c.last_photo}">` : `<span class="thumb big ph">${icon('user')}</span>`}<span class="row-main"><b>${esc(c.name || t('cl.no_name'))}</b><span class="row-sub">${esc(phoneFmt(c.phone))}${c.tg ? ` · @${esc(c.tg)}` : ''}</span></span></button>`;
+        box.innerHTML = r.clients.length ? `<div class="list card">${r.clients.map(row).join('')}</div>` : `<div class="empty small">${esc(t('cl.nothing'))}</div>`;
+      } catch (e2) { fail(e2); }
+    }, 250);
+  });
+  document.addEventListener('click', (e) => { if (e.target.closest('#home-cl-search, #home-cl-results')) return; const box = $('#home-cl-results'); if (box && box.innerHTML) box.innerHTML = ''; const q = $('#home-cl-q'); if (q) q.value = ''; });
 
   actions['add-another'] = () => { T.closeSheet(); C.route(); };
   actions['go-home'] = () => { T.closeSheet(); location.hash = '#/home'; };
